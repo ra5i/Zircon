@@ -1,0 +1,44 @@
+# Private inputs and outputs never belong in this repository.
+*.ipa
+*.app/
+Payload/
+*.zcap
+*.ips
+*.crash
+*.dSYM/
+*.mobileprovision
+*.p12
+*.pem
+*.key
+*.cer
+*.gpg
+.env
+.env.*
+**/credentials*
+**/secrets*
+
+# Build output and caches
+build/
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+node_modules/
+dist/
+.theos/
+packages/
+*.deb
+.DS_Store
+
+# Internal development material (kept in the private workspace)
+*.md
+*.markdown
+CLAUDE.md
+AGENTS.md
+.claude/
+.agents/
+.graffiti/
+.mcp.json
+
+# Default working directory of scripts/inspect-ipa.py (extracted apps, reports)
+zircon-work/

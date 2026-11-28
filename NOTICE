@@ -1,0 +1,16 @@
+ZIRCON
+Legacy software revival initiative
+
+ZIRCON is an independent project. It is not affiliated with, endorsed by, or
+supported by Apple Inc., Meta Platforms, Inc., or any other vendor whose
+software it analyses. Instagram, iOS, Xcode and other product names are
+trademarks of their respective owners.
+
+The repository contains no third-party application binaries and no Apple or
+Meta frameworks. Compatibility profiles describe builds that users must obtain
+themselves.
+
+Python dependencies (installed by the user, not redistributed):
+  LIEF 1.0.0        Apache License 2.0   https://lief.re
+  NumPy 2.5.5       BSD 3-Clause         https://numpy.org
+  jsonschema 4.26.0 MIT                  https://github.com/python-jsonschema/jsonschema
