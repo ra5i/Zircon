@@ -1,0 +1,42 @@
+{
+  "id": "ZIR-LDR-0001",
+  "title": "Instagram 412.0.0 aborts in dyld on iOS 16.1.2: strongly-linked ActivityKit symbol missing (408 linked ActivityKit weakly)",
+  "app": "Instagram (com.burbn.instagram; installed as com.burbn.instagram918277282)",
+  "app_version": "412.0.0 (859471633)",
+  "affected_os": [
+    "16.1.2 (20B110) \u2014 reproduced",
+    "15.4\u201316.2.x \u2014 predicted, not tested"
+  ],
+  "image": "Payload/Instagram.app/Instagram (UUID 4C4C44AA-5555-3144-A178-E191411FA0E5)",
+  "symbol": "_$s11ActivityKit0A0C6updateyyAA0A7ContentVy0D5StateQzGYaFTjTu (ActivityKit Activity.update(ActivityContent<State>) async)",
+  "static_evidence": [
+    "otool -L: 408 links ActivityKit 'weak'; 412 and 457 link ActivityKit strongly",
+    "nm -m -u: 408 has 45 ActivityKit imports, all weak; 412 has 46 ActivityKit imports, 1 weak; the crashing symbol is imported strongly by 412",
+    "408 -> 412 weak->strong imports: 258 in the main executable (AppIntents 63, ActivityKit 41, SwiftUI 40, libswiftAccelerate 22, StoreKit 20, Foundation 15, \u2026), 39 in FBSharedFramework",
+    "dylib links that became strong in 412: ActivityKit, AppIntents, ExtensionFoundation (main), plus ActivityKit, AppIntents, libswiftos (FBSharedFramework); new strong NetworkExtension in FBSharedFramework",
+    "Raw lists: data/local/analysis/{A,B}.{Instagram,FBSharedFramework}.{libs,syms} (A=408, B=412; Git-ignored)",
+    "Full check against the iOS 16.1.2 (20B110) iPhone13,4 dyld_shared_cache (downloaded from Apple via `ipsw --dyld`; ActivityKit UUID 04CE3D32-F9D7-37E2-8394-277077CA70DF matches the crash report). Exports from `ipsw dyld tbd`; re-export graph from LC_REEXPORT_DYLIB (210 images, 76 edges).",
+    "Main executable: 8318 system imports checked; MISSING STRONG = 9, all ActivityKit (Activity.update/end/request/content with ActivityContent, ActivityContent init/state/type descriptor, ActivityState.stale). FBSharedFramework: 0 missing strong (4533 checked). SpotifyiOS, libavcodec, libavutil: 0.",
+    "Missing WEAK (resolve to NULL, do not block load): 237 in the main exe, 62 in FBSharedFramework (UIKit, libswift_Concurrency, AppIntents, SwiftUI, RealityFoundation \u2026).",
+    "Libraries absent on 16.1.2 (DeclaredAgeRange, LockedCameraCapture, libswiftVideoToolbox) are all weak-linked, so they do not block load.",
+    "Lists: data/local/analysis/412/*.missing_16.1.2.tsv; tool: core/zircon/missing_symbols.py"
+  ],
+  "dynamic_evidence": [
+    "Owner-supplied crash report, iPhone13,4, iOS 16.1.2 (20B110), 2026-11-27 20:44:01 +0300: EXC_CRASH (SIGABRT), Termination Reason 'DYLD 4 Symbol missing'. Referenced from UUID 4C4C44AA-\u2026 (matches 412 exe via dwarfdump). Expected in ActivityKit UUID 04CE3D32-F9D7-37E2-8394-277077CA70DF. Terminated about 50 ms after launch, before any app code ran.",
+    "2026-11-28 owner report: patched 412 (ZIR-PATCH-0001) 'working fine'. Device/OS assumed iPhone13,4 iOS 16.1.2; features not itemised."
+  ],
+  "crash_refs": [
+    "data/local/crashes/412_ios16.1.2_launch.crash (sha256 bcf0e659\u2026; incident ID redacted from records)"
+  ],
+  "failure_class": "loader",
+  "hypothesis": "CONFIRMED (static, complete for load): on iOS 16.1.2 the ONLY load-time blockers are 9 strongly-imported ActivityKit (Live Activities, ActivityContent-era) symbols in the main executable. If those resolved, dyld should finish loading. Runtime risk remains: any of the 237+62 weak symbols that 412 calls WITHOUT an availability check (for example APIs from iOS 16.2/16.3, which the 16.3 deployment target lets the compiler call unguarded) would crash when reached. Only device testing shows this.",
+  "confidence": "confirmed",
+  "proposed_approach": "Patch plan candidate ZIR-PATCH-0001 (not applied): provide the 9 ActivityKit symbols via a small ZIRCON Library shim dylib (safe no-op/throwing fallbacks so Live Activities are disabled, not crashing), or mark those 9 binds weak AND gate the Live Activity code path. Then launch-test on iOS 16.1.2 and capture the next failure. Repeat the same analysis against the iOS 15.4 cache (expect a larger set).",
+  "risks": "Weakening imports without guarding callers converts a launch-time abort into a later crash when the feature is reached. Re-signing changes are required either way. Server-side behaviour is out of scope.",
+  "tests_required": [
+    "missing-symbol set vs iOS 16.1.2 and 15.4 shared caches",
+    "post-patch launch test on iOS 16.1.2",
+    "repeat on 15.4"
+  ],
+  "status": "patched"
+}

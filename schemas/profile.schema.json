@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "zircon/profile.schema.json",
+  "title": "ZIRCON compatibility profile",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "revision", "state", "app", "input", "target", "requires", "transformations", "evidence", "known_issues"],
+  "properties": {
+    "schema_version": {"const": "0.1.0"},
+    "id": {"type": "string", "pattern": "^[a-z0-9.-]+$"},
+    "revision": {"type": "integer", "minimum": 1},
+    "state": {"enum": ["planned", "researching", "experimental", "validated", "limited", "deprecated", "unsupported"]},
+    "app": {"type": "object", "additionalProperties": false, "required": ["name", "bundle_id", "version", "build", "declared_minimum_os"],
+      "properties": {"name": {"type": "string"}, "bundle_id": {"type": "string"}, "version": {"type": "string"}, "build": {"type": "string"}, "declared_minimum_os": {"type": "string"}}},
+    "input": {"type": "object", "additionalProperties": false, "required": ["ipa_sha256", "main_executable_uuid"],
+      "properties": {"ipa_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "main_executable_uuid": {"type": "string"}}},
+    "target": {"type": "object", "additionalProperties": false, "required": ["ios", "architecture", "environment"],
+      "properties": {"ios": {"type": "string"}, "ios_build": {"type": "string"}, "architecture": {"type": "string"}, "environment": {"type": "string"},
+        "availability_override_up_to": {"type": ["string", "null"]}}},
+    "requires": {"type": "object", "additionalProperties": false, "required": ["engine", "components"],
+      "properties": {"engine": {"type": "string"},
+        "components": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["id", "version"],
+          "properties": {"id": {"type": "string"}, "version": {"type": "string"}}}}}},
+    "transformations": {"type": "array", "items": {"type": "object", "required": ["kind", "image"],
+      "properties": {
+        "kind": {"enum": ["retarget-imports", "availability-gate", "add-framework", "resign"]},
+        "image": {"type": "string"}, "from_library": {"type": "string"}, "to_install_name": {"type": "string"},
+        "symbols": {"type": "array", "items": {"type": "string"}}, "enable_up_to": {"type": "string"},
+        "component": {"type": "string"}, "entitlements": {"type": "string"}}}},
+    "validation": {"type": "array", "items": {"type": "string"}},
+    "evidence": {"type": "array", "items": {"type": "object", "required": ["test", "result"],
+      "properties": {"test": {"type": "string"}, "result": {"enum": ["PASS", "FAIL", "NOT RUN", "BLOCKED", "NOT APPLICABLE"]},
+        "date": {"type": "string"}, "environment": {"type": "string"}, "source": {"type": "string"}}}},
+    "known_issues": {"type": "array", "items": {"type": "string"}}
+  }
+}

@@ -1,0 +1,105 @@
+{
+ "schema_version": "0.1.0",
+ "id": "instagram-457.0.0-ios16.1",
+ "revision": 2,
+ "state": "experimental",
+ "app": {
+  "name": "Instagram",
+  "bundle_id": "com.burbn.instagram",
+  "version": "457.0.0",
+  "build": "1120547232",
+  "declared_minimum_os": "16.3"
+ },
+ "input": {
+  "ipa_sha256": "0bcc0b1536764bfcc760edff691fa67d34ad084cdd97b6b4e35835fc2b5ca40d",
+  "main_executable_uuid": "4C4C4420-5555-3144-A1E6-8F7AC1C2FD59"
+ },
+ "target": {
+  "ios": "16.1.2",
+  "ios_build": "20B110",
+  "architecture": "arm64",
+  "environment": "unknown (owner install tool not recorded)",
+  "availability_override_up_to": null
+ },
+ "requires": {
+  "engine": "0.1.0",
+  "components": [
+   {
+    "id": "org.zircon.ZirconActivityKitCompat",
+    "version": "0.1.0"
+   },
+   {
+    "id": "org.zircon.ZirconLibcxxCompat",
+    "version": "0.1.0"
+   }
+  ]
+ },
+ "transformations": [
+  {
+   "kind": "retarget-imports",
+   "image": "Payload/Instagram.app/Instagram",
+   "from_library": "/System/Library/Frameworks/ActivityKit.framework/ActivityKit",
+   "to_install_name": "@rpath/ZirconActivityKitCompat.framework/ZirconActivityKitCompat",
+   "symbols": [
+    "_$s11ActivityKit0A0C3end_15dismissalPolicyyAA0A7ContentVy0F5StateQzGSg_AA0a11UIDismissalE0VtYaFTjTu",
+    "_$s11ActivityKit0A0C6updateyyAA0A7ContentVy0D5StateQzGYaFTjTu",
+    "_$s11ActivityKit0A0C7contentAA0A7ContentVy0D5StateQzGvgTj",
+    "_$s11ActivityKit0A0C7request10attributes7content8pushTypeACyxGx_AA0A7ContentVy0H5StateQzGAA04PushG0VSgtKFZ",
+    "_$s11ActivityKit0A5StateO5staleyA2CmFWC",
+    "_$s11ActivityKit0A7ContentV5state9staleDate14relevanceScoreACyxGx_10Foundation0F0VSgSdtcfC",
+    "_$s11ActivityKit0A7ContentV5statexvg",
+    "_$s11ActivityKit0A7ContentVMn"
+   ]
+  },
+  {
+   "kind": "retarget-imports",
+   "image": "Payload/Instagram.app/Instagram",
+   "from_library": "/usr/lib/libc++.1.dylib",
+   "to_install_name": "@rpath/ZirconLibcxxCompat.framework/ZirconLibcxxCompat",
+   "symbols": [
+    "__ZNSt3__122__libcpp_verbose_abortEPKcz"
+   ]
+  },
+  {
+   "kind": "add-framework",
+   "image": "Payload/Instagram.app/Frameworks",
+   "component": "ZirconActivityKitCompat"
+  },
+  {
+   "kind": "add-framework",
+   "image": "Payload/Instagram.app/Frameworks",
+   "component": "ZirconLibcxxCompat"
+  },
+  {
+   "kind": "resign",
+   "image": "Payload/Instagram.app",
+   "entitlements": "original (unchanged)"
+  }
+ ],
+ "validation": [
+  "0 missing strong imports vs. iOS 16.1.2 (20B110) system libraries for every launch image",
+  "imports bind to the ZIRCON components (dyld_info)",
+  "codesign verifies; entitlements identical to the original",
+  "IPA re-imports cleanly with core/zircon/importer.py"
+ ],
+ "evidence": [
+  {
+   "test": "static load check",
+   "result": "PASS",
+   "date": "2026-11-28",
+   "environment": "host",
+   "source": "missing_symbols.py vs 20B110 cache"
+  },
+  {
+   "test": "device launch and use",
+   "result": "PASS",
+   "date": "2026-11-28",
+   "environment": "owner device, assumed iPhone13,4 iOS 16.1.2",
+   "source": "owner report (v457 is working fine); features not itemised"
+  }
+ ],
+ "known_issues": [
+  "ZIR-BUG-0006 / GitHub #1: freeze after a cancelled interactive back-swipe in an animated-theme conversation (owner report; build not recorded)",
+  "Login screen differs from iOS 27 (server-driven layout and newer system rendering; ZIR-EXP-0011)"
+ ]
+}

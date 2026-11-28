@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "zircon/finding.schema.json",
+  "title": "Compatibility finding",
+  "type": "object",
+  "required": [
+    "id",
+    "title",
+    "app",
+    "app_version",
+    "affected_os",
+    "confidence",
+    "status",
+    "static_evidence",
+    "hypothesis"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^ZIR-[A-Z]+-[0-9]{4}$"
+    },
+    "title": {
+      "type": "string"
+    },
+    "app": {
+      "type": "string"
+    },
+    "app_version": {
+      "type": "string"
+    },
+    "affected_os": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "image": {
+      "type": "string"
+    },
+    "symbol": {
+      "type": "string"
+    },
+    "static_evidence": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "dynamic_evidence": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "crash_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "failure_class": {
+      "enum": [
+        "package",
+        "loader",
+        "initialization",
+        "runtime-api",
+        "abi",
+        "feature",
+        "server-side",
+        "policy",
+        "unknown"
+      ]
+    },
+    "hypothesis": {
+      "type": "string"
+    },
+    "confidence": {
+      "enum": [
+        "confirmed",
+        "high",
+        "medium",
+        "low",
+        "unknown"
+      ]
+    },
+    "proposed_approach": {
+      "type": "string"
+    },
+    "risks": {
+      "type": "string"
+    },
+    "tests_required": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "status": {
+      "enum": [
+        "open",
+        "investigating",
+        "reproduced",
+        "patch planned",
+        "patched",
+        "verified",
+        "rejected"
+      ]
+    }
+  }
+}

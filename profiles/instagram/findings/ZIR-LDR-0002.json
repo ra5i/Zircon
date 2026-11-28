@@ -1,0 +1,30 @@
+{
+  "id": "ZIR-LDR-0002",
+  "title": "Instagram 457.0.0 strongly imports std::__libcpp_verbose_abort (libc++/LLVM 15, iOS 16.3), absent on iOS 16.1.2",
+  "app": "Instagram (com.burbn.instagram)",
+  "app_version": "457.0.0 (1120547232)",
+  "affected_os": [
+    "16.1.2 (20B110) \u2014 static",
+    "15.4\u201316.2.x \u2014 predicted"
+  ],
+  "image": "Payload/Instagram.app/Instagram (UUID 4C4C4420-5555-3144-A1E6-8F7AC1C2FD59)",
+  "symbol": "__ZNSt3__122__libcpp_verbose_abortEPKcz (from /usr/lib/libc++.1.dylib)",
+  "static_evidence": [
+    "missing_symbols.py vs the iOS 16.1.2 cache: 9 missing strong in 457 main exe = 8 ActivityKit (same as 412 minus update+alertConfiguration) + this libc++ symbol",
+    "`ipsw dyld symaddr` finds no such symbol in the 16.1.2 cache",
+    "SDK header __verbose_abort: availability _LIBCPP_INTRODUCED_IN_LLVM_15; on older systems libc++ itself falls back to __builtin_abort",
+    "Frameworks (FBSharedFramework, GoogleCast, SpotifyiOS, libavcodec, libavutil, libmobile_first_frame_pipeline): 0 missing strong",
+    "Libraries absent on 16.1.2 that 457 links (DeclaredAgeRange, LockedCameraCapture, libswiftVideoToolbox, libswiftObservation, libswiftSynchronization) are all weak-linked"
+  ],
+  "dynamic_evidence": [],
+  "crash_refs": [],
+  "failure_class": "loader",
+  "hypothesis": "Confirmed statically: without a provider, dyld aborts at launch on iOS < 16.3 (as with ZIR-LDR-0001). The function only runs on a fatal libc++ error, so a stand-in that prints the message and aborts matches libc++.",
+  "confidence": "high",
+  "proposed_approach": "ZirconLibcxxCompat (library/adapters/libcxx): host test passes (message + SIGABRT). Applied in ZIR-PATCH-0002.",
+  "risks": "None beyond normal libc++ behaviour; the function is noreturn and only reached on fatal errors.",
+  "tests_required": [
+    "device launch of ZIR-PATCH-0002 on 16.1.2"
+  ],
+  "status": "patched"
+}
