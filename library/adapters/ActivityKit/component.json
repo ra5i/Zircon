@@ -1,0 +1,41 @@
+{
+  "name": "ZirconActivityKitCompat",
+  "id": "org.zircon.ZirconActivityKitCompat",
+  "version": "0.1.0",
+  "purpose": "Provides the nine ActivityKit entry points introduced in iOS 16.2 on top of the iOS 16.1 ActivityKit API, so an app that strongly links them can load and use Live Activities on iOS 16.1.x.",
+  "public_interfaces": [
+    "Activity.request(attributes:content:pushType:) -> request(attributes:contentState:pushType:)",
+    "Activity.update(_:) -> update(using:)",
+    "Activity.update(_:alertConfiguration:) -> update(using:alertConfiguration:)",
+    "Activity.end(_:dismissalPolicy:) -> end(using:dismissalPolicy:)",
+    "Activity.content getter -> ActivityContent(state: contentState)",
+    "ActivityContent (type descriptor, init(state:staleDate:relevanceScore:), state)",
+    "ActivityState.stale case value (sentinel 255 on 16.1; real tag on 16.2+)"
+  ],
+  "behaviour_differences": [
+    "staleDate and relevanceScore are kept but not sent to the system (no iOS 16.1 equivalent)",
+    "Uses only iOS 16.1 APIs on every OS (its exported aliases share Apple's symbol names)"
+  ],
+  "runtime_dependencies": [
+    "ActivityKit (weak)",
+    "Foundation",
+    "Swift runtime (OS)"
+  ],
+  "build": "zsh build.sh device|simulator",
+  "tests": [
+    "Tests/run_abi_test.sh <simulator-udid>: baseline vs retargeted client, identical output (PASS on iOS 18.1 simulator, 2026-11-28)"
+  ],
+  "evidence": [
+    "profiles/instagram/findings/ZIR-LDR-0001.json"
+  ],
+  "consumers": [
+    "profiles/instagram/*412.0.0*",
+    "profiles/instagram/*457.0.0*"
+  ],
+  "supported_os": "iOS 16.1 and later (arm64)",
+  "architectures": [
+    "arm64"
+  ],
+  "license": "unlicensed: owner has not selected a license",
+  "package_destination": "Payload/<App>.app/Frameworks/ (loaded via @rpath; the app imports listed in its profile are retargeted by core/zircon/import_retarget.py)"
+}

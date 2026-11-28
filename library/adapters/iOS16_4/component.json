@@ -1,0 +1,44 @@
+{
+  "name": "ZirconiOS164Compat",
+  "id": "org.zircon.ZirconiOS164Compat",
+  "version": "0.1.0",
+  "purpose": "APIs an app needs before its iOS 16.4 availability gates can be enabled on iOS 16.1 (availability-override step 16.4).",
+  "public_interfaces": [
+    "ButtonBorderShape.circle -> .capsule",
+    "View.scrollBounceBehavior(_:axes:) (identity)",
+    "View.presentationBackground(_:) (identity)",
+    "View.presentationBackgroundInteraction(_:) (identity)",
+    "ScrollBounceBehavior, PresentationBackgroundInteraction",
+    "UIHostingController.safeAreaRegions setter (ignored)",
+    "MADimFlashingLightsEnabled() -> false",
+    "ObjC, added only if missing: WKWebView.inspectable, MTLCompileOptions.allowReferencingUndefinedSymbols/compileSymbolVisibility, MXCrashDiagnostic.exceptionReason"
+  ],
+  "behaviour_differences": [
+    "Modifiers without an iOS 16.1 equivalent are identity (no visual effect)",
+    "safeAreaRegions setter has no effect on iOS 16.1"
+  ],
+  "runtime_dependencies": [
+    "SwiftUI",
+    "UIKit",
+    "MediaAccessibility",
+    "WebKit (weak)",
+    "Metal (weak)",
+    "MetricKit (weak)"
+  ],
+  "build": "zsh build.sh device|simulator",
+  "tests": [
+    "Tests/run_abi_test.sh <simulator-udid>: identical output T1-T5 (PASS on iOS 18.1 simulator, 2026-11-28)"
+  ],
+  "evidence": [
+    "profiles/instagram/instagram-457.0.0-ios16.1-override-16.4.json"
+  ],
+  "consumers": [
+    "profiles/instagram/instagram-457.0.0-ios16.1-override-16.4.json"
+  ],
+  "supported_os": "iOS 16.1 and later (arm64)",
+  "architectures": [
+    "arm64"
+  ],
+  "license": "unlicensed: owner has not selected a license",
+  "package_destination": "Payload/<App>.app/Frameworks/ (loaded via @rpath; the app imports listed in its profile are retargeted by core/zircon/import_retarget.py)"
+}
