@@ -1,0 +1,9 @@
+Package: org.zircon.webcompat
+Name: ZIRCON WebCompat
+Version: @VERSION@
+Architecture: iphoneos-arm64
+Description: Adds ECMAScript built-ins missing from older WebKit (Object.groupBy, Map.groupBy, Promise.withResolvers, String isWellFormed/toWellFormed, Array.fromAsync, Set methods) to pages in Safari. Only missing built-ins are added; the WebKit engine itself and its security level are unchanged.
+Maintainer: ZIRCON
+Author: ZIRCON
+Section: Tweaks
+Depends: mobilesubstrate
