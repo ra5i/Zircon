@@ -1,0 +1,36 @@
+{
+  "name": "ZirconSwiftRuntimeCompat",
+  "id": "org.zircon.ZirconSwiftRuntimeCompat",
+  "version": "0.1.0",
+  "purpose": "Provides the Swift runtime entry points that apps built with the iOS 18 SDK call and the iOS 16 Swift runtime does not export.",
+  "public_interfaces": [
+    "swift_conformsToProtocol2 -> swift_conformsToProtocol",
+    "swift_getOpaqueTypeMetadata2 -> swift_getOpaqueTypeMetadata",
+    "swift_getOpaqueTypeConformance2 -> swift_getOpaqueTypeConformance",
+    "swift_getTypeByMangledNameInContext2 -> swift_getTypeByMangledNameInContext",
+    "swift_getTypeByMangledNameInContextInMetadataState2 -> swift_getTypeByMangledNameInContextInMetadataState",
+    "swift_retain_x8 / swift_release_x8: object in x8, forwarded to swift_retain / swift_release",
+    "swift_willThrowTypedImpl: boxes the error for the _swift_willThrow hook when one is installed, otherwise does nothing"
+  ],
+  "behaviour_differences": [
+    "The \"2\" variants skip descriptor pointer authentication, which is a no-op on arm64 (non-arm64e) processes.",
+    "swift_willThrowTypedImpl has no typed-throw handler path, because iOS 16 has no _swift_willThrowTypedImpl hook."
+  ],
+  "runtime_dependencies": [
+    "libswiftCore"
+  ],
+  "build": "zsh build.sh device|simulator|host",
+  "tests": [
+    "Tests/test.sh (host): differential against the native macOS Swift runtime, 12 checks (PASS 2026-12-01)"
+  ],
+  "evidence": [],
+  "consumers": [
+    "Chrome (ZIR-PATCH-0004, not yet applied)"
+  ],
+  "supported_os": "iOS 16.1 and later (arm64)",
+  "architectures": [
+    "arm64"
+  ],
+  "license": "unlicensed: owner has not selected a license",
+  "package_destination": "Payload/<App>.app/Frameworks/ (loaded via @rpath; the app's libswiftCore imports of these names are retargeted by core/zircon/import_retarget.py)"
+}
