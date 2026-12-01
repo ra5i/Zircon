@@ -206,16 +206,58 @@ def edit(src: Path, dst: Path, symbols: list[str], expect_lib: str, mode: str,
             "note": "output signature is invalid until re-signed"}
 
 
+LC_LOAD_WEAK_DYLIB = 0x80000018
+
+
+def weaken_library(src: Path, dst: Path, install_name: str) -> dict:
+    """Turn `LC_LOAD_DYLIB <install_name>` into `LC_LOAD_WEAK_DYLIB`, so the
+    image still loads when that library does not exist on the running OS.
+
+    Weakening the library alone is not enough for safety: callers must also
+    weaken (or retarget) every strong import from it, so nothing is left bound
+    to an address that cannot exist. The caller is responsible for that step.
+    """
+    data = Path(src).read_bytes()
+    buf = bytearray(data)
+    for off, cmd, size in _cmds(data):
+        if cmd in DYLIB_CMDS:
+            name_off = struct.unpack_from("<I", data, off + 8)[0]
+            name = data[off + name_off: off + size].split(b"\0", 1)[0].decode()
+            if name != install_name:
+                continue
+            if cmd == LC_LOAD_WEAK_DYLIB:
+                raise RetargetError(f"{install_name} is already weak-linked")
+            if cmd != LC_LOAD_DYLIB:
+                raise RetargetError(f"{install_name} uses load command {cmd:#x}; only LC_LOAD_DYLIB can be weakened")
+            struct.pack_into("<I", buf, off, LC_LOAD_WEAK_DYLIB)
+            Path(dst).write_bytes(bytes(buf))
+            return {"tool": "zircon.import_retarget 0.1.0", "mode": "weaken-library", "source": str(src),
+                    "source_sha256": hashlib.sha256(data).hexdigest(), "output": str(dst),
+                    "output_sha256": hashlib.sha256(buf).hexdigest(), "install_name": install_name,
+                    "changes": [{"what": "LC_LOAD_DYLIB -> LC_LOAD_WEAK_DYLIB", "offset": off,
+                                 "before": f"{LC_LOAD_DYLIB:#x}", "after": f"{LC_LOAD_WEAK_DYLIB:#x}"}],
+                    "note": "output signature is invalid until re-signed"}
+    raise RetargetError(f"{install_name} is not linked")
+
+
 if __name__ == "__main__":
     import argparse
     ap = argparse.ArgumentParser()
     ap.add_argument("src"); ap.add_argument("dst")
-    ap.add_argument("--symbols-file", required=True)
+    ap.add_argument("--symbols-file")
     ap.add_argument("--expect-lib", required=True)
-    ap.add_argument("--mode", choices=["retarget", "weak"], required=True)
+    ap.add_argument("--mode", choices=["retarget", "weak", "weaken-library"], required=True)
     ap.add_argument("--install-name")
     ap.add_argument("--manifest")
     a = ap.parse_args()
+    if a.mode == "weaken-library":
+        m = weaken_library(Path(a.src), Path(a.dst), a.expect_lib)
+        if a.manifest:
+            Path(a.manifest).write_text(json.dumps(m, indent=1))
+        print(json.dumps({k: m[k] for k in ("mode", "install_name", "output_sha256")}))
+        sys.exit(0)
+    if not a.symbols_file:
+        ap.error("--symbols-file is required for retarget/weak")
     syms = [l.strip() for l in open(a.symbols_file) if l.strip()]
     m = edit(Path(a.src), Path(a.dst), syms, a.expect_lib, a.mode, a.install_name)
     if a.manifest:

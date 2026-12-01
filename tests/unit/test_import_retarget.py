@@ -9,7 +9,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "core"))
 
-from zircon.import_retarget import RetargetError, _imports, edit  # noqa: E402
+from zircon.import_retarget import RetargetError, _imports, edit, weaken_library  # noqa: E402
 
 SRC = r'''
 #include <CoreFoundation/CoreFoundation.h>
@@ -67,6 +67,20 @@ class T(unittest.TestCase):
         diff = [i for i in range(len(a)) if a[i] != b[i]]
         self.assertEqual(len(diff), 1)   # weak mode: one bit, nothing else
         self.assertEqual(diff[0], m["changes"][0]["offset"] + 1)
+
+    def test_weaken_library(self):
+        out = self.tmp / "wl"
+        m = weaken_library(self.tmp / "a", out, CF)
+        libs = subprocess.check_output(["otool", "-L", str(out)], text=True)
+        self.assertRegex(libs, r"CoreFoundation\.framework/CoreFoundation \(.*weak\)")
+        a, b = (self.tmp / "a").read_bytes(), out.read_bytes()
+        diff = [i for i in range(len(a)) if a[i] != b[i]]
+        self.assertTrue(0 < len(diff) <= 4)                       # only the cmd word changed
+        self.assertTrue(all(m["changes"][0]["offset"] <= i < m["changes"][0]["offset"] + 4 for i in diff))
+        with self.assertRaises(RetargetError):
+            weaken_library(out, self.tmp / "wl2", CF)               # already weak
+        with self.assertRaises(RetargetError):
+            weaken_library(self.tmp / "a", self.tmp / "wl3", "/usr/lib/libnope.dylib")
 
     def test_refusals(self):
         with self.assertRaises(RetargetError):
