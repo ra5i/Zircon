@@ -86,10 +86,11 @@ def _protocol_text(img: Image, record_va: int, protorefs) -> bytes:
     plo, psize, _ = protorefs
     if not (plo <= slot < plo + psize):
         raise DowngradeError(f"record {record_va:#x} does not point into __objc_protorefs")
-    proto = _rebase_target(img.u64(slot))
-    if proto < img.b.imagebase:
-        proto += img.b.imagebase                     # 64_OFFSET form: offset from image base
-    name = img.cstr(_rebase_target(img.u64(proto + 8)))      # protocol_t.mangledName
+    def target(v: int) -> int:
+        t = _rebase_target(v)
+        return t + img.b.imagebase if t < img.b.imagebase else t   # 64_OFFSET: offset from image base
+    proto = target(img.u64(slot))
+    name = img.cstr(target(img.u64(proto + 8)))              # protocol_t.mangledName
     if name.startswith("_TtP") and name.endswith("_"):
         return (name[4:-1] + "P").encode()           # Swift @objc protocol
     if not name.isidentifier():
@@ -97,24 +98,70 @@ def _protocol_text(img: Image, record_va: int, protorefs) -> bytes:
     return f"So{len(name)}{name}P".encode()
 
 
-def _parse_names(img: Image, va: int, size: int):
-    """Yield (start_va, length, items) for each NUL-terminated mangled name;
-    items are ('b', bytes) text or ('ref', kind, target_va)."""
-    data = img.raw[img.off(va):img.off(va) + size]
-    i = 0
-    while i < len(data):
-        start, items = i, []
-        while i < len(data) and data[i] != 0:
-            c = data[i]
-            if 1 <= c <= 0x17:
-                rel = struct.unpack_from("<i", data, i + 1)[0]
-                items.append(("ref", c, va + i + 1 + rel)); i += 5
-            elif 0x18 <= c <= 0x1F:
-                raise DowngradeError(f"absolute symbolic reference in name at {va + start:#x}")
-            else:
-                items.append(("b", bytes([c]))); i += 1
-        yield va + start, i - start, items
-        i += 1
+def _parse_one(img: Image, start: int, end: int):
+    """Parse the NUL-terminated mangled name at `start`; return (length, items,
+    ref_starts) or None when it is not a valid name (absolute reference, or no
+    terminator before `end`). items: ('b', bytes) or ('ref', kind, target_va)."""
+    o = img.off(start)
+    i, items, ref_starts = 0, [], set()
+    while start + i < end:
+        c = img.raw[o + i]
+        if c == 0:
+            return i, items, ref_starts
+        if c in VALID_REF_KINDS:
+            rel = struct.unpack_from("<i", img.raw, o + i + 1)[0]
+            ref_starts.add(start + i)
+            items.append(("ref", c, start + i + 1 + rel)); i += 5
+        elif c == 0xFF or chr(c) in MANGLING_CHARS:     # 0xFF: alignment padding
+            items.append(("b", bytes([c]))); i += 1
+        else:
+            return None                                  # not a mangled name
+    return None
+
+
+# Symbolic reference kinds the Swift demangler defines (Demangler.cpp):
+# context (direct, indirect), accessor function, extended existential shapes,
+# Objective-C protocol.
+VALID_REF_KINDS = {0x01, 0x02, 0x09, 0x0A, 0x0B, 0x0C}
+MANGLING_CHARS = set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_$")
+
+
+def _objc_refs(img: Image, typeref, protorefs) -> list[int]:
+    """Addresses of 0x0c bytes in __swift5_typeref that are ObjC-protocol
+    symbolic references: 0x0c, rel32 -> 4-byte record, rel32 -> protorefs slot."""
+    va, size, _ = typeref
+    o = img.off(va); data = bytes(img.raw[o:o + size])
+    plo, psize, _ = protorefs
+    out, i = [], data.find(b"\x0c")
+    while i != -1 and i + 5 <= len(data):
+        t = va + i + 1 + struct.unpack_from("<i", data, i + 1)[0]
+        try:
+            if t % 4 == 0:
+                slot = t + img.i32(t)
+                if plo <= slot < plo + psize and (slot - plo) % 8 == 0:
+                    out.append(va + i)
+        except (DowngradeError, struct.error):
+            pass
+        i = data.find(b"\x0c", i + 1)
+    return out
+
+
+def _relative_targets(img: Image, lo: int, hi: int) -> np.ndarray:
+    """Sorted targets in [lo, hi) of 4-byte-aligned 32-bit relative pointers
+    stored outside code sections."""
+    found = []
+    for va, size, off, seg, name in img.secs:
+        if seg not in ("__TEXT", "__DATA_CONST", "__DATA", "__AUTH_CONST") or name in CODE_SECTIONS or off == 0:
+            continue
+        first = (va + 3) & ~3
+        n = (va + size - first) // 4
+        if n <= 0:
+            continue
+        o = off + (first - va)
+        words = np.frombuffer(bytes(img.raw[o:o + 4 * n]), dtype="<i4").astype(np.int64)
+        t = first + 4 * np.arange(n, dtype=np.int64) + words
+        found.append(t[(t >= lo) & (t < hi)])
+    return np.unique(np.concatenate(found)) if found else np.array([], dtype=np.int64)
 
 
 def downgrade(src: Path, dst: Path) -> dict:
@@ -123,32 +170,72 @@ def downgrade(src: Path, dst: Path) -> dict:
     protorefs = img.section("__DATA_CONST", "__objc_protorefs") or img.section("__DATA", "__objc_protorefs")
     if not typeref or not protorefs:
         raise DowngradeError("no __swift5_typeref or __objc_protorefs")
+    end = typeref[0] + typeref[1]
+    positions = _objc_refs(img, typeref, protorefs)
+    starts = _relative_targets(img, typeref[0], end) if positions else np.array([], dtype=np.int64)
 
-    rewrites = []                                   # (old_va, old_len, items, new_items)
-    for start, length, items in _parse_names(img, typeref[0], typeref[1]):
-        if not any(it[0] == "ref" and it[1] == 0x0C for it in items):
-            continue
-        new, seen = [], False
+    # The name holding each reference: the nearest referenced start at or before
+    # it whose parse passes through that reference.
+    names, unreferenced = {}, []
+    for p in positions:
+        idx = int(np.searchsorted(starts, p, side="right"))
+        for s0 in reversed(starts[max(0, idx - 256):idx].tolist()):
+            parsed = _parse_one(img, s0, end)
+            if parsed and p in parsed[2]:
+                names[s0] = parsed[:2]
+                break
+        else:
+            # No metadata relative pointer leads to it (code may still load it
+            # directly): left unchanged and reported.
+            unreferenced.append(hex(p))
+
+    rewrites = []                                   # (old_va, old_len, new_items)
+    for start, (length, items) in sorted(names.items()):
+        # Substitution indices: the symbolic reference adds one substitution
+        # (the protocol). "So<n>NameP" adds one as well (So is a standard
+        # substitution), so later back-references keep their meaning. A Swift
+        # @objc protocol written as "<module><name>P" also adds its module, so
+        # it is only allowed when no back-reference ('A') follows it.
+        new, swift_seen = [], False
         for it in items:
             if it[0] == "ref" and it[1] == 0x0C:
-                new.append(("b", _protocol_text(img, it[2], protorefs))); seen = True
+                text = _protocol_text(img, it[2], protorefs)
+                swift_seen |= not text.startswith(b"So")
+                new.append(("b", text))
             else:
-                if seen and it[0] == "b" and it[1] in (b"A",):
-                    raise DowngradeError(f"substitution after rewritten protocol in name at {start:#x}")
+                if swift_seen and it[0] == "b" and it[1] == b"A":
+                    raise DowngradeError(f"back-reference after a Swift @objc protocol in name at {start:#x}")
                 new.append(it)
         rewrites.append((start, length, new))
     if not rewrites:
-        return {"rewritten": 0}
+        dst.write_bytes(img.raw)
+        return {"rewritten": 0, "unreferenced": unreferenced}
 
     # Free space: zero padding after the last section of __TEXT.
     text = img.b.get_segment("__TEXT")
     end_used = max(s.virtual_address + s.size for s in text.sections)
     free_va, free_end = (end_used + 3) & ~3, text.virtual_address + text.file_size
     need = sum(sum(len(it[1]) if it[0] == "b" else 5 for it in new) + 1 for _, _, new in rewrites)
+    segment_added = None
     if free_va + need > free_end:
-        raise DowngradeError(f"need {need} bytes, __TEXT padding has {free_end - free_va}")
+        # Not enough padding: add a read-only segment __ZRNAMES before
+        # __LINKEDIT (LIEF moves __LINKEDIT; every address before it is kept,
+        # so the parsed names and references above stay valid).
+        size = (need + 0x3FFF) & ~0x3FFF
+        seg = lief.MachO.SegmentCommand("__ZRNAMES", [0] * size)
+        seg.init_protection = seg.max_protection = 1           # r--
+        tmp = dst.with_suffix(".zrnames")
+        img.b.add(seg)
+        img.b.write(str(tmp))
+        img = Image(tmp)
+        tmp.unlink()
+        s = img.b.get_segment("__ZRNAMES")
+        if s is None or s.file_size < need:
+            raise DowngradeError("could not add the __ZRNAMES segment")
+        free_va, free_end = s.virtual_address, s.virtual_address + s.file_size
+        segment_added = {"segment": "__ZRNAMES", "vmaddr": hex(free_va), "size": s.file_size}
     if any(img.raw[img.off(free_va):img.off(free_va) + need]):
-        raise DowngradeError("__TEXT padding is not zero")
+        raise DowngradeError("space for the rewritten names is not zero")
 
     placed = {}                                     # old_va -> (new_va, old_len, new_len)
     cur = free_va
@@ -196,7 +283,7 @@ def downgrade(src: Path, dst: Path) -> dict:
                 e["length"] = [nxt, new_len if nxt > 0 else -new_len]
             edits.append(e)
     dst.write_bytes(img.raw)
-    return {"rewritten": len(placed), "bytes_used": cur - free_va, "free_bytes": free_end - free_va,
+    return {"rewritten": len(placed), "unreferenced": unreferenced, "segment_added": segment_added, "bytes_used": cur - free_va, "free_bytes": free_end - free_va,
             "references": len(edits), "edits": edits,
             "names": [{"old": hex(o), "new": hex(n), "old_len": ol, "new_len": nl} for o, (n, ol, nl) in placed.items()],
             "input_sha256": hashlib.sha256(src.read_bytes()).hexdigest(),

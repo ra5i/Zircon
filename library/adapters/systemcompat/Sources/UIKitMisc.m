@@ -130,3 +130,43 @@ __attribute__((constructor)) static void zr_install_uikit_misc(void) {
         zr_add_if_missing([UIImageView class], @selector(setSymbolImage:withContentTransition:), (IMP)zr_setSymbolImageWithTransition, "v@:@@");
     }
 }
+
+#pragma mark - iOS 17/18 constants and classes added for Gmail
+
+ZR_EXPORT NSString *const UIAccessibilityPriorityLow = @"UIAccessibilityPriorityLow";
+// iOS 17 extra-large title styles (36 / 28 pt) do not exist on iOS 16; they
+// are given the largest iOS 16 style (UIFontTextStyleLargeTitle, 34 pt).
+ZR_EXPORT NSString *const UIFontTextStyleExtraLargeTitle = @"UICTFontTextStyleTitle0";
+ZR_EXPORT NSString *const UIFontTextStyleExtraLargeTitle2 = @"UICTFontTextStyleTitle0";
+ZR_EXPORT NSString *const UIMenuAutoFill = @"com.apple.menu.autofill";
+ZR_EXPORT NSString *const kCIImageExpandToHDR = @"kCIImageExpandToHDR";   // ignored by iOS 16 Core Image
+
+// Zoom transitions (iOS 18): kept as values; iOS 16 pushes and presents with
+// the standard transition.
+ZR_CLASS(UIViewControllerTransition)
+@interface ZRViewControllerTransition : ZRCompatObject
+@property (nonatomic, strong) id options;
+@property (nonatomic, copy) id sourceViewProvider;
+@end
+@implementation ZRViewControllerTransition
++ (instancetype)zoomWithOptions:(id)options sourceViewProvider:(id)provider {
+    ZRViewControllerTransition *t = [self new]; t.options = options; t.sourceViewProvider = provider; return t;
+}
++ (instancetype)coverVertical { return [self new]; }
++ (instancetype)flipHorizontal { return [self new]; }
++ (instancetype)crossDissolve { return [self new]; }
++ (instancetype)partialCurl { return [self new]; }
+@end
+
+// MetricKit (iOS 17): only produced by MetricKit itself, which never does so on iOS 16.
+ZR_CLASS(MXCrashDiagnosticObjectiveCExceptionReason)
+@interface ZRCrashDiagnosticObjectiveCExceptionReason : ZRCompatObject
+@end
+@implementation ZRCrashDiagnosticObjectiveCExceptionReason
+- (NSString *)composedMessage { return @""; }
+- (NSString *)formatString { return @""; }
+- (NSArray *)arguments { return @[]; }
+- (NSString *)exceptionType { return @""; }
+- (NSString *)className { return @""; }
+- (NSString *)exceptionName { return @""; }
+@end

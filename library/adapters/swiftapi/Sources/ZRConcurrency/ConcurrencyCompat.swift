@@ -31,3 +31,93 @@ extension AsyncIteratorProtocol {
         }
     }
 }
+
+// MARK: Swift 6 `isolation:` entry points of the iOS 16 concurrency library.
+// Each one runs on the isolation actor it is given (the `isolated` parameter)
+// and calls the iOS 16 entry point, which the iOS 18 versions supersede with
+// the same results.
+
+extension TaskGroup.Iterator {
+    public mutating func next(isolation actor: isolated (any Actor)?) async -> ChildTaskResult? {
+        await next()
+    }
+}
+
+extension AsyncStream.Iterator {
+    public mutating func next(isolation actor: isolated (any Actor)?) async -> Element? {
+        await next()
+    }
+}
+
+extension ThrowingTaskGroup {
+    public mutating func next(isolation actor: isolated (any Actor)?) async throws -> ChildTaskResult? {
+        try await next()
+    }
+}
+
+extension ThrowingTaskGroup.Iterator {
+    public mutating func next(isolation actor: isolated (any Actor)?) async throws(Failure) -> ChildTaskResult? {
+        do { return try await next() } catch { throw error as! Failure }
+    }
+}
+
+extension AsyncThrowingStream.Iterator {
+    public mutating func next(isolation actor: isolated (any Actor)?) async throws(Failure) -> Element? {
+        do { return try await next() } catch { throw error as! Failure }
+    }
+}
+
+@_silgen_name("$ss13withTaskGroup2of9returning4bodyq_xm_q_mq_ScGyxGzYaXEtYar0_lF")
+func _zrWithTaskGroup16<ChildTaskResult, GroupResult>(
+    of: ChildTaskResult.Type, returning: GroupResult.Type,
+    body: (inout TaskGroup<ChildTaskResult>) async -> GroupResult) async -> GroupResult
+
+@_silgen_name("$ss21withThrowingTaskGroup2of9returning4bodyq_xm_q_mq_Scgyxs5Error_pGzYaKXEtYaKr0_lF")
+func _zrWithThrowingTaskGroup16<ChildTaskResult, GroupResult>(
+    of: ChildTaskResult.Type, returning: GroupResult.Type,
+    body: (inout ThrowingTaskGroup<ChildTaskResult, Error>) async throws -> GroupResult) async throws -> GroupResult
+
+public func withTaskGroup<ChildTaskResult: Sendable, GroupResult>(
+    of childTaskResultType: ChildTaskResult.Type, returning returnType: GroupResult.Type,
+    isolation: isolated (any Actor)?,
+    body: (inout TaskGroup<ChildTaskResult>) async -> GroupResult) async -> GroupResult {
+    await _zrWithTaskGroup16(of: childTaskResultType, returning: returnType, body: body)
+}
+
+public func withThrowingTaskGroup<ChildTaskResult: Sendable, GroupResult>(
+    of childTaskResultType: ChildTaskResult.Type, returning returnType: GroupResult.Type,
+    isolation: isolated (any Actor)?,
+    body: (inout ThrowingTaskGroup<ChildTaskResult, Error>) async throws -> GroupResult) async throws -> GroupResult {
+    try await _zrWithThrowingTaskGroup16(of: childTaskResultType, returning: returnType, body: body)
+}
+
+// Task-local binding, as the standard library implements withValue: push the
+// value under this TaskLocal's key, run the operation, pop.
+@_silgen_name("swift_task_localValuePush")
+func _zrTaskLocalValuePush<Value>(key: UnsafeRawPointer, value: __owned Value)
+@_silgen_name("swift_task_localValuePop")
+func _zrTaskLocalValuePop()
+
+extension TaskLocal {
+    public func withValue<R>(_ valueDuringOperation: Value, operation: () async throws -> R,
+                             isolation: isolated (any Actor)?, file: String, line: UInt) async throws -> R {
+        _zrTaskLocalValuePush(key: UnsafeRawPointer(Unmanaged.passUnretained(self).toOpaque()), value: valueDuringOperation)
+        defer { _zrTaskLocalValuePop() }
+        return try await operation()
+    }
+}
+
+extension AsyncStream {
+    public static func makeStream(of elementType: Element.Type = Element.self,
+                                  bufferingPolicy limit: Continuation.BufferingPolicy = .unbounded)
+        -> (stream: AsyncStream<Element>, continuation: AsyncStream<Element>.Continuation) {
+        var continuation: AsyncStream<Element>.Continuation!
+        let stream = AsyncStream<Element>(bufferingPolicy: limit) { continuation = $0 }
+        return (stream: stream, continuation: continuation!)
+    }
+}
+
+extension SerialExecutor {
+    // Default witness of a requirement the iOS 16 runtime never calls.
+    public func isSameExclusiveExecutionContext(other: Self) -> Bool { false }
+}

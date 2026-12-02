@@ -27,6 +27,9 @@ def exports_of(path: Path) -> tuple[str, set[str]]:
     install = next((lib.name for lib in b.libraries
                     if lib.command == lief.MachO.LoadCommand.TYPE.ID_DYLIB), str(path))
     names = {s.name for s in b.exported_symbols}
+    # LIEF's export list omits absolute symbols; take them from the export trie.
+    if b.has_dyld_exports_trie:
+        names |= {e.symbol.name for e in b.dyld_exports_trie.exports if e.symbol}
     return install, names
 
 

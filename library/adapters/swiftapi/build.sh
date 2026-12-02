@@ -10,9 +10,11 @@ case $V in
 esac
 N=ZirconSwiftAPICompat
 B=build/$V; O=$B/$N.framework; rm -rf $B; mkdir -p $O $B/obj
-for M in ZRFoundation ZRConcurrency ZRSwiftUI ZRUIKit ZRCharts; do
+typeset -A EXTRA
+EXTRA[ZRSynchronization]="-enable-experimental-feature RawLayout -enable-experimental-feature StaticExclusiveOnly -enable-builtin-module"
+for M in ZRFoundation ZRConcurrency ZRSwiftUI ZRUIKit ZRCharts ZRObservation ZRSynchronization; do
   xcrun swiftc -target $T -sdk $S -O -parse-as-library -enable-library-evolution -module-name $M \
-    -emit-object -wmo Sources/$M/*.swift -o $B/obj/$M.o
+    -emit-object -wmo ${=EXTRA[$M]:-} Sources/$M/*.swift -o $B/obj/$M.o
 done
 xcrun clang -target $T -isysroot $S -O2 -c Sources/C/unimplemented.c -o $B/obj/unimplemented.o
 LINK=(-target $T -isysroot $S -dynamiclib -install_name @rpath/$N.framework/$N -L$S/usr/lib/swift -Wl,-rpath,/usr/lib/swift

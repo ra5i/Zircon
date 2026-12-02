@@ -61,9 +61,10 @@ static NSString *zr_trait_key(id trait) {
 // traits are read from the collection's custom-trait storage.
 static const void *kZRCustomTraits = &kZRCustomTraits;
 static id zr_trait_value(UITraitCollection *tc, id trait) {
+    NSDictionary *custom = objc_getAssociatedObject(tc, kZRCustomTraits);
+    if ([trait isKindOfClass:[NSString class]]) return custom[trait];     // Swift trait identifier
     NSString *k = zr_trait_key(trait);
     if (k) return [tc valueForKey:k];
-    NSDictionary *custom = objc_getAssociatedObject(tc, kZRCustomTraits);
     return custom[NSStringFromClass(trait)];
 }
 
@@ -313,6 +314,48 @@ static id zr_tcObjectForTrait(UITraitCollection *self, SEL _cmd, Class trait) {
     id v = [objc_getAssociatedObject(self, kZRCustomTraits) objectForKey:NSStringFromClass(trait)];
     if (v) return v;
     return [trait respondsToSelector:@selector(defaultValue)] ? [trait performSelector:@selector(defaultValue)] : nil;
+}
+
+#pragma mark - Hooks for ZirconSwiftAPICompat (Swift UITraitDefinition support)
+
+// Custom trait values of a collection, keyed by trait identifier.
+ZR_EXPORT NSDictionary *zircon_trait_custom_values(UITraitCollection *tc) {
+    return objc_getAssociatedObject(tc, kZRCustomTraits) ?: @{};
+}
+// A collection with `values` (builtin trait key -> NSNumber/NSString) applied on
+// top of `base`, carrying `custom` (identifier -> value) merged over base's.
+ZR_EXPORT UITraitCollection *zircon_trait_collection(UITraitCollection *base, NSDictionary *values, NSDictionary *custom) {
+    ZRMutableTraits *m = [ZRMutableTraits new];
+    [m.values addEntriesFromDictionary:values ?: @{}];
+    UITraitCollection *tc = [UITraitCollection traitCollectionWithTraitsFromCollections:base ? @[base, [m collection]] : @[[m collection]]];
+    NSMutableDictionary *merged = [zircon_trait_custom_values(base) mutableCopy];
+    [merged addEntriesFromDictionary:custom ?: @{}];
+    return merged.count ? zr_tc_with_custom(tc, merged) : tc;
+}
+// traitOverrides object of an environment (UIView / UIViewController / ...).
+ZR_EXPORT id zircon_trait_overrides(id env) { return zr_traitOverrides(env, @selector(traitOverrides)); }
+// Set / remove a builtin (key) or custom (identifier) value on a traitOverrides object.
+ZR_EXPORT void zircon_trait_overrides_set(id overrides, NSString *key, BOOL custom, id value) {
+    ZRMutableTraits *m = overrides;
+    NSMutableDictionary *d = custom ? m.custom : m.values;
+    if (value) d[key] = value; else [d removeObjectForKey:key];
+    [m apply];
+}
+ZR_EXPORT id zircon_trait_overrides_get(id overrides, NSString *key, BOOL custom) {
+    ZRMutableTraits *m = overrides;
+    return (custom ? m.custom : m.values)[key];
+}
+// Register a handler for a mixed list of trait classes / Swift trait identifiers.
+ZR_EXPORT id zircon_register_trait_handler(id env, NSArray *traits, void (^handler)(id env, UITraitCollection *previous)) {
+    ZRTraitRegistration *r = [ZRTraitRegistration new];
+    r.handler = handler;
+    return zr_register(env, traits, r);
+}
+ZR_EXPORT id zircon_register_trait_target(id env, NSArray *traits, id target, SEL action) {
+    ZRTraitRegistration *r = [ZRTraitRegistration new];
+    if (target) r.target = target; else r.targetIsEnvironment = YES;
+    r.action = action;
+    return zr_register(env, traits, r);
 }
 
 __attribute__((constructor)) static void zr_install_traits(void) {

@@ -37,6 +37,35 @@ static void *call_x8(void *fn, void *obj) {
     return ret;
 }
 
+// Call a function whose argument is in x1 / x19.
+static void *call_x1(void *fn, void *obj) {
+    void *ret;
+    __asm__ volatile("mov x1, %[o]\n\tblr %[f]\n\tmov %[r], x0"
+                     : [r] "=r"(ret) : [o] "r"(obj), [f] "r"(fn)
+                     : "x0","x1","x2","x3","x4","x5","x6","x7","x8","x9","x10","x11","x12","x13","x14","x15","x16","x17","x30","memory");
+    return ret;
+}
+static void *call_x19(void *fn, void *obj) {
+    void *ret;
+    __asm__ volatile("mov x19, %[o]\n\tblr %[f]\n\tmov %[r], x0"
+                     : [r] "=r"(ret) : [o] "r"(obj), [f] "r"(fn)
+                     : "x0","x1","x2","x3","x4","x5","x6","x7","x8","x9","x10","x11","x12","x13","x14","x15","x16","x17","x19","x30","memory");
+    return ret;
+}
+// Call fn(x0, x1) with self in x20, as Swift methods are called.
+static void *call_self(void *fn, void *self, uintptr_t a0, uintptr_t a1) {
+    register uintptr_t r0 __asm__("x0") = a0;
+    register uintptr_t r1 __asm__("x1") = a1;
+    register void *r20 __asm__("x20") = self;
+    __asm__ volatile("blr %[f]" : "+r"(r0), "+r"(r1), "+r"(r20) : [f] "r"(fn)
+                     : "x2","x3","x4","x5","x6","x7","x8","x9","x10","x11","x12","x13","x14","x15","x16","x17","x30","memory");
+    return (void *)r0;
+}
+extern void ztest_ca_reset(intptr_t); extern void *ztest_ca_ptr(intptr_t);
+extern intptr_t ztest_ca_count(intptr_t), ztest_ca_capacity(intptr_t); extern _Bool ztest_ca_same(void);
+extern void *ztest_new_elem(void); extern void ztest_ca_share(void);
+typedef const void *(*ext_fn_t)(uintptr_t, uintptr_t, const void *const *, const uint32_t *, const void *, const void *, uint32_t, const void *);
+
 int main(int argc, char **argv) {
     z = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
     if (!z) { printf("dlopen failed: %s\n", dlerror()); return 2; }
@@ -75,6 +104,46 @@ int main(int argc, char **argv) {
     CHECK(swift_retainCount(box) == rc0 + 1 && r == box, "retain_x8 +1 and returns object in x0");
     call_x8(sym(z, "zircon_release_x8"), box);
     CHECK(swift_retainCount(box) == rc0, "release_x8 -1");
+
+    // retain_x1 / release_x1 / retain_x19 / release_x19
+    size_t rc1 = swift_retainCount(box);
+    CHECK(call_x1(sym(z, "zircon_retain_x1"), box) == box && swift_retainCount(box) == rc1 + 1, "retain_x1 +1");
+    call_x1(sym(z, "zircon_release_x1"), box);
+    CHECK(swift_retainCount(box) == rc1, "release_x1 -1");
+    CHECK(call_x19(sym(z, "zircon_retain_x19"), box) == box && swift_retainCount(box) == rc1 + 1, "retain_x19 +1");
+    call_x19(sym(z, "zircon_release_x19"), box);
+    CHECK(swift_retainCount(box) == rc1, "release_x19 -1");
+
+    // getExtendedFunctionTypeMetadata: without extended information it must
+    // return exactly what the native runtime returns: (Int) -> String, (Int) throws -> String
+    ext_fn_t ze = sym(z, "zircon_getExtendedFunctionTypeMetadata"), ne = sym(n, "swift_getExtendedFunctionTypeMetadata");
+    const void *params[1] = { intT };
+    uintptr_t plain = 1 /*1 param*/ | 0x04000000 /*escaping*/;
+    CHECK(ze(plain, 0, params, NULL, strT, NULL, 0, NULL) == ne(plain, 0, params, NULL, strT, NULL, 0, NULL), "extended metadata (Int) -> String");
+    CHECK(ze(plain | 0x01000000, 0, params, NULL, strT, NULL, 0, NULL) == ne(plain | 0x01000000, 0, params, NULL, strT, NULL, 0, NULL), "extended metadata (Int) throws -> String");
+    // typed throws(ZError) becomes plain `throws` (documented difference)
+    const void *zerrT = sym(fixture, "$s5ztest6ZErrorON");
+    CHECK(ze(plain | 0x80000000, 0, params, NULL, strT, NULL, 1, zerrT) == ne(plain | 0x01000000, 0, params, NULL, strT, NULL, 0, NULL), "typed throws -> throws");
+
+    // Pre-specializations <AnyObject>: thunk (index 1) vs native (index 0) on equal arrays.
+    {
+        const char *rc = "$ss15ContiguousArrayV15reserveCapacityyySiFyXl_Ts5";
+        ztest_ca_reset(3);
+        call_self(sym(n, rc), ztest_ca_ptr(0), 50, 0);
+        call_self(sym(z, rc), ztest_ca_ptr(1), 50, 0);
+        CHECK(ztest_ca_capacity(0) == ztest_ca_capacity(1) && ztest_ca_capacity(1) >= 50 && ztest_ca_same(), "ContiguousArray.reserveCapacity<AnyObject>");
+        const char *ap = "$ss15ContiguousArrayV37_appendElementAssumeUniqueAndCapacity_03newD0ySi_xntFyXl_Ts5";
+        void *e = ztest_new_elem();
+        size_t erc = swift_retainCount(e);
+        call_self(sym(z, ap), ztest_ca_ptr(1), 3, (uintptr_t)e);   // thunk consumes the +1
+        void *e2 = e; swift_retainCount(e2);
+        CHECK(ztest_ca_count(1) == 4 && swift_retainCount(e) == erc, "ContiguousArray._appendElementAssumeUniqueAndCapacity<AnyObject> (indirect element, owned)");
+        const char *mk = "$ss15ContiguousArrayV034_makeUniqueAndReserveCapacityIfNotD0yyFyXl_Ts5";
+        ztest_ca_reset(2); ztest_ca_share();                       // not unique: both must copy
+        call_self(sym(n, mk), ztest_ca_ptr(0), 0, 0);
+        call_self(sym(z, mk), ztest_ca_ptr(1), 0, 0);
+        CHECK(ztest_ca_same() && ztest_ca_capacity(0) == ztest_ca_capacity(1), "ContiguousArray._makeUniqueAndReserveCapacityIfNotUnique<AnyObject>");
+    }
 
     // willThrowTypedImpl
     will_throw_fn zt = sym(z, "zircon_willThrowTypedImpl");

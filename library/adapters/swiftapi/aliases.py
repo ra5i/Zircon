@@ -20,7 +20,8 @@ import re, subprocess, sys
 from pathlib import Path
 
 MODULES = {"ZRSwiftUI": "SwiftUI", "ZRUIKit": "UIKit", "ZRCharts": "Charts",
-           "ZRFoundation": "Foundation", "ZRConcurrency": "Swift"}
+           "ZRFoundation": "Foundation", "ZRConcurrency": "Swift",
+           "ZRObservation": "Observation", "ZRSynchronization": "Synchronization"}
 
 # (pattern on normalized demangled text, replacement)
 REWRITES = [
@@ -28,7 +29,7 @@ REWRITES = [
     (r"^\(extension in UIKit\):__C\.NSObject\.init<A where A: UIKit\.UIHoverEffect>\(effect: A, shape: UIKit\.UIShape\?\) -> __C\.NSObject$",
      "(extension in UIKit):__C.UIHoverStyle.init<A where A: UIKit.UIHoverEffect>(effect: A, shape: UIKit.UIShape?) -> __C.UIHoverStyle"),
     # `any UITraitChangeRegistration` is returned as AnyObject (same representation).
-    (r"^(\(extension in UIKit\):__C\.UIViewController\.registerForTraitChanges\(_: \[UIKit\.UITraitDefinition\.Type\], action: ObjectiveC\.Selector\)) -> Swift\.AnyObject$",
+    (r"^(\(extension in UIKit\):__C\.\w+\.registerForTraitChanges.*) -> Swift\.AnyObject$",
      r"\1 -> __C.UITraitChangeRegistration"),
     # AsyncIteratorProtocol.next(isolation:) dispatch thunk (see ConcurrencyCompat.swift).
     (r"^(async function pointer to )?\(extension in Swift\):Swift\.AsyncIteratorProtocol\._zrNext\(isolation: isolated Swift\.Actor\?, _: Swift\.UnsafeMutableRawPointer\?\) async throws -> A\.Element\?$",
@@ -69,9 +70,24 @@ def main():
         if dm in ours_dm:
             aliases.append(f"{ours_dm[dm]} {sym}")
             report.append(f"implemented  {sym}  {dm}")
-        elif sym.endswith("Tq"):
+        elif re.search(r"(Tq|Tl|Tn|Tb)$", sym):
+            # method / associated type / associated conformance / base conformance
+            # descriptor of a requirement iOS 16 lacks: null, so resilient witness
+            # tables skip it.
             stubs += [f".globl {sym}", f".set {sym}, 0"]
             report.append(f"absent-req   {sym}  {dm}")
+        elif dm.startswith("async function pointer to "):
+            # An async function pointer is a record {relative function, context
+            # size}: point it at a trap that names the function.
+            label, code = f"Lmsg_{len(stubs)}", f"Lcode_{len(stubs)}"
+            stubs += [".section __TEXT,__const", ".p2align 2", f".globl {sym}", f"{sym}:",
+                      f".long {code} - {sym}", ".long 64",
+                      ".section __TEXT,__text,regular,pure_instructions", ".p2align 2",
+                      f"{code}:", f"adrp x0, {label}@PAGE", f"add x0, x0, {label}@PAGEOFF",
+                      "b _zircon_swiftapi_unimplemented",
+                      ".section __TEXT,__cstring,cstring_literals", f'{label}: .asciz "{dm}"',
+                      ".section __TEXT,__text,regular,pure_instructions", ".p2align 2"]
+            report.append(f"trap-async   {sym}  {dm}")
         elif re.search(r"(descriptor|witness table|metadata for|metaclass|nominal type)", dm) and not dm.startswith("type metadata accessor"):
             data += [f".globl {sym}", f"{sym}:", ".space 64"]
             report.append(f"zero-data    {sym}  {dm}")
