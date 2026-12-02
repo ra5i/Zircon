@@ -1,0 +1,25 @@
+{
+  "name": "ZirconSystemCompat",
+  "id": "org.zircon.ZirconSystemCompat",
+  "version": "0.1.0",
+  "purpose": "Objective-C and C APIs of iOS 17/18 (UIKit traits, UIUpdateLink, UIShape/UIHoverStyle, scene activation, AVAudioApplication, capture rotation, passkey identities, WKWebsiteDataStore identifiers, CoreML/Network/Accessibility functions, and SDK-declared methods missing on existing classes) for iOS 16.",
+  "public_interfaces": ["see Sources/*.m headers; class symbols use Apple's runtime names"],
+  "behaviour_differences": [
+    "Trait registrations fire from traitCollectionDidChange: (subclasses that do not call super do not deliver them); UIWindowScene registrations never fire.",
+    "traitOverrides applies userInterfaceStyle everywhere and other traits only to child view controllers.",
+    "UIUpdateLink runs every display-link frame while enabled; low-latency phases never run.",
+    "Hover styles and shapes are stored without visual effect.",
+    "WKWebsiteDataStore: the first identifier gets the default persistent store, others non-persistent stores.",
+    "Proxy configurations, passkey identity registration, Assistive Access and compute-device enumeration are unavailable (documented no-ops).",
+    "Unimplemented methods of compat classes return nil/0 and are logged once (os_log subsystem org.zircon.compat)."
+  ],
+  "runtime_dependencies": ["UIKit", "AVFoundation", "AVFAudio", "AuthenticationServices", "EventKit", "Network", "QuartzCore", "WebKit", "PhotosUI", "CoreSpotlight", "CoreML"],
+  "build": "zsh build.sh device|simulator",
+  "tests": ["Chrome 158 launch on the iOS 16.1 simulator (2026-12-02): reaches first-run UI"],
+  "evidence": [],
+  "consumers": ["Chrome (ZIR-PATCH-0004)"],
+  "supported_os": "iOS 16.1 and later (arm64)",
+  "architectures": ["arm64"],
+  "license": "unlicensed: owner has not selected a license",
+  "package_destination": "Payload/<App>.app/Frameworks/"
+}
