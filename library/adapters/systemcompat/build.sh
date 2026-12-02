@@ -16,7 +16,7 @@ xcrun clang -target $T -isysroot $S -fobjc-arc -fmodules -O2 -fvisibility=hidden
   -Wall -Wno-unguarded-availability-new -Wno-objc-property-implementation -Wno-objc-protocol-method-implementation \
   -dynamiclib -install_name @rpath/$N.framework/$N \
   -weak_framework UIKit -weak_framework AVFoundation -weak_framework AVFAudio -weak_framework AuthenticationServices \
-  -weak_framework EventKit -weak_framework Network -weak_framework QuartzCore -weak_framework WebKit -weak_framework PhotosUI -weak_framework CoreSpotlight -weak_framework CoreML \
+  -weak_framework EventKit -weak_framework Network -weak_framework QuartzCore -weak_framework WebKit -weak_framework PhotosUI -weak_framework CoreSpotlight -weak_framework CoreML -weak_framework HealthKit \
   Sources/*.m -o $O/$N
 cat > $O/Info.plist <<PL
 <?xml version="1.0" encoding="UTF-8"?>

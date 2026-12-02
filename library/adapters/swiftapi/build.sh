@@ -9,12 +9,13 @@ case $V in
   *) echo "usage: build.sh device|simulator" >&2; exit 2 ;;
 esac
 N=ZirconSwiftAPICompat
-B=build/$V; O=$B/$N.framework; rm -rf $B; mkdir -p $O $B/obj
+B=build/$V; O=$B/$N.framework; rm -rf $B; mkdir -p $O $B/obj $B/mods
 typeset -A EXTRA
 EXTRA[ZRSynchronization]="-enable-experimental-feature RawLayout -enable-experimental-feature StaticExclusiveOnly -enable-builtin-module"
-for M in ZRFoundation ZRConcurrency ZRSwiftUI ZRUIKit ZRCharts ZRObservation ZRSynchronization; do
+for M in ZRFoundation ZRConcurrency ZRObservation ZRSynchronization ZRSwiftUI ZRUIKit ZRCharts; do
   xcrun swiftc -target $T -sdk $S -O -parse-as-library -enable-library-evolution -module-name $M \
-    -emit-object -wmo ${=EXTRA[$M]:-} Sources/$M/*.swift -o $B/obj/$M.o
+    -emit-object -wmo ${=EXTRA[$M]:-} -I $B/mods -emit-module -emit-module-path $B/mods/$M.swiftmodule \
+    Sources/$M/*.swift -o $B/obj/$M.o
 done
 xcrun clang -target $T -isysroot $S -O2 -c Sources/C/unimplemented.c -o $B/obj/unimplemented.o
 LINK=(-target $T -isysroot $S -dynamiclib -install_name @rpath/$N.framework/$N -L$S/usr/lib/swift -Wl,-rpath,/usr/lib/swift

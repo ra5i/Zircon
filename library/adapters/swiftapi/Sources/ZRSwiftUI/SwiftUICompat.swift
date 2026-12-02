@@ -2,6 +2,7 @@
 // Built as module ZRSwiftUI; build.sh exports every public symbol under the
 // SwiftUI name it stands for (module name replaced in the demangled form).
 import SwiftUI
+import ZRObservation
 
 // MARK: Coordinate spaces (iOS 17) -> CoordinateSpace enum (iOS 13)
 
@@ -207,5 +208,28 @@ public struct LazyState<Value>: DynamicProperty {
 
     public var projectedValue: Binding<Value> {
         Binding(get: { wrappedValue }, set: { wrappedValue = $0 })
+    }
+}
+
+// MARK: Bindable (iOS 17)
+
+// Bindings to the mutable properties of an observable reference. Changes are
+// written through the key path to the object.
+@propertyWrapper @dynamicMemberLookup
+public struct Bindable<Value> {
+    public var wrappedValue: Value
+    public var projectedValue: Bindable<Value> { self }
+    public init(projectedValue: Bindable<Value>) { self = projectedValue }
+}
+
+extension Bindable where Value: AnyObject, Value: ZRObservation.Observable {
+    public init(wrappedValue: Value) { self.wrappedValue = wrappedValue }
+    public init(_ wrappedValue: Value) { self.wrappedValue = wrappedValue }
+}
+
+extension Bindable where Value: AnyObject {
+    public subscript<Subject>(dynamicMember keyPath: ReferenceWritableKeyPath<Value, Subject>) -> Binding<Subject> {
+        let object = wrappedValue
+        return Binding(get: { object[keyPath: keyPath] }, set: { object[keyPath: keyPath] = $0 })
     }
 }
