@@ -12,7 +12,7 @@ N=ZirconSwiftAPICompat
 B=build/$V; O=$B/$N.framework; rm -rf $B; mkdir -p $O $B/obj $B/mods
 typeset -A EXTRA
 EXTRA[ZRSynchronization]=""
-for M in ZRFoundation ZRDeveloperToolsSupport ZRConcurrency ZRDispatch ZRStringProcessing ZRWidgetKit ZRObservation ZRSynchronization ZRSwiftUI ZRUIKit ZRCharts ZRAuthSwiftUI; do
+for M in ZRFoundation ZRDeveloperToolsSupport ZRConcurrency ZRDispatch ZRStringProcessing ZRWidgetKit ZRObservation ZRSynchronization ZRSwiftUI ZRUIKit ZRCharts ZRAuthSwiftUI ZRAccessibility; do
   xcrun swiftc -target $T -sdk $S -O -parse-as-library -enable-library-evolution -module-name $M \
     -emit-object -wmo ${=EXTRA[$M]:-} -I $B/mods -emit-module -emit-module-path $B/mods/$M.swiftmodule \
     Sources/$M/*.swift -o $B/obj/$M.o

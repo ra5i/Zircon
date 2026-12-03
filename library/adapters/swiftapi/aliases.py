@@ -21,7 +21,7 @@ from pathlib import Path
 
 MODULES = {"ZRSwiftUI": "SwiftUI", "ZRUIKit": "UIKit", "ZRCharts": "Charts",
            "ZRFoundation": "Foundation", "ZRConcurrency": "Swift",
-           "ZRObservation": "Observation", "ZRSynchronization": "Synchronization", "ZRDispatch": "Dispatch", "ZRStringProcessing": "_StringProcessing", "ZRWidgetKit": "WidgetKit", "ZRDeveloperToolsSupport": "DeveloperToolsSupport", "ZRAuthSwiftUI": "_AuthenticationServices_SwiftUI"}
+           "ZRObservation": "Observation", "ZRSynchronization": "Synchronization", "ZRDispatch": "Dispatch", "ZRStringProcessing": "_StringProcessing", "ZRWidgetKit": "WidgetKit", "ZRDeveloperToolsSupport": "DeveloperToolsSupport", "ZRAuthSwiftUI": "_AuthenticationServices_SwiftUI", "ZRAccessibility": "Accessibility"}
 
 # (pattern on normalized demangled text, replacement)
 REWRITES = [

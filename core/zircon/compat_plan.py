@@ -7,6 +7,9 @@ For every strong import that the target OS does not provide:
   2. otherwise, if one of the given ZIRCON frameworks exports it, the import is
      retargeted to that framework's install name;
   3. otherwise the plan fails (nothing is written).
+Symbols named in --replace (present on the target OS but broken there) are
+retargeted to the ZIRCON framework that exports them even though the OS
+provides them.
 Libraries that do not exist on the target OS at all are then weak-linked:
 their remaining imports are made weak and the load command becomes
 LC_LOAD_WEAK_DYLIB. Every step goes through import_retarget (reversible,
@@ -34,7 +37,8 @@ class PlanError(Exception):
     pass
 
 
-def plan(binary: Path, tbd: Path, absent: set[str], reexports: Path, relocations: list, frameworks: list[Path]):
+def plan(binary: Path, tbd: Path, absent: set[str], reexports: Path, relocations: list, frameworks: list[Path],
+         replace: frozenset[str] = frozenset()):
     exports, rx = parse_tbds(tbd)
     for line in reexports.read_text().splitlines():
         a, b = line.split("\t"); rx[a].add(b)
@@ -53,6 +57,9 @@ def plan(binary: Path, tbd: Path, absent: set[str], reexports: Path, relocations
         if not path.startswith(("/System/", "/usr/lib/")):
             continue
         if path not in absent and sym in visible(path):
+            owner = [inst for inst, names in ours.items() if sym in names] if sym in replace else []
+            if owner:
+                groups[(path, owner[0])].append(sym)
             continue
         if kind == "weak":
             if path in absent:
@@ -119,11 +126,13 @@ def main(argv=None) -> int:
     ap.add_argument("--tbd", required=True); ap.add_argument("--absent", required=True); ap.add_argument("--reexports", required=True)
     ap.add_argument("--relocations"); ap.add_argument("--image")
     ap.add_argument("--framework", action="append", default=[])
+    ap.add_argument("--replace", action="append", default=[], help="file of broken OS symbols to route to ZIRCON")
     a = ap.parse_args(argv)
     absent = set(Path(a.absent).read_text().split())
     relocs = json.loads(Path(a.relocations).read_text()).get(a.image, []) if a.relocations else []
     fws = [Path(f) for f in a.framework]
-    groups, unresolved, linked_absent, weak_left = plan(Path(a.src), Path(a.tbd), absent, Path(a.reexports), relocs, fws)
+    replace = frozenset(s for f in a.replace for s in Path(f).read_text().split() if not s.startswith("#") and s.startswith("_"))
+    groups, unresolved, linked_absent, weak_left = plan(Path(a.src), Path(a.tbd), absent, Path(a.reexports), relocs, fws, replace)
     if unresolved:
         for lib, sym in unresolved:
             print(f"NO PROVIDER\t{lib}\t{sym}")

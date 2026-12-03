@@ -66,3 +66,35 @@ extension String {
         self.init(_characters)
     }
 }
+
+// URL.<component>(percentEncoded:) (iOS 16): iOS 16.0-16.1 Foundation traps
+// when the URL has no such component (verified on the iOS 16.1 simulator for
+// host, path, query, fragment, user and password). Apps' imports of these are
+// routed here (replace_16.1.txt); the values come from URLComponents.
+extension URL {
+    private var zrComponents: URLComponents? { URLComponents(url: self, resolvingAgainstBaseURL: true) }
+    public func host(percentEncoded: Bool = true) -> String? {
+        guard let c = zrComponents else { return nil }
+        return percentEncoded ? c.percentEncodedHost : c.host
+    }
+    public func path(percentEncoded: Bool = true) -> String {
+        guard let c = zrComponents else { return "" }
+        return percentEncoded ? c.percentEncodedPath : c.path
+    }
+    public func query(percentEncoded: Bool = true) -> String? {
+        guard let c = zrComponents else { return nil }
+        return percentEncoded ? c.percentEncodedQuery : c.query
+    }
+    public func fragment(percentEncoded: Bool = true) -> String? {
+        guard let c = zrComponents else { return nil }
+        return percentEncoded ? c.percentEncodedFragment : c.fragment
+    }
+    public func user(percentEncoded: Bool = true) -> String? {
+        guard let c = zrComponents else { return nil }
+        return percentEncoded ? c.percentEncodedUser : c.user
+    }
+    public func password(percentEncoded: Bool = true) -> String? {
+        guard let c = zrComponents else { return nil }
+        return percentEncoded ? c.percentEncodedPassword : c.password
+    }
+}
