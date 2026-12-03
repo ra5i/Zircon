@@ -153,11 +153,31 @@ static OSStatus my_SecItemDelete(CFDictionaryRef q) {
     return s == errSecMissingEntitlement ? zh_delete((__bridge NSDictionary *)q) : s;
 }
 
+// The Simulator's host kernel can report a socket-address length larger than
+// the caller's buffer from getsockname/getpeername (seen with CFStream sockets
+// on macOS 26); a device kernel never does. Clamp it, as POSIX specifies.
+#include <sys/socket.h>
+static int my_getsockname(int fd, struct sockaddr *a, socklen_t *len) {
+    socklen_t cap = len ? *len : 0;
+    int r = getsockname(fd, a, len);
+    if (getenv("ZIRCON_SIM_TRACE_SOCK")) NSLog(@"ZIRCON harness getsockname fd=%d r=%d cap=%u len=%u fam=%d", fd, r, cap, len ? *len : 0, a ? a->sa_family : -1);
+    if (r == 0 && len && *len > cap) *len = cap;
+    return r;
+}
+static int my_getpeername(int fd, struct sockaddr *a, socklen_t *len) {
+    socklen_t cap = len ? *len : 0;
+    int r = getpeername(fd, a, len);
+    if (r == 0 && len && *len > cap) *len = cap;
+    return r;
+}
+
 __attribute__((used, section("__DATA,__interpose"))) static const struct { const void *replacement, *original; } zh_interpose[] = {
     { (const void *)my_SecItemAdd, (const void *)SecItemAdd },
     { (const void *)my_SecItemCopyMatching, (const void *)SecItemCopyMatching },
     { (const void *)my_SecItemUpdate, (const void *)SecItemUpdate },
     { (const void *)my_SecItemDelete, (const void *)SecItemDelete },
+    { (const void *)my_getsockname, (const void *)getsockname },
+    { (const void *)my_getpeername, (const void *)getpeername },
 };
 
 __attribute__((constructor)) static void zh_init(void) {

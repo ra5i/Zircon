@@ -21,7 +21,7 @@ from pathlib import Path
 
 MODULES = {"ZRSwiftUI": "SwiftUI", "ZRUIKit": "UIKit", "ZRCharts": "Charts",
            "ZRFoundation": "Foundation", "ZRConcurrency": "Swift",
-           "ZRObservation": "Observation", "ZRSynchronization": "Synchronization"}
+           "ZRObservation": "Observation", "ZRSynchronization": "Synchronization", "ZRDispatch": "Dispatch", "ZRStringProcessing": "_StringProcessing", "ZRWidgetKit": "WidgetKit", "ZRDeveloperToolsSupport": "DeveloperToolsSupport", "ZRAuthSwiftUI": "_AuthenticationServices_SwiftUI"}
 
 # (pattern on normalized demangled text, replacement)
 REWRITES = [
@@ -47,6 +47,9 @@ def demangle(names):
 def normalize(text):
     for ours, apple in MODULES.items():
         text = re.sub(rf"\b{ours}\b", apple, text)
+    text = text.replace("SwiftUI.ZRColorResolved", "SwiftUI.Color.Resolved")
+    text = text.replace("Dispatch.ZRSerialQueueAttributes", "(extension in Dispatch):__C.OS_dispatch_queue_serial.Attributes")
+    text = text.replace("SwiftUI.ZRTextLayoutKey", "SwiftUI.Text.LayoutKey").replace("SwiftUI.ZRTextLayout", "SwiftUI.Text.Layout")
     for pat, rep in REWRITES:
         text = re.sub(pat, rep, text)
     return text
@@ -64,11 +67,19 @@ def main():
     for sym, dm in zip(want, want_dm):
         # A member Apple declares in the type's own module has no extension
         # context; ours is always an extension: "(extension in M):M.Type.member".
-        alt = re.sub(r"^((?:static )?)(\w+)\.", r"\1(extension in \2):\2.", dm, count=1)
+        alt = re.sub(r"^((?:async function pointer to )?(?:static )?)(\w+)\.", r"\1(extension in \2):\2.", dm, count=1)
         if dm not in ours_dm and alt in ours_dm:
             dm = alt
+        # A class method's dispatch thunk has the method's calling convention:
+        # an extension method implementing it can stand in for the thunk.
+        m = re.match(r"^(async function pointer to )?dispatch thunk of (.*)$", dm)
+        if dm not in ours_dm and m:
+            inner = re.sub(r"^((?:static )?)(\w+)\.", r"\1(extension in \2):\2.", m.group(2), count=1)
+            if (m.group(1) or "") + inner in ours_dm:
+                dm = (m.group(1) or "") + inner
         if dm in ours_dm:
-            aliases.append(f"{ours_dm[dm]} {sym}")
+            if ours_dm[dm] != sym:                        # already defined under the Apple name
+                aliases.append(f"{ours_dm[dm]} {sym}")
             report.append(f"implemented  {sym}  {dm}")
         elif re.search(r"(Tq|Tl|Tn|Tb)$", sym):
             # method / associated type / associated conformance / base conformance

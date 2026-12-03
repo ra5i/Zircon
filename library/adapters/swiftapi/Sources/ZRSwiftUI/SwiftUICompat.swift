@@ -2,6 +2,8 @@
 // Built as module ZRSwiftUI; build.sh exports every public symbol under the
 // SwiftUI name it stands for (module name replaced in the demangled form).
 import SwiftUI
+import Foundation
+import UIKit
 import ZRObservation
 
 // MARK: Coordinate spaces (iOS 17) -> CoordinateSpace enum (iOS 13)
@@ -148,33 +150,28 @@ extension UIViewRepresentable {
 
 // MARK: StrokeShapeView (iOS 17)
 
-public struct StrokeShapeView<Content: Shape, Style: ShapeStyle, Background: View>: View {
-    public var shape: Content
-    public var style: Style
-    public var strokeStyle: StrokeStyle
-    public var isAntialiased: Bool
-    public var background: Background
-
+// Same stored layout as the SDK's @frozen type (apps build it inline).
+@frozen public struct StrokeShapeView<Content: Shape, Style: ShapeStyle, Background: View>: View {
+    @usableFromInline var view: ModifiedContent<SwiftUI._ShapeView<_StrokedShape<Content>, Style>, _BackgroundModifier<Background>>
     public init(shape: Content, style: Style, strokeStyle: StrokeStyle, isAntialiased: Bool, background: Background) {
-        self.shape = shape; self.style = style; self.strokeStyle = strokeStyle
-        self.isAntialiased = isAntialiased; self.background = background
+        view = ModifiedContent(content: SwiftUI._ShapeView(shape: _StrokedShape(shape: shape, style: strokeStyle),
+                                                         style: style, fillStyle: FillStyle(antialiased: isAntialiased)),
+                               modifier: _BackgroundModifier(background: background))
     }
-
-    public var body: some View {
-        background.overlay(shape.stroke(style, style: strokeStyle))
-    }
+    public var shape: Content { view.content.shape.shape }
+    public var body: some View { view }
 }
 
 // MARK: LazyState (iOS 18 SPI made public in the iOS 27 SDK)
 
-// A @State whose initial value is computed on first use. iOS 16 SwiftUI
-// installs the nested State properties; the lazily computed initial value is
-// cached in a reference box held by one of them, so it is computed once per
-// view identity, and writes go to the other State so the view updates.
-final class ZRLazyBox<Value> {
-    var value: Value?
-}
-
+// Apps' inlined code requires LazyState<Value> to be laid out as
+// (Storage, AnyObject?). That is exactly State<Storage>'s layout
+// (@frozen: `_value: Storage`, `_location: AnyLocation<Storage>?`), so SwiftUI
+// manages this field as a State<Storage>: _makeProperty is State's, which
+// keeps the value in the view graph and invalidates the view when it changes.
+// Reads and writes go through State<Storage>'s public wrappedValue on the
+// same memory. The initial-value thunk runs on first read; its result is
+// stored as .value.
 @propertyWrapper
 public struct LazyState<Value>: DynamicProperty {
     public enum Storage {
@@ -183,31 +180,151 @@ public struct LazyState<Value>: DynamicProperty {
     }
 
     var _storage: Storage
-    @State var _box = ZRLazyBox<Value>()
-    @State var _written: Value? = nil
+    var _location: AnyObject?
 
     public init(wrappedValue: @autoclosure @escaping () -> Value) {
         _storage = .thunk(wrappedValue)
+        _location = nil
     }
 
-    func initial() -> Value {
-        if let v = _box.value { return v }
-        let v: Value
-        switch _storage {
-        case .thunk(let make): v = make()
-        case .value(let value): v = value
-        }
-        _box.value = v
-        return v
-    }
+    var _state: State<Storage> { unsafeBitCast(self, to: State<Storage>.self) }
 
     public var wrappedValue: Value {
-        get { _written ?? initial() }
-        nonmutating set { _written = newValue }
+        get {
+            if let location = _location { ZRObservationPump.shared.register(location, Self.self) }
+            switch _state.wrappedValue {
+            case .value(let v): return v
+            case .thunk(let make):
+                let v = make()
+                _state.wrappedValue = .value(v)
+                return v
+            }
+        }
+        nonmutating set { _state.wrappedValue = .value(newValue) }
     }
 
     public var projectedValue: Binding<Value> {
         Binding(get: { wrappedValue }, set: { wrappedValue = $0 })
+    }
+
+    public static func _makeProperty<V>(in buffer: inout _DynamicPropertyBuffer, container: _GraphValue<V>,
+                                        fieldOffset: Int, inputs: inout _GraphInputs) {
+        State<Storage>._makeProperty(in: &buffer, container: container, fieldOffset: fieldOffset, inputs: &inputs)
+    }
+}
+
+// MARK: Observation -> SwiftUI invalidation (iOS 16)
+
+// iOS 17 SwiftUI re-renders views whose body read an observable property that
+// later changes; iOS 16 SwiftUI does not. Here every change to any observable
+// model schedules (once per main-queue turn) a refresh that
+//  * re-assigns the current value of each live LazyState: SwiftUI then
+//    re-renders the views owning those models (their bodies read the models
+//    again and pass new values down), and
+//  * advances a version stored with environment-injected observables, so
+//    views reading @Environment(Model.self) are invalidated when the
+//    injecting view re-renders.
+// Views that only hold a model passed in as a plain property re-render when
+// their parent does.
+final class ZRObservationPump: @unchecked Sendable {
+    static let shared: ZRObservationPump = {
+        let p = ZRObservationPump()
+        zrObservationWillMutate = { p.schedule() }
+        zrObservationDidAccess = { ZRGraphInvalidator.noteCurrentGraph() }
+        return p
+    }()
+    private let lock = NSLock()
+    private var refreshers: [ObjectIdentifier: (weak: Weak, refresh: (AnyObject) -> Void)] = [:]
+    private var scheduled = false
+    private(set) var generation = 0
+
+    final class Weak { weak var object: AnyObject?; init(_ o: AnyObject) { object = o } }
+
+    func register<V>(_ location: AnyObject, _ type: LazyState<V>.Type) {
+        let id = ObjectIdentifier(location)
+        lock.lock(); defer { lock.unlock() }
+        if refreshers[id] != nil { return }
+        refreshers[id] = (Weak(location), { loc in
+            // A LazyState sharing this location: its State<Storage> view reads
+            // the current value from the location and writes it back.
+            var probe = LazyState<V>(wrappedValue: zrUnavailable("LazyState refresh"))
+            probe._location = loc
+            // Re-storing the same bits is not a change for SwiftUI; store the
+            // current value as a thunk (a different case) so the owning view
+            // is invalidated. Its next read turns it back into .value.
+            let state = probe._state
+            switch state.wrappedValue {
+            case .value(let v): state.wrappedValue = .thunk({ v })
+            case .thunk(let make): state.wrappedValue = .thunk(make)
+            }
+        })
+    }
+
+    func schedule() {
+        lock.lock()
+        let first = !scheduled
+        scheduled = true
+        lock.unlock()
+        if first { DispatchQueue.main.async { self.refresh() } }
+    }
+
+    private func refresh() {
+        lock.lock()
+        scheduled = false
+        generation &+= 1
+        var live: [(AnyObject, (AnyObject) -> Void)] = []
+        for (id, entry) in refreshers {
+            if let o = entry.weak.object { live.append((o, entry.refresh)) } else { refreshers[id] = nil }
+        }
+        lock.unlock()
+        for (o, refresh) in live { refresh(o) }
+        ZRGraphInvalidator.invalidateAll()
+    }
+}
+
+// Installed at load (see C/swiftui_init.c) so observation works in apps that
+// never use LazyState.
+@_cdecl("zr_swiftui_install_observation")
+public func zr_swiftui_install_observation() { _ = ZRObservationPump.shared }
+
+// Views whose model is held in a plain @State (or anywhere SwiftUI cannot see)
+// are not invalidated by the per-location refresh above. As a fallback, every
+// view graph that evaluated a body reading an observable is fully
+// invalidated (AttributeGraph AGGraphInvalidateAllValues) and its hosting
+// views are asked to update: all bodies re-run and read current model values.
+// The graph is found from inside the body evaluation (AGSubgraphGetCurrent).
+enum ZRGraphInvalidator {
+    typealias GetCurrent = @convention(c) () -> UnsafeMutableRawPointer?
+    typealias GetGraph = @convention(c) (UnsafeMutableRawPointer) -> UnsafeMutableRawPointer?
+    typealias GraphFn = @convention(c) (UnsafeMutableRawPointer) -> Void
+    static let handle = dlopen("/System/Library/PrivateFrameworks/AttributeGraph.framework/AttributeGraph", RTLD_NOLOAD | RTLD_LAZY)
+    static func sym<T>(_ n: String, _ t: T.Type) -> T? { handle.flatMap { dlsym($0, n) }.map { unsafeBitCast($0, to: t) } }
+    static let getCurrent = sym("AGSubgraphGetCurrent", GetCurrent.self)
+    static let getGraph = sym("AGSubgraphGetGraph", GetGraph.self)
+    static let invalidateAllValues = sym("AGGraphInvalidateAllValues", GraphFn.self)
+    static let setNeedsUpdate = sym("AGGraphSetNeedsUpdate", GraphFn.self)
+    static let lock = NSLock()
+    nonisolated(unsafe) static var graphs: Set<UnsafeMutableRawPointer> = []
+
+    static func noteCurrentGraph() {
+        guard Thread.isMainThread, let gc = getCurrent, let gg = getGraph,
+              let sub = gc(), let g = gg(sub) else { return }
+        lock.lock(); defer { lock.unlock() }
+        if graphs.insert(g).inserted { _ = Unmanaged<CFTypeRef>.fromOpaque(g).retain() }
+    }
+
+    static func invalidateAll() {
+        lock.lock(); let gs = graphs; lock.unlock()
+        guard !gs.isEmpty, let inv = invalidateAllValues else { return }
+        for g in gs { inv(g); setNeedsUpdate?(g) }
+        for scene in UIApplication.shared.connectedScenes {
+            for w in (scene as? UIWindowScene)?.windows ?? [] { markHosts(w) }
+        }
+    }
+
+    static func markHosts(_ v: UIView) {
+        if NSStringFromClass(type(of: v)).contains("HostingView") { v.setNeedsLayout(); v.setNeedsDisplay() }
+        for s in v.subviews { markHosts(s) }
     }
 }
 

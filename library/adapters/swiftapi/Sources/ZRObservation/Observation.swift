@@ -11,6 +11,14 @@ import Foundation
 
 public protocol Observable {}
 
+// Called (on any thread) after an observable property is about to change.
+// ZirconSwiftAPICompat's SwiftUI layer installs a handler that invalidates the
+// SwiftUI views holding observable models (iOS 16 SwiftUI does not track
+// Observation itself).
+public nonisolated(unsafe) var zrObservationWillMutate: (() -> Void)?
+// Called on every observable read (SwiftUI layer: notes the view graph being updated).
+public nonisolated(unsafe) var zrObservationDidAccess: (() -> Void)?
+
 final class ZRObservationContext: @unchecked Sendable {
     private let lock = NSLock()
     private var nextID = 0
@@ -56,10 +64,12 @@ public struct ObservationRegistrar: Sendable {
 
     public func access<Subject: Observable, Member>(_ subject: Subject, keyPath: KeyPath<Subject, Member>) {
         zrCurrentAccessList?.add(context, keyPath)
+        zrObservationDidAccess?()
     }
 
     public func willSet<Subject: Observable, Member>(_ subject: Subject, keyPath: KeyPath<Subject, Member>) {
         context.willSet(keyPath)
+        zrObservationWillMutate?()
     }
 
     public func didSet<Subject: Observable, Member>(_ subject: Subject, keyPath: KeyPath<Subject, Member>) {}

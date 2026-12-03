@@ -1,0 +1,4 @@
+s:7SwiftUI13TextAttributeP
+s:7SwiftUI14TransactionKeyP
+s:7SwiftUI17AnimationStateKeyP
+s:7SwiftUI32UIGestureRecognizerRepresentableP

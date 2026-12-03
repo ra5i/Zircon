@@ -26,6 +26,7 @@ ALIASES=(
   "_${C}5state9staleDate14relevanceScoreACyxGx_10Foundation0H0VSgSdtcfC"                                 '_$s11ActivityKit0A7ContentV5state9staleDate14relevanceScoreACyxGx_10Foundation0F0VSgSdtcfC'
   "_${C}5statexvg"                                                                                       '_$s11ActivityKit0A7ContentV5statexvg'
   "_${C}Mn"                                                                                              '_$s11ActivityKit0A7ContentVMn'
+  "_${C}Ma"                                                                                              '_$s11ActivityKit0A7ContentVMa'
 )
 LINK=()
 for ((i=1; i<=${#ALIASES[@]}; i+=2)); do LINK+=(-Xlinker -alias -Xlinker "${ALIASES[i]}" -Xlinker "${ALIASES[i+1]}"); done

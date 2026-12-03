@@ -341,3 +341,16 @@ extension UIView {
                        animations: animations, completion: completion)
     }
 }
+
+// Generated asset symbols (iOS 17).
+import ZRDeveloperToolsSupport
+extension UIImage {
+    public convenience init(resource: ZRDeveloperToolsSupport.ImageResource) {
+        self.init(named: resource.name, in: resource.bundle, compatibleWith: nil)!
+    }
+}
+extension UIColor {
+    public convenience init(resource: ZRDeveloperToolsSupport.ColorResource) {
+        self.init(named: resource.name, in: resource.bundle, compatibleWith: nil)!
+    }
+}

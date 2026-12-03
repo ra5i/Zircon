@@ -37,6 +37,12 @@ extension AsyncIteratorProtocol {
 // and calls the iOS 16 entry point, which the iOS 18 versions supersede with
 // the same results.
 
+extension TaskGroup {
+    public mutating func next(isolation actor: isolated (any Actor)?) async -> ChildTaskResult? {
+        await next()
+    }
+}
+
 extension TaskGroup.Iterator {
     public mutating func next(isolation actor: isolated (any Actor)?) async -> ChildTaskResult? {
         await next()
@@ -120,4 +126,31 @@ extension AsyncStream {
 extension SerialExecutor {
     // Default witness of a requirement the iOS 16 runtime never calls.
     public func isSameExclusiveExecutionContext(other: Self) -> Bool { false }
+}
+
+extension AsyncThrowingStream where Failure == Error {
+    public static func makeStream(of elementType: Element.Type = Element.self, throwing failureType: (any Error).Type = (any Error).self,
+                                  bufferingPolicy limit: Continuation.BufferingPolicy = .unbounded)
+        -> (stream: AsyncThrowingStream<Element, Failure>, continuation: AsyncThrowingStream<Element, Failure>.Continuation) {
+        var continuation: AsyncThrowingStream<Element, Failure>.Continuation!
+        let stream = AsyncThrowingStream<Element, Failure>(bufferingPolicy: limit) { continuation = $0 }
+        return (stream: stream, continuation: continuation!)
+    }
+}
+
+// Task.startOnMainActor (Swift 6 runtime SPI used by @MainActor Task closures):
+// a main-actor task; the first part is not run synchronously on iOS 16.
+extension Task where Failure == Error {
+    @discardableResult
+    public static func startOnMainActor(priority: TaskPriority? = nil,
+                                        _ work: __owned @Sendable @escaping @MainActor () async throws -> Success) -> Task<Success, Error> {
+        Task(priority: priority) { @MainActor in try await work() }
+    }
+}
+extension Task where Failure == Never {
+    @discardableResult
+    public static func startOnMainActor(priority: TaskPriority? = nil,
+                                        _ work: __owned @Sendable @escaping @MainActor () async -> Success) -> Task<Success, Never> {
+        Task(priority: priority) { @MainActor in await work() }
+    }
 }

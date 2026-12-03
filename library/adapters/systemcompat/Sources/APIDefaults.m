@@ -78,7 +78,8 @@ static IMP zr_imp_for(const ZREntry *e) {
         if (!strncmp(t, "{NSDirectionalEdgeInsets", 24)) return (IMP)g_insets;
         if (!strncmp(t, "{CGAffineTransform", 18)) return (IMP)g_transform;
     } else {
-        const char *a = strstr(t, ":") + 1;           // after "v@:"
+        const char *a = strstr(t, ":") + 1;           // after "v24@0:"
+        while (*a >= '0' && *a <= '9') a++;     // skip the frame offset
         if (a[0] == '@') return (IMP)s_obj;            // objects and blocks ("@?")
         if (a[0] == 'B') return (IMP)s_bool;
         if (strchr("qQcCiIlLsS", a[0])) return (IMP)s_long;
