@@ -42,3 +42,4 @@ AGENTS.md
 
 # Default working directory of scripts/inspect-ipa.py (extracted apps, reports)
 zircon-work/
+safari/build/

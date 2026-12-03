@@ -1,0 +1,23 @@
+{
+  "rules": [
+    {
+      "id": "ZS-0001",
+      "version": 1,
+      "title": "Media query range syntax",
+      "hosts": [
+        "github.com"
+      ],
+      "surface": "stylesheets of public pages",
+      "baseline": "Safari 16.1 (iOS 16.1, 20B82 simulator): '(width >= 0px)' parses as 'not all'",
+      "predicate": "matchMedia('(width >= 0px)').media === 'not all'",
+      "effect": "rewrite rejected @media lists in place to min-/max- form; matchMedia() converts range queries",
+      "exclusions": [
+        "sheets whose rule count does not match their source",
+        "queries with features or units it cannot convert exactly"
+      ],
+      "fixture": "fixtures/f01-range-media.html",
+      "rollback": "disable the extension or the site permission; reload",
+      "status": "experimental"
+    }
+  ]
+}
