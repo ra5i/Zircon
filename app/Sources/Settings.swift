@@ -81,7 +81,7 @@ struct LogsView: View {
                 NavigationLink(destination: LogView(url: url)) { LogRow(url: url) }
                     .swipeActions {
                         Button(role: .destructive) { delete([url]) } label: { Label("Delete", systemImage: "trash") }
-                        Button { Share.present([url]) } label: { Label("Share", systemImage: "square.and.arrow.up") }
+                        Button { Share.saveToFiles([url]) } label: { Label("Save", systemImage: "folder") }
                             .tint(.blue)
                     }
             }
@@ -90,7 +90,7 @@ struct LogsView: View {
         .toolbar {
             ToolbarItemGroup(placement: .navigationBarTrailing) {
                 Menu {
-                    Button { exportAll() } label: { Label("Export all", systemImage: "square.and.arrow.up") }
+                    Button { exportAll() } label: { Label("Save all to Files", systemImage: "folder") }
                     Button { UIPasteboard.general.string = combined() } label: { Label("Copy all", systemImage: "doc.on.doc") }
                     Button(role: .destructive) { confirmDelete = true } label: { Label("Delete all", systemImage: "trash") }
                 } label: { Image(systemName: "ellipsis.circle") }
@@ -120,7 +120,7 @@ struct LogsView: View {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("Zircon logs.txt")
         do {
             try combined().write(to: url, atomically: true, encoding: .utf8)
-            Share.present([url])
+            Share.saveToFiles([url])
         } catch {
             UIPasteboard.general.string = combined()
         }
@@ -180,8 +180,8 @@ struct LogView: View {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { withAnimation { copied = false } }
                 } label: { Image(systemName: copied ? "checkmark" : "doc.on.doc") }
                 .accessibilityLabel("Copy log")
-                Button { Share.present([url]) } label: { Image(systemName: "square.and.arrow.up") }
-                    .accessibilityLabel("Share log")
+                Button { Share.saveToFiles([url]) } label: { Image(systemName: "folder") }
+                    .accessibilityLabel("Save log to Files")
             }
         }
         .onAppear { text = (try? String(contentsOf: url, encoding: .utf8)) ?? "Couldn't read \(url.path)." }

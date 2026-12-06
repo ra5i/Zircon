@@ -65,7 +65,7 @@ The package manager also installs `python3`, `ldid` and `uikittools`. You also n
 
 1. Open **Zircon** and tap **Select IPA**. Pick a decrypted IPA of an app you own.
 2. Check what Zircon will do (mode and added frameworks), then tap **Patch**. Each step is ticked off as it finishes, with a percentage on the longer ones. The screen stays on while it runs.
-3. Tap **Install with TrollStore** and choose TrollStore in the share sheet.
+3. Tap **Install with TrollStore** and choose TrollStore in the share sheet. If the share sheet misbehaves (some theming tweaks break it), tap **Show in Files** and open the copy in TrollStore from there.
 
 Copies are saved in `/var/mobile/Documents/Zircon`. The original IPA is never changed. Encrypted App Store IPAs are refused.
 
@@ -110,7 +110,7 @@ A build that uses other missing symbols can still crash. Please report it with t
 
 Turn on **Settings → Debug mode** to see the patcher's output while it runs and the full error, including a Python traceback, when a step fails.
 
-Every run is saved as a log whether or not debug mode is on. Open **Settings → Debug logs** to read, share or delete them. They are also in `/var/mobile/Documents/Zircon/Logs`.
+Every run is saved as a log whether or not debug mode is on. Open **Settings → Debug logs** to read, copy, save to Files or delete them. They are also in `/var/mobile/Documents/Zircon/Logs`.
 
 | Message | Meaning |
 |---|---|

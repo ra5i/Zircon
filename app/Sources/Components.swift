@@ -19,39 +19,34 @@ enum Palette {
     static let lightB = dyn(UIColor(red: 0.45, green: 0.40, blue: 0.36, alpha: 0.16), UIColor(red: 0.86, green: 0.80, blue: 0.72, alpha: 0.30))
 }
 
-/// Page background: paper, a registration grid that fades out down the page (as on the banner),
-/// and two soft lights drifting slowly. Still when Reduce Motion is on.
+/// Page background: paper, two soft lights and a registration grid that fades out down the page,
+/// as on the banner. Drawn once and kept still: an animated backdrop under frosted glass made the
+/// material re-blur every frame, which dropped the app to about 10 fps on an iPhone 12 Pro Max.
 struct Backdrop: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 24, paused: reduceMotion)) { context in
-            let t = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate
-            Canvas { g, size in
-                g.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Palette.paper))
-                let lights: [(x: Double, y: Double, phase: Double, color: Color)] = [
-                    (0.15, 0.06, 0, Palette.lightA), (0.9, 0.32, 2.1, Palette.lightB),
-                ]
-                for l in lights {
-                    let c = CGPoint(x: size.width * (l.x + 0.07 * sin(t / 9 + l.phase)),
-                                    y: size.height * (l.y + 0.04 * cos(t / 13 + l.phase)))
-                    let r = max(size.width, 320) * 0.85
-                    g.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)),
-                           with: .radialGradient(Gradient(colors: [l.color, l.color.opacity(0)]),
-                                                 center: c, startRadius: 0, endRadius: r))
-                }
-                let step: CGFloat = 28, depth = size.height * 0.5
-                var grid = Path()
-                for x in stride(from: (size.width.truncatingRemainder(dividingBy: step)) / 2, through: size.width, by: step) {
-                    grid.move(to: CGPoint(x: x, y: 0)); grid.addLine(to: CGPoint(x: x, y: depth))
-                }
-                for y in stride(from: 0, through: depth, by: step) {
-                    grid.move(to: CGPoint(x: 0, y: y)); grid.addLine(to: CGPoint(x: size.width, y: y))
-                }
-                g.stroke(grid, with: .linearGradient(Gradient(colors: [Palette.gridLine, Palette.gridLine.opacity(0)]),
-                                                     startPoint: .zero, endPoint: CGPoint(x: 0, y: depth)),
-                         lineWidth: 0.5)
+        Canvas { g, size in
+            g.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Palette.paper))
+            let lights: [(x: Double, y: Double, color: Color)] = [(0.15, 0.06, Palette.lightA), (0.9, 0.32, Palette.lightB)]
+            for l in lights {
+                let c = CGPoint(x: size.width * l.x, y: size.height * l.y)
+                let r = max(size.width, 320) * 0.85
+                g.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)),
+                       with: .radialGradient(Gradient(colors: [l.color, l.color.opacity(0)]),
+                                             center: c, startRadius: 0, endRadius: r))
             }
+            let step: CGFloat = 28, depth = size.height * 0.5
+            var grid = Path()
+            for x in stride(from: (size.width.truncatingRemainder(dividingBy: step)) / 2, through: size.width, by: step) {
+                grid.move(to: CGPoint(x: x, y: 0)); grid.addLine(to: CGPoint(x: x, y: depth))
+            }
+            for y in stride(from: 0, through: depth, by: step) {
+                grid.move(to: CGPoint(x: 0, y: y)); grid.addLine(to: CGPoint(x: size.width, y: y))
+            }
+            g.stroke(grid, with: .linearGradient(Gradient(colors: [Palette.gridLine, Palette.gridLine.opacity(0)]),
+                                                 startPoint: .zero, endPoint: CGPoint(x: 0, y: depth)),
+                     lineWidth: 0.5)
         }
+        .drawingGroup()   // rasterise once on the GPU
         .ignoresSafeArea()
         .accessibilityHidden(true)
     }
@@ -65,7 +60,7 @@ struct Glass: ViewModifier {
         content
             .background(shape.fill(.ultraThinMaterial)
                 .overlay(shape.fill(Palette.surface.opacity(0.62)))
-                .shadow(color: Palette.shadow, radius: 18, y: 8))
+                .shadow(color: Palette.shadow, radius: 12, y: 6))
             .overlay(shape.strokeBorder(Palette.rule, lineWidth: 0.75))
             .overlay(shape.inset(by: 0.75).strokeBorder(
                 LinearGradient(colors: [Palette.highlight, Palette.highlight.opacity(0)], startPoint: .top, endPoint: .center),
@@ -275,17 +270,18 @@ struct StepCircle: View {
     }
 }
 
+/// A turning arc. The rotation is a Core Animation animation, so it costs nothing per frame on the main thread.
 struct Spinner: View {
+    @State private var turning = false
     var body: some View {
-        TimelineView(.animation) { context in
-            let angle = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.9) / 0.9 * 360
-            ZStack {
-                Circle().stroke(Palette.rule, lineWidth: 2)
-                Circle().trim(from: 0, to: 0.3)
-                    .stroke(Palette.ink, style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
-                    .rotationEffect(.degrees(angle))
-            }
+        ZStack {
+            Circle().stroke(Palette.rule, lineWidth: 2)
+            Circle().trim(from: 0, to: 0.3)
+                .stroke(Palette.ink, style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
+                .rotationEffect(.degrees(turning ? 360 : 0))
+                .animation(.linear(duration: 0.9).repeatForever(autoreverses: false), value: turning)
         }
+        .onAppear { turning = true }
     }
 }
 
@@ -387,22 +383,33 @@ struct Console: View {
 struct Mark: View {
     var busy = false
     @State private var placed = false
+    @State private var raised = false
 
     var body: some View {
         GeometryReader { geo in
             let unit = geo.size.width / 24
-            TimelineView(.animation(paused: !busy)) { context in
-                let lift = busy ? CGFloat(sin(context.date.timeIntervalSinceReferenceDate * 4)) * 1.2 * unit : 0
-                ZStack {
-                    MarkPieces(right: false).offset(x: placed ? 0 : -3 * unit)
-                    MarkPieces(right: true).offset(x: placed ? 0 : 3 * unit, y: lift)
-                }
-                .foregroundColor(Palette.ink)
+            ZStack {
+                MarkPieces(right: false).offset(x: placed ? 0 : -3 * unit)
+                MarkPieces(right: true).offset(x: placed ? 0 : 3 * unit, y: raised ? -1.2 * unit : 0)
             }
+            .foregroundColor(Palette.ink)
         }
         .opacity(placed ? 1 : 0)
-        .onAppear { withAnimation(.spring(response: 0.7, dampingFraction: 0.75)) { placed = true } }
+        .onAppear {
+            withAnimation(.spring(response: 0.7, dampingFraction: 0.75)) { placed = true }
+            bob(busy)
+        }
+        .onChange(of: busy, perform: bob)
         .accessibilityHidden(true)
+    }
+
+    /// While busy the right piece rises and falls; one repeating animation, not a per-frame timeline.
+    private func bob(_ on: Bool) {
+        if on {
+            withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { raised = true }
+        } else {
+            withAnimation(.easeOut(duration: 0.3)) { raised = false }
+        }
     }
 }
 
@@ -444,21 +451,49 @@ extension View {
 
 // MARK: - Sharing
 
-/// Presents the system share sheet from the top view controller. A UIActivityViewController inside a
-/// SwiftUI `.sheet` crashed when exporting logs; presenting it from UIKit with a popover anchor doesn't.
+/// System sheets, presented from the top UIKit view controller.
+///
+/// On jailbroken phones, tweaks are injected into Zircon too. A crash report from an iPhone 12 Pro Max
+/// showed the share sheet dying while a theming tweak (SnowBoard) drew the AirDrop icon. So logs never go
+/// through the share sheet: they are saved with the Files exporter, which draws no app icons. The share
+/// sheet is kept only for handing the patched IPA to TrollStore, with AirDrop left out.
 enum Share {
-    @MainActor static func present(_ items: [Any]) {
-        guard !items.isEmpty else { return }
+    @MainActor private static func top() -> UIViewController? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.first?.windows.first
-        guard var top = window?.rootViewController else { return }
+        guard var top = window?.rootViewController else { return nil }
         while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
-        let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
-        if let popover = sheet.popoverPresentationController {
+        return top
+    }
+
+    @MainActor private static func show(_ vc: UIViewController) {
+        guard let top = top() else { return }
+        if let popover = vc.popoverPresentationController {
             popover.sourceView = top.view
             popover.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.maxY - 100, width: 1, height: 1)
             popover.permittedArrowDirections = []
         }
-        top.present(sheet, animated: true)
+        top.present(vc, animated: true)
+    }
+
+    /// The share sheet, for opening the patched copy in TrollStore.
+    @MainActor static func present(_ items: [Any]) {
+        guard !items.isEmpty else { return }
+        let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        sheet.excludedActivityTypes = [.airDrop, .assignToContact, .addToReadingList, .print, .markupAsPDF,
+                                       .openInIBooks, .saveToCameraRoll, .postToFacebook, .postToTwitter, .message, .mail]
+        show(sheet)
+    }
+
+    /// The Files exporter: "Save to Files" without the share sheet.
+    @MainActor static func saveToFiles(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        show(UIDocumentPickerViewController(forExporting: urls, asCopy: true))
+    }
+
+    /// Opens the Files app at a folder in Zircon's Documents.
+    @MainActor static func openInFiles(_ folder: URL) {
+        guard let url = URL(string: "shareddocuments://" + folder.path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)!) else { return }
+        UIApplication.shared.open(url)
     }
 }

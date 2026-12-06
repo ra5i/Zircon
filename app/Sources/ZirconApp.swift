@@ -141,7 +141,10 @@ struct PatcherView: View {
                 PrimaryButton("Install with TrollStore", icon: "square.and.arrow.up") {
                     Share.present([done.output])
                 }
-                SecondaryButton("Patch another IPA") { picking = true }
+                SecondaryButton("Show in Files") { Share.openInFiles(done.output.deletingLastPathComponent()) }
+                Button("Patch another IPA") { picking = true }
+                    .font(.subheadline.weight(.semibold)).foregroundColor(Palette.ink)
+                    .frame(maxWidth: .infinity, minHeight: 40)
             }
         case .stopped(let report):
             Card {

@@ -197,12 +197,13 @@ def depiction_json() -> dict:
 
 
 def release_note() -> str:
-    return (f"**{VERSION}**, first release\n\n"
-            "- Patch a decrypted IPA on the phone. Each step is shown as it completes.\n"
-            "- Builds with a profile get exact byte edits; other builds are patched automatically "
-            "when they use a symbol Zircon provides.\n"
-            "- Every run is logged. Debug mode shows the full output and any error.\n"
-            "- Packages for rootless, rootful and roothide jailbreaks.")
+    return (f"**{VERSION}**\n\n"
+            "- Fixed a crash when exporting logs on phones with theming tweaks. Logs are now saved with the Files "
+            "exporter, and the share sheet (used only for TrollStore) leaves out AirDrop.\n"
+            "- Show in Files opens the patched copy in the Files app.\n"
+            "- Much smoother: the background is drawn once, and the spinners run as system animations.\n"
+            "- From 0.0.1: patch on the phone with live steps, profile and automatic modes, logs and debug mode, "
+            "rootless, rootful and roothide packages.")
 
 
 def build_page() -> Path:

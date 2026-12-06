@@ -45,8 +45,7 @@ a { color: inherit; text-underline-offset: 0.2em; text-decoration-thickness: 1px
 :focus-visible { outline: 2px solid var(--text); outline-offset: 3px; border-radius: 8px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* The field behind everything: the registration grid from the banner, drifting very slowly,
-   with a soft light that follows the pointer. The glass panels refract it. */
+/* The field behind everything: the registration grid from the banner, with a soft light that follows the pointer. The glass panels refract it. */
 .field {
   position: fixed; inset: 0; pointer-events: none; z-index: -1;
   background:
@@ -55,9 +54,7 @@ a { color: inherit; text-underline-offset: 0.2em; text-decoration-thickness: 1px
     linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 28px 28px;
   -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 45%, transparent 95%);
   mask-image: linear-gradient(to bottom, #000 0%, #000 45%, transparent 95%);
-  animation: pan 90s linear infinite;
 }
-@keyframes pan { to { background-position: 0 0, 0 28px, 28px 0; } }
 
 /* Top bar */
 .top { display: flex; align-items: center; gap: 1rem; min-height: 44px; font-size: 0.9rem; color: var(--text-2); }
@@ -159,8 +156,6 @@ section { margin-bottom: 2.75rem; }
 .chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .chip.ok { background: var(--ok-bg); color: var(--ok); }
 .chip.bad { background: var(--bad-bg); color: var(--bad); }
-.legend { margin: 0.9rem 0 0; font-size: 0.85rem; color: var(--text-2); }
-.legend b { font-weight: 600; color: var(--text); }
 
 footer { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; font-size: 0.88rem; color: var(--text-2); }
 footer a { min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; }
