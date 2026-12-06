@@ -187,13 +187,12 @@ def compat_html() -> str:
     for a in sorted(apps(), key=lambda a: a["name"].lower()):
         status = overall(a)
         tested = ", ".join(v for v, _s in a["builds"])
-        builds = "".join(f'<li><span class="v{"" if v[0].isdigit() else " other"}">{e(v)}</span>'
-                         f'<span class="chip {tone(st)}">{e(st)}</span></li>' for v, st in app_rows(a))
+        builds = "".join(f'<li><span class="v">{e(v)}</span>'
+                         f'<span class="st {tone(st)}">{e(st)}</span></li>' for v, st in app_rows(a))
         rows.append(
             f'<li class="app" data-name="{e(a["name"].lower())}" data-status="{tone(status)}"><details><summary>'
-            f'<span class="tile" aria-hidden="true">{e(a["name"][:1].upper())}</span>'
             f'<span class="name"><b translate="no">{e(a["name"])}</b><span class="sub">{e(tested)}</span></span>'
-            f'<span class="chip {tone(status)}">{e(status)}</span>{CHEVRON}</summary>'
+            f'<span class="st {tone(status)}">{e(status)}</span>{CHEVRON}</summary>'
             f'<ul class="builds">{builds}</ul></details></li>')
     return "".join(rows)
 
@@ -219,10 +218,11 @@ def depiction_json() -> dict:
 
 def release_note() -> str:
     return (f"**{VERSION}**\n\n"
-            "- Copies tab: every patched IPA in one list. Tap to install or share; delete one or all, or clear the cache.\n"
-            "- Six themes in Settings → Appearance.\n"
-            "- Sounds and haptics as each step finishes and when the copy is ready; both can be turned off.\n"
-            "- Try again on a failed run.\n"
+            "- New sounds: soft wooden ticks per step, a short chime when the copy is ready.\n"
+            "- Ten themes, with a crossfade when you switch.\n"
+            "- Simpler screens with less text, and small animations.\n"
+            "- Redesigned website.\n"
+            "- From 0.0.5: Copies tab, sounds and haptics, Try again on a failed run.\n"
             "- From 0.0.4: roothide no longer reports \"the copy wasn't found\" after a successful patch.\n"
             "- From 0.0.3: choose frameworks under Adds, copy check off by default, Restart SpringBoard "
             "prompt after install or removal.\n"

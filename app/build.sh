@@ -16,6 +16,7 @@ xcrun --sdk $SDK swiftc -target $T -sdk $(xcrun --sdk $SDK --show-sdk-path) -O -
 sed -e "s/@VERSION@/$V/g" -e "s/@PLATFORM@/$PLAT/" -e "s/@SDK@/$SDK/" Resources/Info.plist > $A/Info.plist
 plutil -lint -s $A/Info.plist
 cp Resources/AppIcon*.png $A/
+mkdir -p $A/Sounds && cp Resources/Sounds/*.wav $A/Sounds/
 if [[ $SDK == iphoneos ]]; then
   ldid -SResources/entitlements.plist $A/Zircon
 else

@@ -36,7 +36,7 @@ struct Theme: Identifiable, Equatable {
         }
     }
 
-    static let all: [Theme] = [paper, graphite, midnight, oled, sand, sage]
+    static let all: [Theme] = [paper, graphite, midnight, oled, ocean, ember, sand, sage, rose, lavender]
 
     // MARK: - Themes
 
@@ -86,6 +86,38 @@ struct Theme: Identifiable, Equatable {
         ok: c(0x4CD98A), bad: c(0xFF6961), highlight: Color(white.withAlphaComponent(0.1)),
         shadow: Color(black.withAlphaComponent(0.6)), gridLine: Color(white.withAlphaComponent(0.05)),
         lightA: c(0x8B5CF6, 0.16), lightB: c(0x1E3A8A, 0.14))
+
+    static let ocean = Theme(
+        id: "ocean", name: "Ocean", scheme: .dark,
+        paper: c(0x06171C), surface: c(0x0C232A), surface2: c(0x123039), ink: c(0xE3F4F4), secondary: c(0x86A9AD),
+        rule: c(0x9EE6E6, 0.11), accent: c(0x3FD0C9), onAccent: c(0x032024),
+        ok: c(0x5AD89A), bad: c(0xFF7B72), highlight: c(0xBFF5F2, 0.12),
+        shadow: Color(black.withAlphaComponent(0.45)), gridLine: c(0x9EE6E6, 0.05),
+        lightA: c(0x0E8A8A, 0.30), lightB: c(0x1D4ED8, 0.16))
+
+    static let ember = Theme(
+        id: "ember", name: "Ember", scheme: .dark,
+        paper: c(0x140D0A), surface: c(0x1E1510), surface2: c(0x2A1D16), ink: c(0xF6EBE3), secondary: c(0xB09A8C),
+        rule: c(0xFFD2B0, 0.10), accent: c(0xFF9F5A), onAccent: c(0x241005),
+        ok: c(0x6BD68F), bad: c(0xFF6B61), highlight: c(0xFFE3CC, 0.10),
+        shadow: Color(black.withAlphaComponent(0.5)), gridLine: c(0xFFD2B0, 0.05),
+        lightA: c(0xE8590C, 0.24), lightB: c(0x9A3412, 0.18))
+
+    static let rose = Theme(
+        id: "rose", name: "Rose", scheme: .light,
+        paper: c(0xF8EEF0), surface: c(0xFFFAFB), surface2: c(0xF0E1E5), ink: c(0x2B1419), secondary: c(0x81626A),
+        rule: c(0x5C2633, 0.11), accent: c(0xC2416B), onAccent: c(0xFFF5F8),
+        ok: c(0x2E7D52), bad: c(0xB8322B), highlight: Color(white.withAlphaComponent(0.85)),
+        shadow: c(0x5C2633, 0.08), gridLine: c(0x5C2633, 0.05),
+        lightA: c(0xF4A6BD, 0.38), lightB: c(0xF9D3C0, 0.40))
+
+    static let lavender = Theme(
+        id: "lavender", name: "Lavender", scheme: .light,
+        paper: c(0xF0EFF8), surface: c(0xFCFBFF), surface2: c(0xE4E2F2), ink: c(0x1B1830), secondary: c(0x6A6688),
+        rule: c(0x2E2860, 0.11), accent: c(0x5B4FD6), onAccent: c(0xF7F6FF),
+        ok: c(0x2E7D52), bad: c(0xB8322B), highlight: Color(white.withAlphaComponent(0.85)),
+        shadow: c(0x2E2860, 0.08), gridLine: c(0x2E2860, 0.05),
+        lightA: c(0xB4A9F5, 0.38), lightB: c(0xC9E3F7, 0.40))
 
     static let sand = Theme(
         id: "sand", name: "Sand", scheme: .light,
@@ -143,7 +175,7 @@ extension View {
     func themedRow() -> some View { listRowBackground(Palette.surface.opacity(0.75)) }
 }
 
-/// Six swatches; tapping one applies it at once.
+/// One swatch per theme; tapping one applies it at once.
 struct ThemePicker: View {
     @AppStorage("theme") private var themeID = Theme.paper.id
     private let columns = [GridItem(.adaptive(minimum: 92), spacing: 12)]
@@ -153,7 +185,8 @@ struct ThemePicker: View {
             ForEach(Theme.all) { theme in
                 Button {
                     Feedback.tap()
-                    themeID = theme.id
+                    // The root view is rebuilt for the new colours; animating it crossfades the old into the new.
+                    withAnimation(.easeInOut(duration: 0.35)) { themeID = theme.id }
                 } label: { Swatch(theme: theme, selected: theme.id == themeID) }
                 .buttonStyle(PressStyle())
                 .accessibilityLabel("\(theme.name) theme")

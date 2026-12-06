@@ -34,6 +34,7 @@ struct RootView: View {
         }
         .tint(Palette.accent)
         .id(themeID)
+        .transition(.opacity)
         .onAppear { Theme.applyStyle() }
         .onChange(of: tab) { new in
             Feedback.tap()
@@ -104,8 +105,6 @@ struct PatcherView: View {
             }
             Spacer()
             Text(version).font(.caption.monospacedDigit()).foregroundColor(Palette.secondary)
-                .padding(.horizontal, 8).padding(.vertical, 3)
-                .overlay(Capsule().strokeBorder(Palette.rule, lineWidth: 0.75))
         }
         .padding(.top, 6)
         .accessibilityElement(children: .combine)
@@ -117,7 +116,6 @@ struct PatcherView: View {
         case .empty:
             VStack(spacing: 14) {
                 Button { picking = true } label: { DropZone() }.buttonStyle(PressStyle())
-                HowItWorks()
             }
         case .reading:
             Card {
@@ -161,9 +159,6 @@ struct PatcherView: View {
                 if !done.status.isEmpty {
                     HStack(spacing: 8) {
                         StatusChip(text: done.status)
-                        if done.status != "Compatible" {
-                            Text("on a device with iOS 16").font(.footnote).foregroundColor(Palette.secondary)
-                        }
                     }
                 }
                 PrimaryButton("Install with TrollStore", icon: "square.and.arrow.up") {
@@ -194,47 +189,31 @@ struct Rule: View {
 
 /// The empty state: one large target to choose a file.
 struct DropZone: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pulse = false
     var body: some View {
         VStack(spacing: 14) {
             ZStack {
+                // A ring that keeps leaving the button: the one thing on the empty screen that moves.
+                Circle().stroke(Palette.accent.opacity(0.45), lineWidth: 1.5).frame(width: 52, height: 52)
+                    .scaleEffect(pulse ? 1.75 : 1).opacity(pulse ? 0 : 1)
                 Circle().fill(Palette.accent).frame(width: 52, height: 52)
                 Image(systemName: "plus").font(.system(size: 20, weight: .semibold)).foregroundColor(Palette.onAccent)
             }
             VStack(spacing: 4) {
                 Text("Select IPA").font(.headline).foregroundColor(Palette.ink)
-                Text("A decrypted .ipa of an app you own.\nThe original file is never changed.")
+                Text("Decrypted .ipa")
                     .font(.subheadline).foregroundColor(Palette.secondary).multilineTextAlignment(.center)
             }
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 34)
-        .glass()
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-            .strokeBorder(Palette.rule, style: StrokeStyle(lineWidth: 1, dash: [5, 5]))
-            .padding(8))
-        .contentShape(Rectangle())
-    }
-}
-
-struct HowItWorks: View {
-    private let steps = [("Select", "a decrypted IPA from Files."),
-                         ("Patch", "it here. Every step is shown as it runs."),
-                         ("Install", "the copy with TrollStore.")]
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(String(format: "%02d", i + 1)).font(.caption.monospacedDigit().weight(.semibold))
-                        .foregroundColor(Palette.secondary)
-                    (Text(step.0).fontWeight(.semibold) + Text(" " + step.1).foregroundColor(Palette.secondary))
-                        .font(.subheadline)
-                }
-                .reveal(0.15 + Double(i) * 0.06)
-            }
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeOut(duration: 2.2).repeatForever(autoreverses: false)) { pulse = true }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 6)
-        .padding(.top, 6)
+        .glass()
+        .contentShape(Rectangle())
     }
 }
 
@@ -328,13 +307,7 @@ struct FrameworkPicker: View {
     @Environment(\.dismiss) private var dismiss
 
     private var footer: String {
-        var text = "Zircon picks frameworks by what the app imports. Add more only when a copy crashes on a missing "
-        text += "symbol: each framework you add replaces the system code for the imports it matches. "
-        text += "Your choice is kept for \(report.bundle_id ?? "this app")."
-        if report.mode == "profile" {
-            text += " This build has a profile: a different choice patches it automatically instead, without the profile's edits."
-        }
-        return text
+        report.mode == "profile" ? "Changing this skips the app's profile." : "Saved for this app."
     }
 
     var body: some View {
@@ -445,9 +418,6 @@ struct FailureCard: View {
                             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.rule, lineWidth: 0.75))
                     }
                     .buttonStyle(PressStyle())
-                } else {
-                    Text("The log is saved in Settings → Debug logs. Turn on Debug mode to see it here.")
-                        .font(.footnote).foregroundColor(Palette.secondary)
                 }
             }
             PrimaryButton("Try again", icon: "arrow.clockwise", action: retry)

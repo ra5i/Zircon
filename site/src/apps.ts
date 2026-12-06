@@ -1,5 +1,5 @@
-// Supported apps: search by name, filter by status, a sliding indicator under the chosen filter,
-// and rows that rise in as they scroll into view.
+// Supported apps: search by name and filter by status, with an underline that slides to the chosen
+// filter. The tools stay hidden until the list is long enough to need them.
 
 export function setupApps(reduced: boolean): void {
   const list = document.getElementById("apps");
@@ -7,12 +7,14 @@ export function setupApps(reduced: boolean): void {
   const empty = document.getElementById("apps-empty");
   const count = document.getElementById("app-count");
   const group = document.querySelector<HTMLElement>(".filters");
-  if (!list || !search || !empty || !count || !group) return;
+  const tools = document.querySelector<HTMLElement>(".tools");
+  if (!list || !search || !empty || !count || !group || !tools) return;
 
   const rows = Array.from(list.querySelectorAll<HTMLLIElement>(".app"));
   const buttons = Array.from(group.querySelectorAll<HTMLButtonElement>("button"));
-  const pill = group.querySelector<HTMLElement>(".pill")!;
+  const pill = group.querySelector<HTMLElement>(".pill");
   let filter = "all";
+  tools.hidden = rows.length < 6;
 
   // Hide filters that would show nothing, so every choice leads somewhere.
   for (const b of buttons) {
@@ -23,7 +25,7 @@ export function setupApps(reduced: boolean): void {
 
   const movePill = () => {
     const on = buttons.find((b) => b.getAttribute("aria-checked") === "true");
-    if (!on || group.hidden) return;
+    if (!on || !pill || tools.hidden || group.hidden) return;
     pill.style.width = `${on.offsetWidth}px`;
     pill.style.transform = `translateX(${on.offsetLeft}px)`;
   };
@@ -63,17 +65,4 @@ export function setupApps(reduced: boolean): void {
   document.fonts?.ready.then(movePill);
   movePill();
   apply();
-
-  if (reduced || !("IntersectionObserver" in window)) return;
-  const seen = new IntersectionObserver((entries) => {
-    let n = 0;
-    for (const entry of entries) {
-      if (!entry.isIntersecting) continue;
-      const row = entry.target as HTMLElement;
-      row.style.setProperty("--n", String(n++));
-      row.classList.add("in");
-      seen.unobserve(row);
-    }
-  }, { rootMargin: "0px 0px -8% 0px" });
-  rows.forEach((r) => seen.observe(r));
 }

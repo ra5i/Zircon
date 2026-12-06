@@ -108,10 +108,6 @@ struct CopiesView: View {
                                 }
                                 .contextMenu { menu(for: copy) }
                         }
-                    } header: {
-                        Text("Patched IPAs")
-                    } footer: {
-                        Text("Tap a copy to install it with TrollStore or share it.")
                     }
                     .themedRow()
                 }
@@ -141,8 +137,6 @@ struct CopiesView: View {
             .confirmationDialog("Delete all \(copies.count) copies?", isPresented: $confirmDeleteAll,
                                 titleVisibility: .visible) {
                 Button("Delete \(Storage.size(total))", role: .destructive) { delete(copies) }
-            } message: {
-                Text("Patched IPAs only. Your original IPAs aren't touched.")
             }
             .confirmationDialog("Delete \(pending?.url.lastPathComponent ?? "copy")?",
                                 isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
@@ -186,7 +180,6 @@ struct CopiesView: View {
         VStack(spacing: 12) {
             Image(systemName: "doc.zipper").font(.system(size: 34, weight: .light)).foregroundColor(Palette.secondary)
             Text("No copies yet").font(.headline)
-            Text("Patched IPAs appear here.").font(.subheadline).foregroundColor(Palette.secondary)
             Button("Patch an IPA", action: openPatcher)
                 .font(.subheadline.weight(.semibold)).foregroundColor(Palette.accent).frame(minHeight: 40)
         }
@@ -254,6 +247,7 @@ private struct Stat: View {
     var body: some View {
         VStack(spacing: 3) {
             Text(value).font(.headline.monospacedDigit()).foregroundColor(Palette.ink).lineLimit(1).minimumScaleFactor(0.7)
+                .numericTransition()
             HStack(spacing: 3) {
                 Text(label)
                 if action { Image(systemName: "sparkles").imageScale(.small) }
@@ -296,5 +290,12 @@ private struct CopyRow: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityHint("Shares the copy")
+    }
+}
+
+extension View {
+    /// Digits roll to their new value where the system supports it (iOS 16).
+    @ViewBuilder func numericTransition() -> some View {
+        if #available(iOS 16.0, *) { contentTransition(.numericText()) } else { self }
     }
 }

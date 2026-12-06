@@ -315,6 +315,15 @@ struct SuccessBadge: View {
     var body: some View {
         ZStack {
             Circle().stroke(Palette.ok.opacity(ring ? 0 : 0.5), lineWidth: 2).scaleEffect(ring ? 1.6 : 1)
+            // A burst of sparks leaving the badge as it lands.
+            ForEach(0..<10, id: \.self) { i in
+                Circle().fill(i.isMultiple(of: 2) ? Palette.ok : Palette.accent)
+                    .frame(width: 5, height: 5)
+                    .offset(y: ring ? -38 : -14)
+                    .rotationEffect(.degrees(Double(i) * 36 + 18))
+                    .opacity(ring ? 0 : 0.9)
+                    .scaleEffect(ring ? 0.4 : 1)
+            }
             Circle().fill(Palette.ok).scaleEffect(drawn ? 1 : 0.4)
             Checkmark().trim(from: 0, to: drawn ? 1 : 0)
                 .stroke(Color.white, style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))

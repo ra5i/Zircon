@@ -30,8 +30,6 @@ struct SettingsView: View {
                     .onChange(of: haptics) { _ in Feedback.tap() }
                 } header: {
                     Text("Feedback")
-                } footer: {
-                    Text("A soft tick for each step and a chime when the copy is ready. Sounds follow the ring switch.")
                 }
                 .themedRow()
 
@@ -44,9 +42,6 @@ struct SettingsView: View {
                     }
                 } header: {
                     Text("Debugging")
-                } footer: {
-                    Text("Debug mode shows the patcher's output while it runs and the full error when a step fails. "
-                         + "Every run is logged in Documents/Zircon/Logs, whether or not debug mode is on.")
                 }
                 .themedRow()
 
@@ -56,9 +51,6 @@ struct SettingsView: View {
                     }
                 } header: {
                     Text("Patching")
-                } footer: {
-                    Text("Re-reads the finished copy before saving it. The copy is already complete without this; "
-                         + "turn it on only to rule out a damaged file. It can take minutes on large apps.")
                 }
                 .themedRow()
 
@@ -117,7 +109,7 @@ struct LogsView: View {
     var body: some View {
         List {
             if files.isEmpty {
-                Text("No logs yet. Each inspect and patch run writes one.")
+                Text("No logs")
                     .foregroundColor(Palette.secondary)
             }
             ForEach(files, id: \.self) { url in
