@@ -18,8 +18,8 @@ ZIRCON fills in the iOS 17/18 pieces modern apps expect, so they open and run on
 
 | | App | Status | Notes |
 |:-:|---|---|---|
-| <img src="https://cdn.simpleicons.org/instagram/E4405F" width="22"> | **Instagram** 412 · 457 | ✅ Profiles ready | [details](docs/apps/instagram-ios16.md) |
-| <img src="https://cdn.simpleicons.org/claude/D97757" width="22"> | **Claude** 1.261123 | 🧪 In testing | [details](docs/apps/claude-ios16.md) |
+| <img src="https://cdn.simpleicons.org/instagram/E4405F" width="22"> | **Instagram** 457.0.0 | ✅ Profiles ready | [details](docs/apps/instagram-ios16.md) |
+| <img src="https://cdn.simpleicons.org/claude/D97757" width="22"> | **Claude** 1.261123.51 | 🧪 In testing | [details](docs/apps/claude-ios16.md) |
 
 > [!NOTE]
 > ZIRCON ships **tools and compatibility libraries only**. It never includes app files (IPAs). You bring your own decrypted copy of an app you're entitled to use.
@@ -35,6 +35,7 @@ ZIRCON fills in the iOS 17/18 pieces modern apps expect, so they open and run on
 ## 📁 Inside
 
 ```text
+patcher/zircon      ⚡️ one-command patcher (pure Python, runs on iPhone)
 core/zircon/        🧠 analysis & patching tools (Python)
 library/adapters/   💎 compatibility frameworks (Swift / ObjC)
 profiles/           📋 per-app, per-version patch profiles
@@ -42,25 +43,44 @@ tools/              🛠  app assembly & simulator harness
 tests/              ✅ unit tests
 ```
 
-## 🚀 Quick start
+## 🚀 Install
+
+### 📲 On your iPhone (Sileo / Zebra)
+
+1. Add the repo **`https://ra5i.github.io/Zircon/`**
+   &nbsp;[<kbd>➕ Add to Sileo</kbd>](https://ra5i.github.io/Zircon/) &nbsp;[<kbd>➕ Add to Zebra</kbd>](https://ra5i.github.io/Zircon/)
+2. Install **ZIRCON** (it pulls in `python3` and `ldid` automatically).
+3. Put your decrypted IPA in Files, open **NewTerm** and run:
+
+```bash
+zircon list
+zircon patch /var/mobile/Documents/Instagram.ipa
+```
+
+4. Open the new `Instagram_ZIRCON.ipa` with **TrollStore**. Done ✨
+
+### 💻 On a Mac or Linux
+
+Download `zircon-<version>.zip` from [Releases](https://github.com/ra5i/Zircon/releases), unzip, then:
+
+```bash
+brew install ldid        # Linux: install ldid from your package manager
+./zircon patch Instagram.ipa
+```
+
+> [!IMPORTANT]
+> ZIRCON only patches the **exact app version** listed in `zircon list`, and only an IPA you decrypted yourself. Encrypted App Store IPAs are refused.
+
+## 🛠 For developers
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-PYTHONPATH=core python3 -m zircon.compat_plan --help
+python3 -m core.zircon.compat_plan --help                    # analysis & patch planning
+zsh library/adapters/swiftapi/build.sh                       # build a framework (Xcode)
+python3 tools/make_patch_profile.py ORIG.app PATCHED.app meta.json out.patch.json
+zsh tools/build-deb.sh && zsh tools/build-apt-repo.sh <dir> dist/*.deb
 ```
-
-Build a compatibility framework (needs Xcode):
-
-```bash
-zsh library/adapters/swiftapi/build.sh
-```
-
-## 📱 Requirements
-
-- iPhone on **iOS 16.x** with **TrollStore**
-- A Mac with **Xcode** to build the frameworks
-- Your own decrypted IPA of the app
 
 ## 🤝 Contributing
 
