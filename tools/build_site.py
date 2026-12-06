@@ -198,11 +198,10 @@ def depiction_json() -> dict:
 
 def release_note() -> str:
     return (f"**{VERSION}**\n\n"
-            "- Choose the frameworks yourself: tap Adds on the ready screen. Each one shows how many of the app's "
-            "imports it replaces, and your choice is remembered for that app.\n"
-            "- Checking copy is now off by default (Settings, Check copy after patching).\n"
-            "- Sileo and Zebra offer Restart SpringBoard after installing or removing Zircon, so the icon "
-            "appears on roothide.\n"
+            "- Fixed: on roothide every patch ended with \"the copy wasn't found\" although it was written. "
+            "roothide shows tools a different path for the same file; Zircon now finds the copy either way.\n"
+            "- From 0.0.3: choose frameworks under Adds, copy check off by default, Restart SpringBoard "
+            "prompt after install or removal.\n"
             "- From 0.0.2: no crash when exporting logs, Show in Files, smoother screens.\n"
             "- From 0.0.1: patch on the phone with live steps, profile and automatic modes, logs and debug mode, "
             "rootless, rootful and roothide packages.")

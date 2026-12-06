@@ -34,6 +34,18 @@ struct Engine {
         return root == "/var/jb" || root == varJB ? "rootless" : "roothide"
     }
 
+    /// The first of these paths that exists, as this app sees the file system. Tools on roothide print
+    /// paths relative to the jailbreak root, and reach the real root through /rootfs/...
+    func locate(_ paths: [String]) -> String? {
+        var candidates: [String] = []
+        for path in paths {
+            if path.hasPrefix("/rootfs/") { candidates.append(String(path.dropFirst("/rootfs".count))) }
+            candidates.append(path)
+            if !root.isEmpty, !path.hasPrefix(root), !path.hasPrefix("/rootfs/") { candidates.append(root + path) }
+        }
+        return candidates.first { FileManager.default.fileExists(atPath: $0) }
+    }
+
     var isAvailable: Bool {
         FileManager.default.isExecutableFile(atPath: python) && FileManager.default.fileExists(atPath: script)
     }

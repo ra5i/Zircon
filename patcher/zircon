@@ -36,7 +36,7 @@ import traceback
 import zipfile
 from pathlib import Path
 
-VERSION = "0.0.3"
+VERSION = "0.0.4"
 HERE = Path(__file__).resolve().parent
 SEARCH = [Path(os.environ["ZIRCON_HOME"])] if os.environ.get("ZIRCON_HOME") else []
 SEARCH += [HERE, HERE.parent / "share" / "zircon", Path("/var/jb/usr/share/zircon"), Path("/usr/share/zircon"),
@@ -675,11 +675,14 @@ def cmd_inspect(a, out: Reporter) -> None:
 def cmd_patch(a, out: Reporter) -> None:
     ipa = Path(a.ipa).resolve()
     dest = Path(a.output).resolve() if a.output else ipa.with_name(f"{ipa.stem}_ZIRCON.ipa")
+    # Report the path the caller gave. resolve() can rewrite it: on roothide it becomes a /rootfs/... path
+    # that only jailbreak tools understand, and Zircon.app would not find the copy there.
+    shown = os.path.abspath(a.output) if a.output else str(dest)
     if dest == ipa:
         raise Stop(EXIT_USAGE, "The copy can't replace the original IPA.")
     if dest.exists() and not a.replace:
         raise Stop(EXIT_USAGE, f"{dest.name} already exists. Choose another name or pass --replace.",
-                   output=str(dest))
+                   output=shown)
     ldid = ldid_path()
     out.debug(f"input {ipa} ({ipa.stat().st_size if ipa.exists() else 'missing'} bytes)")
     out.debug(f"output {dest}; ldid {ldid}")
@@ -774,7 +777,7 @@ def cmd_patch(a, out: Reporter) -> None:
             if partial.exists():
                 partial.unlink()
 
-    out.emit("finished", f"Copy created: {dest}", output=str(dest), mode=report["mode"],
+    out.emit("finished", f"Copy created: {shown}", output=shown, mode=report["mode"],
              profile=profile["file"] if profile else None, profile_id=profile["id"] if profile else None,
              status=report["status"],
              components=[{"name": n, "version": framework_version(p)} for n, p in components])

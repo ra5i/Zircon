@@ -284,7 +284,11 @@ final class Session: ObservableObject {
             guard let self else { return }
             await self.drained()
             // Exit 0 with the copy on disk is a finished patch, even if the last event was lost or unreadable.
-            let result = finished ?? self.fallbackFinished(output: output)
+            // Exit 0 means the patcher wrote the copy. Find it whichever form its path was printed in.
+            var result = finished ?? self.fallbackFinished(output: output)
+            if let found = result, let path = self.engine.locate([found.output.path, output.path]) {
+                result = Finished(output: URL(fileURLWithPath: path), status: found.status, components: found.components)
+            }
             if code == ExitCode.ok.rawValue, let result, FileManager.default.fileExists(atPath: result.output.path) {
                 self.steps = self.steps.map { Step(title: $0.title, status: .done) }
                 try? await Task.sleep(nanoseconds: 450_000_000)   // let the last checkmark draw

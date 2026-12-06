@@ -114,6 +114,8 @@ class PatcherTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         events = self.events(r)
         self.assertEqual(events[-1]["mode"], "manual")
+        # The copy is reported at the path given, not a resolved form (roothide prints /rootfs/... when resolving).
+        self.assertEqual(events[-1]["output"], os.path.abspath(str(out)))
         self.assertNotIn("Checking copy", [e["phase"] for e in events if e["event"] == "phase"])
         with zipfile.ZipFile(out) as z:
             self.assertIsNone(z.testzip())
