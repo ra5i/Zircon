@@ -1,51 +1,51 @@
 Package: com.ra5i.zircon
-Version: 0.0.7
-Architecture: iphoneos-arm64e
-Maintainer: ra5i
-Depends: python3, ldid, uikittools
-Filename: debs/com.ra5i.zircon_0.0.7_iphoneos-arm64e.deb
-Size: 691320
-MD5sum: 1fe87de0ea1b7878209bb11ecf5c09f0
-SHA1: 0e6f32ff851a39ef664517606a1e45ce045b9796
-SHA256: 9dd2e9505e7b368cfbf93ef43f72be547e5df77c15c27a4fc27386a390299b16
-Section: Utilities
-Homepage: https://github.com/ra5i/Zircon
-Description: Patch decrypted IPAs of newer apps for iOS 16, then install them with TrollStore.
-Author: ra5i
-Depiction: https://ra5i.github.io/Zircon/depiction/com.ra5i.zircon.html
-Icon: https://ra5i.github.io/Zircon/CydiaIcon.png
-Name: Zircon
-SileoDepiction: https://ra5i.github.io/Zircon/depiction/com.ra5i.zircon.json
-
-Package: com.ra5i.zircon
-Version: 0.0.7
-Architecture: iphoneos-arm
-Maintainer: ra5i
-Depends: python3, ldid, uikittools
-Filename: debs/com.ra5i.zircon_0.0.7_iphoneos-arm.deb
-Size: 690776
-MD5sum: 62ee8fc559738a24fb0e50681e07fca9
-SHA1: ceebca4454df43dda8b3d24f6bdf8267ce152db0
-SHA256: 7b1016f875292b5a1c6c1f4b5810cbacf1f725c63c1522062fe1f8dee901ed7c
-Section: Utilities
-Homepage: https://github.com/ra5i/Zircon
-Description: Patch decrypted IPAs of newer apps for iOS 16, then install them with TrollStore.
-Author: ra5i
-Depiction: https://ra5i.github.io/Zircon/depiction/com.ra5i.zircon.html
-Icon: https://ra5i.github.io/Zircon/CydiaIcon.png
-Name: Zircon
-SileoDepiction: https://ra5i.github.io/Zircon/depiction/com.ra5i.zircon.json
-
-Package: com.ra5i.zircon
-Version: 0.0.7
+Version: 0.0.8
 Architecture: iphoneos-arm64
 Maintainer: ra5i
 Depends: python3, ldid, uikittools
-Filename: debs/com.ra5i.zircon_0.0.7_iphoneos-arm64.deb
-Size: 691668
-MD5sum: b2076e2067ef4709024e9da7ffec161e
-SHA1: 18c7ffbb768477efb7de3b2123b5612589ec37e6
-SHA256: 30b3544c79bfb98779d1ef845bc3ad62f07a0a4837cd7f36a84691e23b9fc9f6
+Filename: debs/com.ra5i.zircon_0.0.8_iphoneos-arm64.deb
+Size: 706352
+MD5sum: f48bb6d3ade15f18434580727eb151b4
+SHA1: 8bd5f154cfcfa145b418247b2984c69aae2abec6
+SHA256: c2c91e9f965fb5f6b1fdcb0d40a95f08248bea5b5e662956891a3382583e3724
+Section: Utilities
+Homepage: https://github.com/ra5i/Zircon
+Description: Patch decrypted IPAs of newer apps for iOS 16, then install them with TrollStore.
+Author: ra5i
+Depiction: https://ra5i.github.io/Zircon/depiction/com.ra5i.zircon.html
+Icon: https://ra5i.github.io/Zircon/CydiaIcon.png
+Name: Zircon
+SileoDepiction: https://ra5i.github.io/Zircon/depiction/com.ra5i.zircon.json
+
+Package: com.ra5i.zircon
+Version: 0.0.8
+Architecture: iphoneos-arm64e
+Maintainer: ra5i
+Depends: python3, ldid, uikittools
+Filename: debs/com.ra5i.zircon_0.0.8_iphoneos-arm64e.deb
+Size: 705980
+MD5sum: 997d8f743bcff7ee6342825e8a863ad7
+SHA1: e4ccbd6b6a320e3d3d70b03b0c23862280359cba
+SHA256: 588edbe7711484bb0ddc9ec4105f76f27986b76e957d075dd87ae4523d1f37b1
+Section: Utilities
+Homepage: https://github.com/ra5i/Zircon
+Description: Patch decrypted IPAs of newer apps for iOS 16, then install them with TrollStore.
+Author: ra5i
+Depiction: https://ra5i.github.io/Zircon/depiction/com.ra5i.zircon.html
+Icon: https://ra5i.github.io/Zircon/CydiaIcon.png
+Name: Zircon
+SileoDepiction: https://ra5i.github.io/Zircon/depiction/com.ra5i.zircon.json
+
+Package: com.ra5i.zircon
+Version: 0.0.8
+Architecture: iphoneos-arm
+Maintainer: ra5i
+Depends: python3, ldid, uikittools
+Filename: debs/com.ra5i.zircon_0.0.8_iphoneos-arm.deb
+Size: 705988
+MD5sum: ede9d4e236957a9764b35974748c2f0b
+SHA1: d4c58ecd37e75f9be8bfde3b25f6671c664b961c
+SHA256: 8388dd2711674960f910bc624e22f0b15e4097c85f7a39600ae6d2f3b20dbea1
 Section: Utilities
 Homepage: https://github.com/ra5i/Zircon
 Description: Patch decrypted IPAs of newer apps for iOS 16, then install them with TrollStore.
