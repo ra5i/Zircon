@@ -29,9 +29,10 @@ P
 app original 1.0 ZIRCON-FIXTURE-ORIGINAL
 app patched  1.0 ZIRCON-FIXTURE-PATCHED!
 app newer    1.1 ZIRCON-FIXTURE-ORIGINAL
+FW=$R/library/adapters/libcxx/build/device/ZirconLibcxxCompat.framework
+[[ -d $FW ]] || zsh $R/library/adapters/libcxx/build.sh device >/dev/null
 mkdir -p $OUT/patched/Payload/Sample.app/Frameworks
-ditto $R/library/adapters/libcxx/build/device/ZirconLibcxxCompat.framework \
-  $OUT/patched/Payload/Sample.app/Frameworks/ZirconLibcxxCompat.framework
+ditto $FW $OUT/patched/Payload/Sample.app/Frameworks/ZirconLibcxxCompat.framework
 (cd $OUT/original && zip -qry ../Sample-1.0.ipa Payload)
 (cd $OUT/newer && zip -qry ../Sample-1.1.ipa Payload)
 echo "built $OUT/Sample-1.0.ipa $OUT/Sample-1.1.ipa"
