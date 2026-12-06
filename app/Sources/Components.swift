@@ -12,30 +12,78 @@ enum Palette {
     static let rule = dyn(UIColor(white: 1, alpha: 0.1), UIColor(white: 0, alpha: 0.1))
     static let ok = dyn(UIColor(red: 0.30, green: 0.77, blue: 0.50, alpha: 1), UIColor(red: 0.12, green: 0.54, blue: 0.30, alpha: 1))
     static let bad = dyn(UIColor(red: 1, green: 0.42, blue: 0.38, alpha: 1), UIColor(red: 0.76, green: 0.21, blue: 0.18, alpha: 1))
+    static let highlight = dyn(UIColor(white: 1, alpha: 0.14), UIColor(white: 1, alpha: 0.9))
+    static let shadow = dyn(UIColor(white: 0, alpha: 0.35), UIColor(red: 0.1, green: 0.12, blue: 0.2, alpha: 0.07))
+    static let gridLine = dyn(UIColor(white: 1, alpha: 0.06), UIColor(white: 0, alpha: 0.06))
+    static let lightA = dyn(UIColor(red: 0.32, green: 0.42, blue: 0.62, alpha: 0.28), UIColor(red: 0.58, green: 0.66, blue: 0.82, alpha: 0.32))
+    static let lightB = dyn(UIColor(red: 0.45, green: 0.40, blue: 0.36, alpha: 0.16), UIColor(red: 0.86, green: 0.80, blue: 0.72, alpha: 0.30))
 }
 
-/// Page background: paper with a soft light at the top.
+/// Page background: paper, a registration grid that fades out down the page (as on the banner),
+/// and two soft lights drifting slowly. Still when Reduce Motion is on.
 struct Backdrop: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
-        ZStack {
-            Palette.paper
-            RadialGradient(colors: [Palette.secondary.opacity(0.16), .clear], center: .top, startRadius: 0, endRadius: 420)
-                .frame(height: 520)
-                .frame(maxHeight: .infinity, alignment: .top)
+        TimelineView(.animation(minimumInterval: 1.0 / 24, paused: reduceMotion)) { context in
+            let t = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate
+            Canvas { g, size in
+                g.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Palette.paper))
+                let lights: [(x: Double, y: Double, phase: Double, color: Color)] = [
+                    (0.15, 0.06, 0, Palette.lightA), (0.9, 0.32, 2.1, Palette.lightB),
+                ]
+                for l in lights {
+                    let c = CGPoint(x: size.width * (l.x + 0.07 * sin(t / 9 + l.phase)),
+                                    y: size.height * (l.y + 0.04 * cos(t / 13 + l.phase)))
+                    let r = max(size.width, 320) * 0.85
+                    g.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)),
+                           with: .radialGradient(Gradient(colors: [l.color, l.color.opacity(0)]),
+                                                 center: c, startRadius: 0, endRadius: r))
+                }
+                let step: CGFloat = 28, depth = size.height * 0.5
+                var grid = Path()
+                for x in stride(from: (size.width.truncatingRemainder(dividingBy: step)) / 2, through: size.width, by: step) {
+                    grid.move(to: CGPoint(x: x, y: 0)); grid.addLine(to: CGPoint(x: x, y: depth))
+                }
+                for y in stride(from: 0, through: depth, by: step) {
+                    grid.move(to: CGPoint(x: 0, y: y)); grid.addLine(to: CGPoint(x: size.width, y: y))
+                }
+                g.stroke(grid, with: .linearGradient(Gradient(colors: [Palette.gridLine, Palette.gridLine.opacity(0)]),
+                                                     startPoint: .zero, endPoint: CGPoint(x: 0, y: depth)),
+                         lineWidth: 0.5)
+            }
         }
         .ignoresSafeArea()
+        .accessibilityHidden(true)
     }
+}
+
+/// A frosted panel: material over the backdrop, a hairline edge and a faint highlight along the top.
+struct Glass: ViewModifier {
+    var radius: CGFloat = 22
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        content
+            .background(shape.fill(.ultraThinMaterial)
+                .overlay(shape.fill(Palette.surface.opacity(0.62)))
+                .shadow(color: Palette.shadow, radius: 18, y: 8))
+            .overlay(shape.strokeBorder(Palette.rule, lineWidth: 0.75))
+            .overlay(shape.inset(by: 0.75).strokeBorder(
+                LinearGradient(colors: [Palette.highlight, Palette.highlight.opacity(0)], startPoint: .top, endPoint: .center),
+                lineWidth: 0.75))
+    }
+}
+
+extension View {
+    func glass(radius: CGFloat = 22) -> some View { modifier(Glass(radius: radius)) }
 }
 
 struct Card<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) { content }
+        VStack(alignment: .leading, spacing: 16) { content }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(18)
-            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Palette.surface)
-                .shadow(color: .black.opacity(0.06), radius: 14, y: 6))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Palette.rule))
+            .padding(20)
+            .glass()
     }
 }
 
@@ -69,6 +117,9 @@ struct PrimaryButton: View {
             .frame(maxWidth: .infinity, minHeight: 50)
             .foregroundColor(Palette.paper)
             .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.ink))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).inset(by: 0.5)
+                .strokeBorder(LinearGradient(colors: [.white.opacity(0.22), .clear], startPoint: .top, endPoint: .center),
+                              lineWidth: 0.75))
         }
         .buttonStyle(PressStyle())
     }
@@ -82,7 +133,8 @@ struct SecondaryButton: View {
         Button(action: action) {
             Text(title).font(.body.weight(.medium)).frame(maxWidth: .infinity, minHeight: 46)
                 .foregroundColor(Palette.ink)
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Palette.rule))
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.surface2.opacity(0.5)))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.rule, lineWidth: 0.75))
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
@@ -92,7 +144,11 @@ struct SecondaryButton: View {
 struct StatusChip: View {
     let text: String
     private var color: Color {
-        text.hasPrefix("Opened") ? Palette.ok : text.hasPrefix("Crashes") ? Palette.bad : Palette.secondary
+        switch text {
+        case "Compatible": return Palette.ok
+        case "Not compatible": return Palette.bad
+        default: return Palette.secondary
+        }
     }
     var body: some View {
         HStack(spacing: 6) {
@@ -148,11 +204,15 @@ struct StepRow: View {
     let step: Step
     var body: some View {
         HStack(spacing: 12) {
-            StepCircle(status: step.status)
+            StepCircle(status: step.status, progress: step.progress)
             Text(step.title)
                 .font(.body.weight(step.status == .active ? .semibold : .regular))
                 .foregroundColor(step.status == .waiting ? Palette.secondary : step.status == .failed ? Palette.bad : Palette.ink)
             Spacer()
+            if step.status == .active, let p = step.progress {
+                Text("\(Int(p * 100))%").font(.footnote.monospacedDigit()).foregroundColor(Palette.secondary)
+                    .transition(.opacity)
+            }
         }
         .frame(minHeight: 30)
         .animation(.easeOut(duration: 0.25), value: step.status)
@@ -185,13 +245,24 @@ struct Connector: View {
 
 struct StepCircle: View {
     let status: Step.Status
+    var progress: Double? = nil
     var body: some View {
         ZStack {
             switch status {
             case .waiting:
                 Circle().stroke(Palette.rule, lineWidth: 2)
             case .active:
-                Spinner()
+                if let progress {
+                    ZStack {
+                        Circle().stroke(Palette.rule, lineWidth: 2)
+                        Circle().trim(from: 0, to: max(0.04, progress))
+                            .stroke(Palette.ink, style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                            .animation(.easeOut(duration: 0.25), value: progress)
+                    }
+                } else {
+                    Spinner()
+                }
             case .done:
                 DoneCircle()
             case .failed:
@@ -300,7 +371,8 @@ struct Console: View {
                 .textSelection(.enabled)
             }
             .frame(maxHeight: 200)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.surface2))
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.surface2.opacity(0.7)))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.rule, lineWidth: 0.5))
             .onChange(of: lines.count) { count in
                 withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(count - 1, anchor: .bottom) }
             }
@@ -368,4 +440,25 @@ private struct Reveal: ViewModifier {
 extension View {
     /// Fades and lifts the view in when it first appears.
     func reveal(_ delay: Double = 0) -> some View { modifier(Reveal(delay: delay)) }
+}
+
+// MARK: - Sharing
+
+/// Presents the system share sheet from the top view controller. A UIActivityViewController inside a
+/// SwiftUI `.sheet` crashed when exporting logs; presenting it from UIKit with a popover anchor doesn't.
+enum Share {
+    @MainActor static func present(_ items: [Any]) {
+        guard !items.isEmpty else { return }
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.first?.windows.first
+        guard var top = window?.rootViewController else { return }
+        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+        let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        if let popover = sheet.popoverPresentationController {
+            popover.sourceView = top.view
+            popover.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.maxY - 100, width: 1, height: 1)
+            popover.permittedArrowDirections = []
+        }
+        top.present(sheet, animated: true)
+    }
 }

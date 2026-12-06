@@ -58,7 +58,7 @@ class PatcherTest(unittest.TestCase):
         report = json.loads(r.stdout)
         self.assertTrue(report["supported"])
         self.assertEqual(report["profile_id"], "TEST-SAMPLE-1.0")
-        self.assertEqual(report["status"], "Profile available")
+        self.assertEqual(report["status"], "Not tested")
         self.assertNotIn(str(self.tmp), report["summary"])
 
     def test_inspect_unknown_build(self):
@@ -75,7 +75,7 @@ class PatcherTest(unittest.TestCase):
         out = self.tmp / "auto-out" / "Sample_ZIRCON.ipa"
         r = self.zircon("patch", self.auto, "-o", out, "--json")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertEqual(self.events(r)[-1]["status"], "Automatic, not tested")
+        self.assertEqual(self.events(r)[-1]["status"], "Not tested")
         with zipfile.ZipFile(out) as z:
             self.assertIsNone(z.testzip())
             z.extract("Payload/Sample.app/Sample", self.tmp / "auto-x")
@@ -139,3 +139,23 @@ class PatcherTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FrameworkVersionTest(unittest.TestCase):
+    """Zircon.app decodes each component's version as a string; a null would drop the finished event."""
+
+    def test_every_component_reports_a_version_string(self):
+        from importlib.machinery import SourceFileLoader
+        z = SourceFileLoader("zircon_patcher_fv", str(PATCHER)).load_module()
+        found = 0
+        for name, _lib, _symbols in z.AUTO:
+            try:
+                path = z.framework_dir(name)
+            except z.Stop:
+                continue
+            found += 1
+            version = z.framework_version(path)
+            self.assertIsInstance(version, str, name)
+            self.assertTrue(version, name)
+        if not found:
+            self.skipTest("no built frameworks")

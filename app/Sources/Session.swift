@@ -21,8 +21,20 @@ struct Report: Decodable {
     let summary: String
 }
 
+/// One JSON line from `zircon --json`. Decoding is lenient on purpose: a missing or null field in one
+/// event must never turn a finished patch into a reported failure.
 struct Event: Decodable {
-    struct Component: Decodable { let name, version: String }
+    struct Component: Decodable {
+        let name: String
+        let version: String?
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? "?"
+            version = try? c.decodeIfPresent(String.self, forKey: .version)
+        }
+        init(name: String, version: String?) { self.name = name; self.version = version }
+        enum CodingKeys: String, CodingKey { case name, version }
+    }
     let event: String
     let text: String
     let phase: String?
@@ -33,6 +45,30 @@ struct Event: Decodable {
     let components: [Component]?
     let traceback: String?
     let t: String?
+    let progress: Double?
+
+    enum CodingKeys: String, CodingKey {
+        case event, text, phase, code, output, profile_id, status, components, traceback, t, progress
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        event = try c.decode(String.self, forKey: .event)
+        text = (try? c.decodeIfPresent(String.self, forKey: .text)) ?? ""
+        phase = try? c.decodeIfPresent(String.self, forKey: .phase)
+        code = try? c.decodeIfPresent(Int32.self, forKey: .code)
+        output = try? c.decodeIfPresent(String.self, forKey: .output)
+        profile_id = try? c.decodeIfPresent(String.self, forKey: .profile_id)
+        status = try? c.decodeIfPresent(String.self, forKey: .status)
+        components = try? c.decodeIfPresent([Component].self, forKey: .components)
+        traceback = try? c.decodeIfPresent(String.self, forKey: .traceback)
+        t = try? c.decodeIfPresent(String.self, forKey: .t)
+        progress = try? c.decodeIfPresent(Double.self, forKey: .progress)
+    }
+
+    static func decode(_ line: String) -> Event? {
+        try? JSONDecoder().decode(Event.self, from: Data(line.utf8))
+    }
 }
 
 struct Finished {
@@ -52,6 +88,7 @@ struct Step: Identifiable, Equatable {
     enum Status: Equatable { case waiting, active, done, failed }
     let title: String
     var status: Status
+    var progress: Double? = nil   // 0...1 while active, when the patcher reports it
     var id: String { title }
 }
 
@@ -165,29 +202,37 @@ final class Session: ObservableObject {
         steps = Self.phases.map { Step(title: $0, status: .waiting) }
         console = []
         state = .patching
+        let awake = KeepAwake()
         var finished: Finished?
         var lines: [String] = []
         var args = ["patch", file.path, "-o", output.path, "--json"]
         if replace { args.append("--replace") }
         start(args, name: "patch", onLine: { [weak self] line in
             lines.append(line)
-            let event = try? JSONDecoder().decode(Event.self, from: Data(line.utf8))
+            let event = Event.decode(line)
             if event?.event == "finished", let event {
                 finished = Finished(output: URL(fileURLWithPath: event.output ?? output.path),
                                     status: event.status ?? "", components: event.components ?? [])
             }
             Task { @MainActor in
                 guard let self else { return }
+                if event?.event == "progress" {
+                    if let phase = event?.phase, let value = event?.progress { self.report(value, for: phase) }
+                    return
+                }
                 self.console.append(Self.readable(line, event: event))
                 if event?.event == "phase", let phase = event?.phase { self.enqueue(phase) }
             }
         }) { [weak self] code, log in
+            defer { awake.end() }
             guard let self else { return }
             await self.drained()
-            if code == ExitCode.ok.rawValue, let finished, FileManager.default.fileExists(atPath: finished.output.path) {
+            // Exit 0 with the copy on disk is a finished patch, even if the last event was lost or unreadable.
+            let result = finished ?? self.fallbackFinished(output: output)
+            if code == ExitCode.ok.rawValue, let result, FileManager.default.fileExists(atPath: result.output.path) {
                 self.steps = self.steps.map { Step(title: $0.title, status: .done) }
                 try? await Task.sleep(nanoseconds: 450_000_000)   // let the last checkmark draw
-                self.state = .finished(finished)
+                self.state = .finished(result)
             } else if code == ExitCode.interrupted.rawValue, let match = self.match {
                 self.state = .stopped(match)
             } else {
@@ -195,6 +240,17 @@ final class Session: ObservableObject {
                 self.state = .failed(Self.failure(lines: lines, code: code, log: log, verb: "patch this app"))
             }
         }
+    }
+
+    private func fallbackFinished(output: URL) -> Finished? {
+        guard FileManager.default.fileExists(atPath: output.path) else { return nil }
+        return Finished(output: output, status: match?.status ?? "",
+                        components: (match?.components ?? []).map { Event.Component(name: $0, version: nil) })
+    }
+
+    private func report(_ value: Double, for phase: String) {
+        guard let i = steps.firstIndex(where: { $0.title == phase }), steps[i].status == .active else { return }
+        steps[i].progress = min(max(value, 0), 1)
     }
 
     // Phases can arrive faster than the eye can follow; show each for at least `stepTime`.
@@ -224,6 +280,7 @@ final class Session: ObservableObject {
         guard let index = steps.firstIndex(where: { $0.title == phase }) else { return }
         for i in steps.indices {
             steps[i].status = i < index ? .done : i == index ? .active : .waiting
+            if i != index { steps[i].progress = nil }
         }
     }
 
@@ -280,7 +337,7 @@ final class Session: ObservableObject {
 
     private static func failure(lines: [String], code: Int32, log: URL?, verb: String) -> Failure {
         for line in lines.reversed() {
-            if let event = try? JSONDecoder().decode(Event.self, from: Data(line.utf8)), event.event == "failed" {
+            if let event = Event.decode(line), event.event == "failed" {
                 return Failure(message: event.text, detail: event.traceback, log: log)
             }
         }
@@ -298,6 +355,7 @@ final class Session: ObservableObject {
             }
             return "The patcher was ended by signal \(signal) (\(name))."
         }
+        if code == 0 { return "The patcher finished, but the copy wasn't found where it was written. Check Settings → Debug logs." }
         return "The patcher stopped with code \(code)."
     }
 
@@ -339,7 +397,8 @@ final class RunLog: @unchecked Sendable {
 
     func add(_ line: String) {
         lock.lock(); defer { lock.unlock() }
-        let event = try? JSONDecoder().decode(Event.self, from: Data(line.utf8))
+        let event = Event.decode(line)
+        if event?.event == "progress" { return }
         lines.append(Session.readable(line, event: event))
     }
 
@@ -363,6 +422,21 @@ final class RunLog: @unchecked Sendable {
         } catch {
             return nil
         }
+    }
+}
+
+/// Keeps the screen on and asks iOS for background time while a patch runs, so a long patch isn't
+/// suspended halfway when the phone locks.
+@MainActor
+final class KeepAwake {
+    private var task: UIBackgroundTaskIdentifier = .invalid
+    init() {
+        UIApplication.shared.isIdleTimerDisabled = true
+        task = UIApplication.shared.beginBackgroundTask(withName: "Patch") { [weak self] in self?.end() }
+    }
+    func end() {
+        UIApplication.shared.isIdleTimerDisabled = false
+        if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid }
     }
 }
 

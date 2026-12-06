@@ -8,10 +8,9 @@ V=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' patcher/zircon)
 PY=${PYTHON:-$R/.venv/bin/python}
 $PY -m unittest discover -s tests/unit 2>/dev/null || $PY -m unittest discover -s tests/unit
 $PY tools/build_site.py docs --check
-mkdir -p dist; rm -rf dist/pages dist/zircon-$V dist/zircon-$V.zip dist/*.ra5i.zircon_${V}_*.deb(N)
+mkdir -p dist; rm -rf dist/pages dist/zircon-$V dist/zircon-$V.zip dist/com.ra5i.zircon_${V}_*.deb(N)
 DEBS=()
 for scheme in rootless rootful roothide; do DEBS+=($(zsh tools/build-deb.sh dist $scheme)); done
-OLDNAME=(dist/io.github.ra5i.zircon_${V}_*.deb)   # transitional packages, for the APT repo only
 
 Z=dist/zircon-$V; mkdir -p $Z/profiles $Z/frameworks
 cp patcher/zircon $Z/zircon; chmod 755 $Z/zircon
@@ -24,5 +23,5 @@ for fw in library/adapters/*/build/device/*.framework; do ditto $fw $Z/framework
 (cd dist && shasum -a 256 zircon-$V.zip ${DEBS:t} > SHA256SUMS)
 
 $PY tools/build_site.py pages dist/pages
-zsh tools/build-apt-repo.sh dist/pages $DEBS $OLDNAME >/dev/null
+zsh tools/build-apt-repo.sh dist/pages $DEBS >/dev/null
 print -l $DEBS dist/zircon-$V.zip dist/SHA256SUMS dist/pages

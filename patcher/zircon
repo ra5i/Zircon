@@ -36,7 +36,7 @@ import traceback
 import zipfile
 from pathlib import Path
 
-VERSION = "0.5.0"
+VERSION = "0.0.1"
 HERE = Path(__file__).resolve().parent
 SEARCH = [Path(os.environ["ZIRCON_HOME"])] if os.environ.get("ZIRCON_HOME") else []
 SEARCH += [HERE, HERE.parent / "share" / "zircon", Path("/var/jb/usr/share/zircon"), Path("/usr/share/zircon"),
@@ -58,14 +58,14 @@ AUTO = [
         "_$s11ActivityKit0A7ContentVMn"}),
     ("ZirconLibcxxCompat", "/usr/lib/libc++.1.dylib", {"__ZNSt3__122__libcpp_verbose_abortEPKcz"}),
 ]
-AUTO_STATUS = "Automatic, not tested"
+# The only three statuses Zircon shows. "Compatible" needs a device test that opened the build.
+COMPATIBLE, NOT_COMPATIBLE, NOT_TESTED = "Compatible", "Not compatible", "Not tested"
+AUTO_STATUS = NOT_TESTED
 
 # Exit codes are part of the interface used by Zircon.app.
 EXIT_INTERNAL = 1   # an unexpected error; the failed event carries the traceback
 EXIT_USAGE, EXIT_UNREADABLE, EXIT_UNSUPPORTED, EXIT_NO_SPACE, EXIT_INTERRUPTED, EXIT_TOOLING = 2, 3, 4, 5, 6, 7
 
-OUTCOME_LABELS = {"opened": "Opened", "crashes": "Crashes at launch"}
-ENV_LABELS = {"device": "on device", "simulator": "in simulator"}
 
 
 class Stop(Exception):
@@ -95,7 +95,16 @@ class Reporter:
         elif text:
             print(("✓ " if kind == "finished" else "• ") + text, flush=True)
 
+    def progress(self, phase: str, value: float) -> None:
+        """Fraction done within a phase; sent at most every 1% so the pipe stays quiet."""
+        step = int(value * 100)
+        if self.as_json and step != getattr(self, "_last", None):
+            self._last = step
+            print(json.dumps({"event": "progress", "text": "", "phase": phase, "progress": round(value, 3)}),
+                  flush=True)
+
     def phase(self, name: str) -> None:
+        self._last = None
         if not self.as_json:
             self.debug(f"phase: {name}")
         self.emit("phase", name, phase=name)
@@ -119,13 +128,11 @@ def load_profiles() -> list[dict]:
 
 
 def status_label(profile: dict) -> str:
-    """Strongest observed result, worded so 'profile available' never reads as 'works'."""
-    results = profile.get("record", {}).get("results", [])
-    for env in ("device", "simulator"):
-        for r in results:
-            if r["env"] == env:
-                return f"{OUTCOME_LABELS.get(r['outcome'], r['outcome'])} {ENV_LABELS[env]}"
-    return "Profile available"
+    """Compatible or Not compatible only from a device result; everything else is Not tested."""
+    for r in profile.get("record", {}).get("results", []):
+        if r["env"] == "device":
+            return COMPATIBLE if r["outcome"] == "opened" else NOT_COMPATIBLE
+    return NOT_TESTED
 
 
 def find_profile(bundle_id: str, version: str) -> dict | None:
@@ -448,18 +455,27 @@ def add_tree(out: zipfile.ZipFile, src: Path, arc: str) -> None:
             out.write(p, name)
 
 
-def check_copy(out: Path, executable: str, written: list[str]) -> None:
-    """Every member must start where the directory says; members Zircon wrote must also pass their CRC."""
+def check_copy(out: Path, executable: str, frameworks: list[str], changed: dict[str, int],
+               report: Reporter | None = None) -> None:
+    """Every member must start where the directory says. Framework files must pass their CRC. Changed
+    binaries are stored uncompressed, so their size must match the file that was signed; re-reading
+    hundreds of megabytes to recompute a CRC zipfile already computed while writing would add nothing."""
     with open_ipa(out) as z:
-        for info in z.infolist():
+        infos = z.infolist()
+        for n, info in enumerate(infos, 1):
             z.fp.seek(info.header_offset)
             if z.fp.read(4) != b"PK\x03\x04":
                 raise Stop(EXIT_TOOLING, "The copy failed its archive check.")
-        for name in z.namelist():
-            if name in written:
-                with z.open(name) as f:
-                    while f.read(1 << 22):
-                        pass
+            if report and n % 200 == 0:
+                report.progress("Checking copy", n / len(infos) * 0.9)
+        for name in frameworks:
+            with z.open(name) as f:
+                while f.read(1 << 22):
+                    pass
+        for name, size in changed.items():
+            info = z.getinfo(name)
+            if info.file_size != size or (info.compress_type == zipfile.ZIP_STORED and info.compress_size != size):
+                raise Stop(EXIT_TOOLING, f"{name} was not written completely.")
         root = app_root(z.namelist())
         with z.open(f"{root}/{executable}") as f:
             if not macho_header(f.read(1 << 20)).get("codesig"):
@@ -600,17 +616,24 @@ def cmd_patch(a, out: Reporter) -> None:
 
             out.phase("Writing copy")
             replaced = tuple(f"{root}/Frameworks/{n}.framework/" for n, _ in components)
+            members = z.infolist()
+            total = sum(i.compress_size for i in members) or 1
+            done = 0
             with zipfile.ZipFile(partial, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as dst:
-                for info in z.infolist():
+                for info in members:
                     if info.filename in changed:
-                        dst.write(changed[info.filename], info.filename, compresslevel=1)
+                        # Changed executables are stored, not deflated: compressing a 400 MB binary takes
+                        # minutes on a phone, and TrollStore unpacks either form.
+                        dst.write(changed[info.filename], info.filename, compress_type=zipfile.ZIP_STORED)
                     elif not info.filename.startswith(replaced):
                         copy_raw(z, info, dst)
+                    done += info.compress_size
+                    out.progress("Writing copy", done / total)
                 for name, src in components:
                     add_tree(dst, src, f"{root}/Frameworks/{name}.framework")
             out.phase("Checking copy")
-            check_copy(partial, app["executable"], [n for n in dst.namelist() if n.startswith(replaced)]
-                       + list(changed))
+            check_copy(partial, app["executable"], [n for n in dst.namelist() if n.startswith(replaced)],
+                       {name: path.stat().st_size for name, path in changed.items()}, out)
             os.replace(partial, dest)
         finally:
             shutil.rmtree(work, ignore_errors=True)

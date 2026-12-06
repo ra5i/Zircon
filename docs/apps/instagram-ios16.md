@@ -6,7 +6,7 @@ Zircon has profiles for two Instagram builds. Each one matches a single version 
 <a id="instagram-457-0-0"></a>
 ### Instagram 457.0.0
 
-**Opened on device**
+**Compatible**
 
 | | |
 |---|---|
@@ -18,7 +18,7 @@ Zircon has profiles for two Instagram builds. Each one matches a single version 
 
 Results:
 
-- Opened on device: Phone model not recorded, iOS 16.1.2, 2026-11-28. Login screen shown; signed-in use not recorded. Source: owner report with screenshot.
+- Compatible: Phone model not recorded, iOS 16.1.2, 2026-11-28. Login screen shown; signed-in use not recorded. Source: owner report with screenshot.
 
 What the copy gets:
 
@@ -33,7 +33,7 @@ Open questions and known issues:
 <a id="instagram-412-0-0"></a>
 ### Instagram 412.0.0
 
-**Opened on device**
+**Compatible**
 
 | | |
 |---|---|
@@ -45,7 +45,7 @@ Open questions and known issues:
 
 Results:
 
-- Opened on device: Phone model not recorded, iOS 16.1.2, 2026-11-28. Owner reported it working; features tested not itemised. Source: owner report.
+- Compatible: Phone model not recorded, iOS 16.1.2, 2026-11-28. Owner reported it working; features tested not itemised. Source: owner report.
 
 What the copy gets:
 

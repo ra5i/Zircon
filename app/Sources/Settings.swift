@@ -69,7 +69,6 @@ private struct Row: View {
 struct LogsView: View {
     let folder: URL
     @State private var files: [URL] = []
-    @State private var sharing: [URL]?
     @State private var confirmDelete = false
 
     var body: some View {
@@ -82,7 +81,7 @@ struct LogsView: View {
                 NavigationLink(destination: LogView(url: url)) { LogRow(url: url) }
                     .swipeActions {
                         Button(role: .destructive) { delete([url]) } label: { Label("Delete", systemImage: "trash") }
-                        Button { sharing = [url] } label: { Label("Share", systemImage: "square.and.arrow.up") }
+                        Button { Share.present([url]) } label: { Label("Share", systemImage: "square.and.arrow.up") }
                             .tint(.blue)
                     }
             }
@@ -91,7 +90,8 @@ struct LogsView: View {
         .toolbar {
             ToolbarItemGroup(placement: .navigationBarTrailing) {
                 Menu {
-                    Button { sharing = files } label: { Label("Export all", systemImage: "square.and.arrow.up") }
+                    Button { exportAll() } label: { Label("Export all", systemImage: "square.and.arrow.up") }
+                    Button { UIPasteboard.general.string = combined() } label: { Label("Copy all", systemImage: "doc.on.doc") }
                     Button(role: .destructive) { confirmDelete = true } label: { Label("Delete all", systemImage: "trash") }
                 } label: { Image(systemName: "ellipsis.circle") }
                 .disabled(files.isEmpty)
@@ -100,9 +100,6 @@ struct LogsView: View {
         .confirmationDialog("Delete all \(files.count) logs?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete all", role: .destructive) { delete(files) }
         }
-        .sheet(isPresented: Binding(get: { sharing != nil }, set: { if !$0 { sharing = nil } })) {
-            ShareSheet(items: sharing ?? [])
-        }
         .onAppear(perform: load)
         .refreshable { load() }
     }
@@ -110,6 +107,23 @@ struct LogsView: View {
     private func load() {
         let urls = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
         withAnimation { files = urls.filter { $0.pathExtension == "log" }.sorted { $0.lastPathComponent > $1.lastPathComponent } }
+    }
+
+    /// Every log in one text file, oldest first, so it can be attached to an issue as a single file.
+    private func combined() -> String {
+        files.reversed().map { url in
+            "===== \(url.lastPathComponent) =====\n" + ((try? String(contentsOf: url, encoding: .utf8)) ?? "(unreadable)")
+        }.joined(separator: "\n")
+    }
+
+    private func exportAll() {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Zircon logs.txt")
+        do {
+            try combined().write(to: url, atomically: true, encoding: .utf8)
+            Share.present([url])
+        } catch {
+            UIPasteboard.general.string = combined()
+        }
     }
 
     private func delete(_ urls: [URL]) {
@@ -145,7 +159,6 @@ private struct LogRow: View {
 struct LogView: View {
     let url: URL
     @State private var text = ""
-    @State private var sharing = false
     @State private var copied = false
 
     var body: some View {
@@ -164,13 +177,13 @@ struct LogView: View {
                 Button {
                     UIPasteboard.general.string = text
                     withAnimation { copied = true }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { withAnimation { copied = false } }
                 } label: { Image(systemName: copied ? "checkmark" : "doc.on.doc") }
                 .accessibilityLabel("Copy log")
-                Button { sharing = true } label: { Image(systemName: "square.and.arrow.up") }
+                Button { Share.present([url]) } label: { Image(systemName: "square.and.arrow.up") }
                     .accessibilityLabel("Share log")
             }
         }
-        .sheet(isPresented: $sharing) { ShareSheet(items: [url]) }
         .onAppear { text = (try? String(contentsOf: url, encoding: .utf8)) ?? "Couldn't read \(url.path)." }
     }
 }

@@ -6,7 +6,7 @@ Zircon has one Claude profile. A patched copy opens in the iOS 16.1 simulator an
 <a id="claude-1-261123-51"></a>
 ### Claude 1.261123.51
 
-**Crashes at launch on device**
+**Not compatible**
 
 | | |
 |---|---|
@@ -19,8 +19,8 @@ Zircon has one Claude profile. A patched copy opens in the iOS 16.1 simulator an
 
 Results:
 
-- Opened in simulator: iOS 16.1 simulator, 2026-12-03. Opened 3 of 3 launches, signed out. Source: maintainer test.
-- Crashes at launch on device: iPhone 12 Pro Max (iPhone13,4), iOS 16.1.2 (20B110), 2026-12-03. Crashes at launch every time, including after a clean reinstall. Source: owner report with crash log.
+- Not tested (simulator only): iOS 16.1 simulator, 2026-12-03. Opened 3 of 3 launches, signed out. Source: maintainer test.
+- Not compatible: iPhone 12 Pro Max (iPhone13,4), iOS 16.1.2 (20B110), 2026-12-03. Crashes at launch every time, including after a clean reinstall. Source: owner report with crash log.
 
 What the copy gets:
 

@@ -4,11 +4,5 @@
 if command -v jbroot >/dev/null 2>&1; then app=$(jbroot /Applications/Zircon.app)
 elif [ -d /var/jb/Applications/Zircon.app ]; then app=/var/jb/Applications/Zircon.app
 else app=/Applications/Zircon.app; fi
-if [ -z "$2" ]; then
-  # First install of com.ra5i.zircon, possibly replacing io.github.ra5i.zircon: rescan every app
-  # so the home screen drops the old bundle ID's entry for the same Zircon.app.
-  uicache -a 2>/dev/null || uicache -p "$app" 2>/dev/null || true
-else
-  uicache -p "$app" 2>/dev/null || uicache -a 2>/dev/null || true
-fi
+uicache -p "$app" 2>/dev/null || uicache -a 2>/dev/null || true
 exit 0
