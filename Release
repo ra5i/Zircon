@@ -1,17 +1,17 @@
-Origin: ZIRCON
-Label: ZIRCON
+Origin: Zircon
+Label: Zircon
 Suite: stable
 Version: 1.0
 Codename: ios
 Architectures: iphoneos-arm64
 Components: main
-Description: Run newer iOS apps on iOS 16 - github.com/ra5i/Zircon
-Date: Sun, 06 Dec 2026 08:06:00 UTC
+Description: Zircon.app and patch profiles for running newer app builds on iOS 16
+Date: Sun, 06 Dec 2026 08:47:42 UTC
 MD5Sum:
- a8c1c8f47cfd2a6325f3343d5ed0c72f 768 Packages
- 6b0cf4036a9f59c5c6f74407111891c4 544 Packages.xz
- e7c2df1c35c2862e4f42e8e22638625c 514 Packages.bz2
+ 0015e8774529aae394a964316f10e0a8 824 Packages
+ 95ae959d14749f3f3c6ee3ad6b972d50 576 Packages.xz
+ 0554b321217442fdd1b9cb20d4ac1c42 547 Packages.bz2
 SHA256:
- 78b9a726eddd1dc1fab590de3eb851f3792a57145679388697c5ef0cadb408fc 768 Packages
- db1537e263b58204cfe69fffa76a5ad613c8d60f5cc08f2af159ba9ee07a6b55 544 Packages.xz
- e4e5982d9e6c226bd170117ed10940d184eaca7d2070e4cfae9604c5f1c8d340 514 Packages.bz2
+ 03c22641aed3f18f51ad9cc88a3dccc862dcc4cf8af5bb80228eee820dfc1b64 824 Packages
+ 3ccf1410447c7473308e259a05bd9f712dd0301cec4aeb9cf77a2e73feb04cda 576 Packages.xz
+ c428187eaf9a8d88f32189fc56affc802948821ec78a7ada85d315f26f8f197c 547 Packages.bz2

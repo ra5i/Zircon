@@ -1,14 +1,176 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ZIRCON Repo</title><link rel="icon" href="CydiaIcon.png">
-<style>:root{color-scheme:dark}body{margin:0;min-height:100vh;font:17px -apple-system,system-ui,Segoe UI,sans-serif;background:radial-gradient(circle at 20% 10%,#1d2a6b,#0b1026 60%);color:#e8ecff}
-main{max-width:720px;margin:auto;padding:32px 16px}img.b{width:100%;border-radius:20px;box-shadow:0 20px 60px #0008}
-.card{background:#141a3acc;border:1px solid #2a3470;border-radius:18px;padding:20px;margin-top:20px}
-code{display:block;background:#0b1026;padding:12px;border-radius:10px;color:#7cf3ff;overflow-x:auto}
-.btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}.btns a{flex:1;min-width:140px;text-align:center;padding:12px;border-radius:12px;text-decoration:none;color:#fff;font-weight:600;background:linear-gradient(90deg,#5b8cff,#c06bff)}
-a{color:#7cf3ff}small{color:#8a95c9}</style></head>
-<body><main><img class="b" src="banner.svg" alt="ZIRCON – newer iOS apps on iOS 16">
-<div class="card"><h2>📦 Add the repo</h2><code>https://ra5i.github.io/Zircon/</code>
-<div class="btns"><a href="sileo://source/https://ra5i.github.io/Zircon/">Add to Sileo</a><a href="zbra://sources/add/https://ra5i.github.io/Zircon/">Add to Zebra</a></div></div>
-<div class="card"><h2>🚀 Then</h2><p>Install <b>ZIRCON</b>, open NewTerm and run:</p><code>zircon patch /var/mobile/Documents/Instagram.ipa</code>
-<p>Open the new <i>_ZIRCON.ipa</i> with TrollStore. Use your own decrypted IPA; nothing is downloaded for you.</p></div>
-<p><small><a href="https://github.com/ra5i/Zircon">github.com/ra5i/Zircon</a> · not affiliated with Apple, Meta or Anthropic</small></p></main></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zircon: compatibility tools for newer apps on older iPhones</title>
+<meta name="description" content="Check whether Zircon has a profile for your app build, see where it was tested, and add the Zircon source to Sileo or Zebra.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F7F7F5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111214" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="CydiaIcon.png">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="./" aria-label="Zircon home">
+    <svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M2.5 5.5H13.4L9.6 20.5H2.5ZM2.5 12.4V14.4H11.0L11.5 12.4Z"/><path fill-rule="evenodd" d="M15.4 3.5H21.5V18.5H11.6ZM13.4 9.4L12.9 11.4H21.5V9.4Z"/></svg>
+    <span translate="no">Zircon</span>
+  </a>
+  <nav aria-label="Sections">
+    <a href="#compatibility">Compatibility</a>
+    <a href="#install">Install</a>
+    <a href="https://github.com/ra5i/Zircon">Source</a>
+  </nav>
+</header>
+
+<main id="main">
+  <section class="hero" aria-labelledby="title">
+    <div class="intro">
+      <h1 id="title" translate="no">Zircon</h1>
+      <p class="lede">Compatibility tools for newer apps on older iPhones.</p>
+      <p>Start with your app build. Check its profile and the latest phone result before you patch a copy.</p>
+      <p class="actions">
+        <a class="button" href="#compatibility">Check compatibility</a>
+        <a class="quiet" href="#install">Add the source to Sileo or Zebra</a>
+      </p>
+    </div>
+    <figure class="art">
+      <div class="lens">
+        <img src="hero.png" alt="" width="1200" height="800" decoding="async">
+        <canvas data-lens aria-hidden="true"></canvas>
+      </div>
+      <figcaption>Instagram 412.0.0 · build 859471633 · target iOS 16.1.2 · Opened on device</figcaption>
+    </figure>
+  </section>
+
+  <section id="compatibility" aria-labelledby="compat-title">
+    <h2 id="compat-title">Compatibility</h2>
+    <p class="note">Each entry is one exact build. <strong>Profile available</strong> means Zircon has a recipe for it. <strong>Opened in simulator</strong> and <strong>Opened on device</strong> say where a patched copy was launched. A profile for iOS 16.1.2 is not proof that every phone on that version behaves the same.</p>
+    <div class="builds">
+<article class="build" id="claude-1-261123-51" aria-labelledby="claude-1-261123-51-title">
+  <header>
+    <h3 id="claude-1-261123-51-title"><span translate="no">Claude</span> <span class="num">1.261123.51</span></h3>
+    <p class="status status-crashes">Crashes at launch on device</p>
+  </header>
+  <dl class="facts">
+    <div><dt>Build</dt><dd class="num">45472006560</dd></div>
+    <div><dt>Target</dt><dd>iOS <span class="num">16.1.2</span></dd></div>
+    <div><dt>Profile</dt><dd class="num">ZIR-PATCH-0006</dd></div>
+  </dl>
+  <ul class="results"><li><span class="outcome">Opened in simulator</span> <span class="where">iOS 16.1 simulator, <time datetime="2026-12-03">2026-12-03</time></span><span class="detail">Opened 3 of 3 launches, signed out. Source: maintainer test.</span></li><li><span class="outcome">Crashes at launch on device</span> <span class="where">iPhone 12 Pro Max (iPhone13,4), iOS 16.1.2 (20B110), <time datetime="2026-12-03">2026-12-03</time></span><span class="detail">Crashes at launch every time, including after a clean reinstall. Source: owner report with crash log.</span></li></ul>
+  <details>
+    <summary>Components and notes</summary>
+    <p class="components">ZirconActivityKitCompat 0.1.0, ZirconLibcxxCompat 0.1.0, ZirconSwiftAPICompat 0.1.0, ZirconSwiftRuntimeCompat 0.1.0, ZirconSystemCompat 0.1.0</p>
+    <ul class="issues"><li>Launch crash on device while building a key path for UserDataTrainingConsent; under investigation.</li></ul>
+  </details>
+  <a class="permalink" href="#claude-1-261123-51">Link to Claude 1.261123.51</a>
+</article>
+<article class="build" id="instagram-457-0-0" aria-labelledby="instagram-457-0-0-title">
+  <header>
+    <h3 id="instagram-457-0-0-title"><span translate="no">Instagram</span> <span class="num">457.0.0</span></h3>
+    <p class="status status-device">Opened on device</p>
+  </header>
+  <dl class="facts">
+    <div><dt>Build</dt><dd class="num">1120547232</dd></div>
+    <div><dt>Target</dt><dd>iOS <span class="num">16.1.2</span></dd></div>
+    <div><dt>Profile</dt><dd class="num">ZIR-PATCH-0002</dd></div>
+  </dl>
+  <ul class="results"><li><span class="outcome">Opened on device</span> <span class="where">Phone model not recorded, iOS 16.1.2, <time datetime="2026-11-28">2026-11-28</time></span><span class="detail">Login screen shown; signed-in use not recorded. Source: owner report with screenshot.</span></li></ul>
+  <details>
+    <summary>Components and notes</summary>
+    <p class="components">ZirconActivityKitCompat 0.1.0, ZirconLibcxxCompat 0.1.0</p>
+    <ul class="issues"><li>Freeze after cancelling a back gesture in a chat with an animated theme. Reported, not reproduced; patched build not recorded. <a href="https://github.com/ra5i/Zircon/issues/1">Issue #1</a></li><li>The device result came from a copy built with an earlier ZirconActivityKitCompat. The packaged build exports the same symbols plus more; it has not been tested on a phone with this app yet.</li></ul>
+  </details>
+  <a class="permalink" href="#instagram-457-0-0">Link to Instagram 457.0.0</a>
+</article>
+<article class="build" id="instagram-412-0-0" aria-labelledby="instagram-412-0-0-title">
+  <header>
+    <h3 id="instagram-412-0-0-title"><span translate="no">Instagram</span> <span class="num">412.0.0</span></h3>
+    <p class="status status-device">Opened on device</p>
+  </header>
+  <dl class="facts">
+    <div><dt>Build</dt><dd class="num">859471633</dd></div>
+    <div><dt>Target</dt><dd>iOS <span class="num">16.1.2</span></dd></div>
+    <div><dt>Profile</dt><dd class="num">ZIR-PATCH-0001</dd></div>
+  </dl>
+  <ul class="results"><li><span class="outcome">Opened on device</span> <span class="where">Phone model not recorded, iOS 16.1.2, <time datetime="2026-11-28">2026-11-28</time></span><span class="detail">Owner reported it working; features tested not itemised. Source: owner report.</span></li></ul>
+  <details>
+    <summary>Components and notes</summary>
+    <p class="components">ZirconActivityKitCompat 0.1.0</p>
+    <ul class="issues"><li>Freeze after cancelling a back gesture in a chat with an animated theme. Reported, not reproduced; patched build not recorded. <a href="https://github.com/ra5i/Zircon/issues/1">Issue #1</a></li><li>The device result came from a copy built with an earlier ZirconActivityKitCompat. The packaged build exports the same symbols plus more; it has not been tested on a phone with this app yet.</li></ul>
+  </details>
+  <a class="permalink" href="#instagram-412-0-0">Link to Instagram 412.0.0</a>
+</article></div>
+    <p class="note">Not listed? Open Zircon with your IPA. It shows the build it found and a report you can paste into an <a href="https://github.com/ra5i/Zircon/issues/new">issue</a>.</p>
+  </section>
+
+  <section id="how" aria-labelledby="how-title">
+    <h2 id="how-title">What happens to your file</h2>
+    <p class="note">Captured in the iOS 16.1 simulator with Zircon's own sample app (<code>tests/fixtures/sample-app</code>), whose test profile is not shipped.</p>
+    <ol class="walk">
+      <li>
+        <img src="shots/match.png" width="600" height="1083" loading="lazy" alt="Zircon showing Sample 1.0, build 10, matched to profile TEST-SAMPLE-1.0 with one component, ZirconLibcxxCompat, and a Patch copy button.">
+        <h3>Choose an IPA</h3>
+        <p>Zircon reads the app inside it and finds the profile for that exact version and executable. Nothing is written yet.</p>
+      </li>
+      <li>
+        <img src="shots/finished.png" width="600" height="874" loading="lazy" alt="Zircon showing Copy created: Sample-1.0_ZIRCON.ipa saved in Documents/Zircon, with the profile and ZirconLibcxxCompat 0.1.0 listed.">
+        <h3>Patch a copy</h3>
+        <p>The copy is written under a temporary name, checked, then renamed. Stopping part way leaves no file. An existing copy is only replaced if you choose that.</p>
+      </li>
+      <li>
+        <img src="shots/unsupported.png" width="600" height="995" loading="lazy" alt="Zircon showing Zircon can't patch this build yet: no profile for Sample 1.1, profiles exist for 1.0, with a Copy report button.">
+        <h3>Or learn why not</h3>
+        <p>A build without a profile gets its details and the reason, plus a report without file paths for an issue.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section id="install" aria-labelledby="install-title">
+    <h2 id="install-title">Install on iPhone</h2>
+    <dl class="needs">
+      <div><dt>Phone</dt><dd>iOS 16 with a rootless jailbreak (<code>iphoneos-arm64</code>), such as Dopamine</dd></div>
+      <div><dt>To install copies</dt><dd>TrollStore</dd></div>
+      <div><dt>Your file</dt><dd>A decrypted IPA you are entitled to use. Encrypted App Store IPAs are refused.</dd></div>
+    </dl>
+    <div class="source">
+      <p class="managers">
+        <a class="button" href="sileo://source/https://ra5i.github.io/Zircon/">Add to Sileo</a>
+        <a class="button" href="zbra://sources/add/https://ra5i.github.io/Zircon/">Add to Zebra</a>
+      </p>
+      <label for="source-url">Source address</label>
+      <div class="copyrow">
+        <input id="source-url" type="text" value="https://ra5i.github.io/Zircon/" readonly spellcheck="false" autocomplete="off">
+        <button type="button" id="copy-source" hidden>Copy source URL</button>
+      </div>
+      <p id="copy-status" class="status-line" role="status" aria-live="polite"></p>
+    </div>
+    <ol class="steps">
+      <li>Add the source in Sileo or Zebra, then install <strong>Zircon</strong>. It brings <code>python3</code>, <code>ldid</code> and <code>uikittools</code> with it.</li>
+      <li>Open Zircon from the home screen and tap <strong>Choose IPA</strong>.</li>
+      <li>If the build has a profile, tap <strong>Patch copy</strong>, then <strong>Share copy…</strong> and open it in TrollStore.</li>
+    </ol>
+    <p class="note">Zircon 0.3.0 has been tested in the iOS 16.1 simulator, not yet on a phone. The package index was checked from a desktop; adding the source has not been tested in Sileo or Zebra. Developers can <a href="https://github.com/ra5i/Zircon#build-from-source">build from source</a>.</p>
+  </section>
+</main>
+
+<footer class="foot">
+  <p class="brand-line">
+    <svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M2.5 5.5H13.4L9.6 20.5H2.5ZM2.5 12.4V14.4H11.0L11.5 12.4Z"/><path fill-rule="evenodd" d="M15.4 3.5H21.5V18.5H11.6ZM13.4 9.4L12.9 11.4H21.5V9.4Z"/></svg>
+    <span translate="no">Zircon</span> 0.3.0, maintained by <a href="https://github.com/ra5i">ra5i</a>
+  </p>
+  <nav aria-label="Project">
+    <a href="https://github.com/ra5i/Zircon/issues/new">Report a problem</a>
+    <a href="https://github.com/ra5i/Zircon/releases">Releases</a>
+    <a href="https://github.com/ra5i/Zircon">Source</a>
+    <a href="https://github.com/ra5i/Zircon/blob/main/NOTICE">Notice</a>
+  </nav>
+  <p class="fine">Not affiliated with Apple, Meta, Anthropic or any app vendor. Zircon ships no apps and doesn't bypass DRM, sign-in or other security checks.</p>
+</footer>
+<script src="site.js" defer></script>
+<script src="hero.js" defer></script>
+</body>
+</html>

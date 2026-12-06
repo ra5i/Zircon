@@ -1,7 +1,110 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ZIRCON</title>
-<style>body{margin:0;font:16px -apple-system,system-ui,sans-serif;background:#0b1026;color:#e8ecff}main{max-width:640px;margin:auto;padding:16px}code{background:#1b2350;padding:2px 6px;border-radius:6px}a{color:#7cf3ff}img{width:100%;border-radius:16px}</style></head>
-<body><main><img src="../banner.svg" alt="ZIRCON">
-<p><b>Run newer iOS apps on iOS 16.</b> ZIRCON patches your own decrypted IPA on your iPhone; install the result with TrollStore.</p>
-<p>In NewTerm: <code>zircon list</code> then <code>zircon patch /path/to/App.ipa</code></p>
-<p>Supported: Instagram 457.0.0 (working) · Claude 1.261123.51 (experimental)</p>
-<p><a href="https://github.com/ra5i/Zircon">Source on GitHub</a></p></main></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Zircon 0.3.0</title>
+<style>
+  :root { --text: #111214; --text-2: #4c4f54; --line: #d8dadd; --page: #f7f7f5; color-scheme: light dark; }
+  @media (prefers-color-scheme: dark) { :root { --text: #f2f2ef; --text-2: #a9acb1; --line: #303236; --page: #111214; } }
+  body { margin: 0; padding: 1rem; background: var(--page); color: var(--text);
+         font: 1rem/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  h1 { font-size: 1.35rem; margin: 0 0 0.5rem; }
+  h2 { font-size: 1.05rem; margin: 1.5rem 0 0.5rem; }
+  p, li { color: var(--text-2); }
+  strong { color: var(--text); }
+  ul { padding-left: 1.2rem; }
+  dl { margin: 0; }
+  dl div { display: flex; justify-content: space-between; gap: 1rem; border-top: 1px solid var(--line); padding: 0.5rem 0; }
+  dt { color: var(--text-2); }
+  dd { margin: 0; text-align: right; }
+  code { font: 0.92em ui-monospace, Menlo, monospace; }
+  .build { border-top: 1px solid var(--line); padding: 0.6rem 0; }
+  .build h3 { font-size: 1rem; margin: 0; }
+  .build .status { margin: 0.15rem 0 0; font-weight: 600; color: var(--text); }
+  .build dl, .build details, .build .permalink, .build .issues { display: none; }
+  .build ul { list-style: none; padding: 0; margin: 0.25rem 0 0; }
+  .build li { font-size: 0.9rem; }
+  .build li span { display: block; }
+  a { color: inherit; }
+</style>
+</head>
+<body>
+<h1>Zircon 0.3.0</h1>
+<p>Installs <strong>Zircon.app</strong>, the <code>zircon</code> command, patch profiles and Zircon's compatibility frameworks.</p>
+<p><strong>After installing:</strong> open Zircon from the home screen and choose your own decrypted IPA. Zircon checks the exact build against its profiles and writes a separate patched copy. Install that copy with TrollStore. The original file is not changed.</p>
+
+<h2>Requirements</h2>
+<dl>
+  <div><dt>iOS</dt><dd>16, rootless jailbreak (<code>iphoneos-arm64</code>)</dd></div>
+  <div><dt>Also installs</dt><dd><code>python3</code>, <code>ldid</code>, <code>uikittools</code></dd></div>
+  <div><dt>To install copies</dt><dd>TrollStore</dd></div>
+</dl>
+<p>Encrypted App Store IPAs are refused. No apps are included.</p>
+
+<h2>Builds with a profile</h2>
+
+<article class="build" id="claude-1-261123-51" aria-labelledby="claude-1-261123-51-title">
+  <header>
+    <h3 id="claude-1-261123-51-title"><span translate="no">Claude</span> <span class="num">1.261123.51</span></h3>
+    <p class="status status-crashes">Crashes at launch on device</p>
+  </header>
+  <dl class="facts">
+    <div><dt>Build</dt><dd class="num">45472006560</dd></div>
+    <div><dt>Target</dt><dd>iOS <span class="num">16.1.2</span></dd></div>
+    <div><dt>Profile</dt><dd class="num">ZIR-PATCH-0006</dd></div>
+  </dl>
+  <ul class="results"><li><span class="outcome">Opened in simulator</span> <span class="where">iOS 16.1 simulator, <time datetime="2026-12-03">2026-12-03</time></span><span class="detail">Opened 3 of 3 launches, signed out. Source: maintainer test.</span></li><li><span class="outcome">Crashes at launch on device</span> <span class="where">iPhone 12 Pro Max (iPhone13,4), iOS 16.1.2 (20B110), <time datetime="2026-12-03">2026-12-03</time></span><span class="detail">Crashes at launch every time, including after a clean reinstall. Source: owner report with crash log.</span></li></ul>
+  <details>
+    <summary>Components and notes</summary>
+    <p class="components">ZirconActivityKitCompat 0.1.0, ZirconLibcxxCompat 0.1.0, ZirconSwiftAPICompat 0.1.0, ZirconSwiftRuntimeCompat 0.1.0, ZirconSystemCompat 0.1.0</p>
+    <ul class="issues"><li>Launch crash on device while building a key path for UserDataTrainingConsent; under investigation.</li></ul>
+  </details>
+  <a class="permalink" href="#claude-1-261123-51">Link to Claude 1.261123.51</a>
+</article>
+<article class="build" id="instagram-457-0-0" aria-labelledby="instagram-457-0-0-title">
+  <header>
+    <h3 id="instagram-457-0-0-title"><span translate="no">Instagram</span> <span class="num">457.0.0</span></h3>
+    <p class="status status-device">Opened on device</p>
+  </header>
+  <dl class="facts">
+    <div><dt>Build</dt><dd class="num">1120547232</dd></div>
+    <div><dt>Target</dt><dd>iOS <span class="num">16.1.2</span></dd></div>
+    <div><dt>Profile</dt><dd class="num">ZIR-PATCH-0002</dd></div>
+  </dl>
+  <ul class="results"><li><span class="outcome">Opened on device</span> <span class="where">Phone model not recorded, iOS 16.1.2, <time datetime="2026-11-28">2026-11-28</time></span><span class="detail">Login screen shown; signed-in use not recorded. Source: owner report with screenshot.</span></li></ul>
+  <details>
+    <summary>Components and notes</summary>
+    <p class="components">ZirconActivityKitCompat 0.1.0, ZirconLibcxxCompat 0.1.0</p>
+    <ul class="issues"><li>Freeze after cancelling a back gesture in a chat with an animated theme. Reported, not reproduced; patched build not recorded. <a href="https://github.com/ra5i/Zircon/issues/1">Issue #1</a></li><li>The device result came from a copy built with an earlier ZirconActivityKitCompat. The packaged build exports the same symbols plus more; it has not been tested on a phone with this app yet.</li></ul>
+  </details>
+  <a class="permalink" href="#instagram-457-0-0">Link to Instagram 457.0.0</a>
+</article>
+<article class="build" id="instagram-412-0-0" aria-labelledby="instagram-412-0-0-title">
+  <header>
+    <h3 id="instagram-412-0-0-title"><span translate="no">Instagram</span> <span class="num">412.0.0</span></h3>
+    <p class="status status-device">Opened on device</p>
+  </header>
+  <dl class="facts">
+    <div><dt>Build</dt><dd class="num">859471633</dd></div>
+    <div><dt>Target</dt><dd>iOS <span class="num">16.1.2</span></dd></div>
+    <div><dt>Profile</dt><dd class="num">ZIR-PATCH-0001</dd></div>
+  </dl>
+  <ul class="results"><li><span class="outcome">Opened on device</span> <span class="where">Phone model not recorded, iOS 16.1.2, <time datetime="2026-11-28">2026-11-28</time></span><span class="detail">Owner reported it working; features tested not itemised. Source: owner report.</span></li></ul>
+  <details>
+    <summary>Components and notes</summary>
+    <p class="components">ZirconActivityKitCompat 0.1.0</p>
+    <ul class="issues"><li>Freeze after cancelling a back gesture in a chat with an animated theme. Reported, not reproduced; patched build not recorded. <a href="https://github.com/ra5i/Zircon/issues/1">Issue #1</a></li><li>The device result came from a copy built with an earlier ZirconActivityKitCompat. The packaged build exports the same symbols plus more; it has not been tested on a phone with this app yet.</li></ul>
+  </details>
+  <a class="permalink" href="#instagram-412-0-0">Link to Instagram 412.0.0</a>
+</article>
+
+<h2>Changes in 0.3.0</h2>
+<ul><li>Adds Zircon.app: choose an IPA with the file picker, see the matching profile and its recorded results, then patch a copy. Stop leaves no partial file.</li><li>Builds without a profile get a report you can copy into an issue. It contains no file paths.</li><li>Profile records now say where each build was tested: simulator or phone, date and source.</li><li>The <code>zircon</code> command keeps its 0.2.0 options and adds <code>inspect</code>.</li></ul>
+<p>Tested in the iOS 16.1 simulator. Not yet tested on a phone.</p>
+
+<h2>Support</h2>
+<p><a href="https://github.com/ra5i/Zircon/issues/new">Report a problem</a> with the app version, your iPhone model and iOS version. Source: <a href="https://github.com/ra5i/Zircon">github.com/ra5i/Zircon</a>.</p>
+</body>
+</html>
