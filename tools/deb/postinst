@@ -1,5 +1,8 @@
 #!/bin/sh
-if [ "$1" = configure ]; then
-  /var/jb/usr/bin/uicache -p /var/jb/Applications/Zircon.app || true
-fi
+# Register Zircon.app with the home screen. The same script serves rootless, rootful and roothide.
+[ "$1" = configure ] || exit 0
+if command -v jbroot >/dev/null 2>&1; then app=$(jbroot /Applications/Zircon.app)
+elif [ -d /var/jb/Applications/Zircon.app ]; then app=/var/jb/Applications/Zircon.app
+else app=/Applications/Zircon.app; fi
+uicache -p "$app" 2>/dev/null || uicache -a 2>/dev/null || true
 exit 0

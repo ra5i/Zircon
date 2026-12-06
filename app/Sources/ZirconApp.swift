@@ -49,14 +49,14 @@ struct MainView: View {
                 Button("Save as \(session.freeName(near: existing).lastPathComponent)") {
                     session.patch(to: session.freeName(near: existing), replace: false)
                 }
-                Button("Replace existing copy", role: .destructive) { session.patch(to: existing, replace: true) }
+                Button("Replace", role: .destructive) { session.patch(to: existing, replace: true) }
                 Button("Cancel", role: .cancel) { session.conflict = nil }
             }
         }
     }
 
     private var conflictTitle: String {
-        "\(session.conflict?.lastPathComponent ?? "This copy") already exists"
+        "\(session.conflict?.lastPathComponent ?? "This copy") exists"
     }
 
     private var header: some View {
@@ -74,77 +74,47 @@ struct MainView: View {
         switch session.state {
         case .empty:
             Card {
-                Text("Make a patched copy of your own decrypted IPA.")
-                    .font(.headline)
-                Text("Zircon checks the exact app build against its profiles, then writes a separate copy with the compatibility components it needs. Your original file stays as it is.")
-                    .foregroundColor(Palette.secondary)
-                PrimaryButton("Choose IPA") { picking = true }
-                Text("Copies are saved in \(displayPath(session.outputFolder)).")
-                    .font(.footnote).foregroundColor(Palette.secondary)
+                Text("Select a decrypted IPA.").font(.headline)
+                PrimaryButton("Select IPA") { picking = true }
             }
         case .reading:
-            Card { PhaseRow(title: "Reading app", state: .active) }
+            Card { Progress(title: "Reading app") }
         case .ready(let report):
-            MatchCard(report: report)
             Card {
-                Text("Save to").font(.footnote.weight(.semibold)).foregroundColor(Palette.secondary)
-                Text(displayPath(session.defaultOutput(for: session.file!)))
-                    .font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
-                PrimaryButton("Patch copy") { session.requestPatch() }
-                SecondaryButton("Choose another IPA") { picking = true }
+                AppTitle(report: report)
+                PrimaryButton("Patch") { session.requestPatch() }
+                SecondaryButton("Select another IPA") { picking = true }
             }
         case .unsupported(let report):
-            UnsupportedCard(report: report)
-            Card { SecondaryButton("Choose another IPA") { picking = true } }
+            UnsupportedCard(report: report) { picking = true }
         case .patching(let phase):
             Card {
-                ForEach(Session.phases, id: \.self) { name in
-                    PhaseRow(title: name, state: phaseState(name, current: phase))
-                }
+                Progress(title: phase)
                 SecondaryButton("Stop") { session.cancel() }
             }
         case .finished(let done):
             Card {
-                Text("Copy created").font(.headline)
-                Text(done.output.lastPathComponent).font(.system(.body, design: .monospaced)).textSelection(.enabled)
-                Detail(label: "Saved in", value: displayPath(done.output.deletingLastPathComponent()))
-                Detail(label: "Profile", value: "\(done.profileID) · \(done.status)")
-                Detail(label: "Components", value: done.components.map { "\($0.name) \($0.version)" }.joined(separator: "\n"))
-                Text("Open the copy with TrollStore to install it. Zircon hasn't installed anything.")
-                    .font(.footnote).foregroundColor(Palette.secondary)
-                PrimaryButton("Share copy…") { sharing = SharedFile(url: done.output) }
-                SecondaryButton("Choose another IPA") { picking = true }
+                Text("Patched").font(.headline)
+                Text(done.output.lastPathComponent).font(.system(.footnote, design: .monospaced))
+                    .foregroundColor(Palette.secondary).textSelection(.enabled)
+                PrimaryButton("Install with TrollStore") { sharing = SharedFile(url: done.output) }
+                SecondaryButton("Select another IPA") { picking = true }
             }
         case .stopped(let report):
-            MatchCard(report: report)
             Card {
-                Text("Stopped. The original IPA is untouched and no copy was saved.").font(.body)
-                PrimaryButton("Patch copy") { session.requestPatch() }
-                SecondaryButton("Choose another IPA") { picking = true }
+                AppTitle(report: report)
+                Text("Stopped. No copy was saved.").foregroundColor(Palette.secondary)
+                PrimaryButton("Patch") { session.requestPatch() }
+                SecondaryButton("Select another IPA") { picking = true }
             }
         case .failed(let message):
             Card {
-                Text(message).font(.body)
-                PrimaryButton("Choose IPA") { picking = true }
+                Text(message).font(.footnote).textSelection(.enabled)
+                PrimaryButton("Select IPA") { picking = true }
                 ReportLink()
             }
         }
     }
-
-    private func phaseState(_ name: String, current: String) -> PhaseRow.Mark {
-        guard let i = Session.phases.firstIndex(of: name), let c = Session.phases.firstIndex(of: current) else { return .waiting }
-        return i < c ? .done : (i == c ? .active : .waiting)
-    }
-}
-
-func displayPath(_ url: URL) -> String {
-    let path = url.standardizedFileURL.path
-    for home in [NSHomeDirectory(), "/private/var/mobile", "/var/mobile"] {
-        let home = URL(fileURLWithPath: home).standardizedFileURL.path
-        if path == home { return "~" }
-        if path.hasPrefix(home + "/") { return "~" + path.dropFirst(home.count) }
-    }
-    return path
 }
 
 struct SharedFile: Identifiable { let url: URL; var id: String { url.path } }
@@ -163,53 +133,38 @@ struct FileCard: View {
     }
 }
 
-struct MatchCard: View {
+struct AppTitle: View {
     let report: Report
     var body: some View {
-        Card {
+        VStack(alignment: .leading, spacing: 4) {
             Text("\(report.name ?? "App") \(report.version ?? "")").font(.headline)
-            Detail(label: "Build", value: report.build ?? "unknown")
-            Detail(label: "Profile", value: report.profile_id ?? "")
-            Detail(label: "Target iOS", value: report.record?.target_ios ?? "unknown")
-            Detail(label: "Result so far", value: report.status ?? "Profile available")
-            ForEach(Array((report.record?.results ?? []).enumerated()), id: \.offset) { _, r in
-                Text("\(r.detail). \(r.device == "not recorded" ? "Phone model not recorded" : r.device), iOS \(r.ios), \(r.date), \(r.source).")
-                    .font(.footnote).foregroundColor(Palette.secondary)
-            }
-            Detail(label: "Components", value: (report.components ?? []).joined(separator: "\n"))
-            ForEach(Array((report.record?.issues ?? []).enumerated()), id: \.offset) { _, issue in
-                Text("\(issue.link == nil ? "Note" : "Known issue"): \(issue.text)").font(.footnote)
-            }
+            Text(report.status ?? "").font(.subheadline).foregroundColor(Palette.secondary)
         }
+        .accessibilityElement(children: .combine)
     }
 }
 
 struct UnsupportedCard: View {
     let report: Report
+    let pickAnother: () -> Void
     @State private var copied = false
     var body: some View {
         Card {
-            Text("Zircon can't patch this build yet").font(.headline)
-            Text(report.reason ?? "").foregroundColor(Palette.secondary)
-            Detail(label: "App", value: "\(report.name ?? "unknown") \(report.version ?? "") (\(report.build ?? "?"))")
-            Detail(label: "Bundle", value: report.bundle_id ?? "unknown")
-            Detail(label: "Minimum iOS", value: report.minimum_ios ?? "unknown")
-            Text("Copy the report and open an issue so the build can be looked at. It contains no file paths or account details.")
-                .font(.footnote).foregroundColor(Palette.secondary)
+            Text("\(report.name ?? "App") \(report.version ?? "")").font(.headline)
+            Text(report.reason ?? "Not supported.").foregroundColor(Palette.secondary)
             SecondaryButton(copied ? "Report copied" : "Copy report") {
                 let text = report.summary + "\nPhone: iOS \(UIDevice.current.systemVersion)"
                 UIPasteboard.general.string = text
                 copied = UIPasteboard.general.string == text
             }
-            .accessibilityHint("Copies build details for an issue report")
-            ReportLink()
+            SecondaryButton("Select another IPA", action: pickAnother)
         }
     }
 }
 
 struct ReportLink: View {
     var body: some View {
-        Link("Open an issue on GitHub", destination: URL(string: "https://github.com/ra5i/Zircon/issues/new")!)
+        Link("Report on GitHub", destination: URL(string: "https://github.com/ra5i/Zircon/issues/new")!)
             .font(.footnote.weight(.semibold))
             .foregroundColor(Palette.ink)
             .frame(minHeight: 44)
@@ -227,36 +182,15 @@ struct Card<Content: View>: View {
     }
 }
 
-struct Detail: View {
-    let label: String
-    let value: String
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.footnote.weight(.semibold)).foregroundColor(Palette.secondary)
-            Text(value).font(.body.monospacedDigit()).textSelection(.enabled)
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
-
-struct PhaseRow: View {
-    enum Mark { case waiting, active, done }
+struct Progress: View {
     let title: String
-    let state: Mark
     var body: some View {
         HStack(spacing: 10) {
-            Group {
-                switch state {
-                case .done: Image(systemName: "checkmark")
-                case .active: ProgressView()
-                case .waiting: Image(systemName: "circle").foregroundColor(Palette.rule)
-                }
-            }
-            .frame(width: 22)
-            Text(title).foregroundColor(state == .waiting ? Palette.secondary : Palette.ink)
+            ProgressView()
+            Text(title)
         }
+        .frame(minHeight: 44)
         .accessibilityElement(children: .combine)
-        .accessibilityValue(state == .done ? "done" : state == .active ? "in progress" : "waiting")
     }
 }
 
@@ -296,11 +230,11 @@ struct Mark: View {
                 p.closeSubpath()
                 return p
             }
-            var shape = poly([(2.5, 5.5), (13.4, 5.5), (9.6, 20.5), (2.5, 20.5)])
-            shape.addPath(poly([(2.5, 12.4), (2.5, 14.4), (11.0, 14.4), (11.5, 12.4)]))
-            shape.addPath(poly([(15.4, 3.5), (21.5, 3.5), (21.5, 18.5), (11.6, 18.5)]))
-            shape.addPath(poly([(13.4, 9.4), (12.9, 11.4), (21.5, 11.4), (21.5, 9.4)]))
-            ctx.fill(shape, with: .color(Palette.ink), style: FillStyle(eoFill: true))
+            var shape = poly([(2.5, 5.5), (13.4, 5.5), (11.65, 12.4), (2.5, 12.4)])
+            shape.addPath(poly([(2.5, 14.4), (11.15, 14.4), (9.6, 20.5), (2.5, 20.5)]))
+            shape.addPath(poly([(15.4, 3.5), (21.5, 3.5), (21.5, 9.4), (13.9, 9.4)]))
+            shape.addPath(poly([(13.4, 11.4), (21.5, 11.4), (21.5, 18.5), (11.6, 18.5)]))
+            ctx.fill(shape, with: .color(Palette.ink))
         }
         .accessibilityHidden(true)
     }

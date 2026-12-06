@@ -12,6 +12,7 @@ struct Report: Decodable {
     let build: String?
     let minimum_ios: String?
     let supported: Bool
+    let mode: String?
     let reason: String?
     let profile_id: String?
     let status: String?
@@ -34,7 +35,6 @@ struct Event: Decodable {
 
 struct Finished {
     let output: URL
-    let profileID: String
     let status: String
     let components: [Event.Component]
 }
@@ -51,9 +51,6 @@ final class Session: ObservableObject {
         case stopped(Report)
         case failed(String)
     }
-
-    static let phases = ["Reading app", "Checking components", "Unpacking", "Patching binaries",
-                         "Adding components", "Signing", "Writing copy", "Checking copy"]
 
     @Published private(set) var state: State = .empty
     @Published private(set) var file: URL?
@@ -129,7 +126,7 @@ final class Session: ObservableObject {
     func patch(to output: URL, replace: Bool) {
         guard let file, !isBusy else { return }
         conflict = nil
-        state = .patching(phase: Self.phases[0])
+        state = .patching(phase: "Reading app")
         var finished: Finished?
         var failure: String?
         var args = ["patch", file.path, "-o", output.path, "--json"]
@@ -141,7 +138,7 @@ final class Session: ObservableObject {
                 Task { @MainActor in self?.state = .patching(phase: event.phase ?? event.text) }
             case "finished":
                 finished = Finished(output: URL(fileURLWithPath: event.output ?? output.path),
-                                    profileID: event.profile_id ?? "", status: event.status ?? "",
+                                    status: event.status ?? "",
                                     components: event.components ?? [])
             case "failed":
                 failure = event.text
@@ -154,7 +151,7 @@ final class Session: ObservableObject {
             } else if code == ExitCode.interrupted.rawValue, let match = self.match {
                 self.state = .stopped(match)
             } else {
-                self.state = .failed(failure ?? "Zircon stopped before the copy was finished (code \(code)).")
+                self.state = .failed(failure ?? "Patching stopped unexpectedly (code \(code)).")
             }
         }
     }
@@ -175,7 +172,7 @@ final class Session: ObservableObject {
 
     private func start(_ args: [String], onLine: @escaping (String) -> Void, completion: @escaping (Int32) -> Void) {
         guard engine.isAvailable else {
-            state = .failed("Zircon's patching engine isn't installed. Reinstall Zircon from Sileo or Zebra.")
+            state = .failed("The patcher is missing at \(engine.script). Reinstall Zircon.")
             return
         }
         do {
@@ -190,7 +187,7 @@ final class Session: ObservableObject {
                 }
             }
         } catch {
-            state = .failed("Zircon couldn't start its patching engine: \(error.localizedDescription)")
+            state = .failed("Couldn't start the patcher. \(error.localizedDescription)")
         }
     }
 
@@ -200,6 +197,6 @@ final class Session: ObservableObject {
                 return event.text
             }
         }
-        return "Zircon couldn't check this file (code \(code))."
+        return "Couldn't read this file (code \(code)).\n" + lines.suffix(3).joined(separator: "\n")
     }
 }

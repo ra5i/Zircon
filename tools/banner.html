@@ -1,12 +1,33 @@
 <!doctype html>
-<!-- Renders still images of the site's hero for the README and the no-script fallback: tools/render-art.sh -->
+<!-- README banner. Rendered to assets/brand/banner.png by tools/render-art.sh. -->
 <meta charset="utf-8">
-<style>html,body{margin:0;background:transparent}.art{border-radius:var(--r);overflow:hidden}canvas{display:block;width:100%;height:100%}</style>
-<div class="art"><canvas data-lens data-still></canvas></div>
-<script>
-  const q = new URLSearchParams(location.search), box = document.querySelector(".art");
-  box.style.width = (q.get("w") || 1280) + "px";
-  box.style.height = (q.get("h") || 520) + "px";
-  box.style.setProperty("--r", (q.get("r") || 0) + "px");
-</script>
-<script src="../site/hero.js"></script>
+<style>
+  html, body { margin: 0; background: transparent; }
+  .banner {
+    width: 1280px; height: 400px; box-sizing: border-box; border-radius: 20px; overflow: hidden;
+    background: #111214; color: #f2f2ef; position: relative;
+    display: flex; align-items: center; justify-content: center; gap: 56px;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+  }
+  .banner::before {   /* faint registration grid, fading out toward the edges */
+    content: ""; position: absolute; inset: 0;
+    background-image: linear-gradient(rgba(255,255,255,0.045) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(255,255,255,0.045) 1px, transparent 1px);
+    background-size: 32px 32px; background-position: 16px 16px;
+    -webkit-mask-image: radial-gradient(ellipse at center, #000 30%, transparent 75%);
+  }
+  .mark { width: 176px; height: 176px; fill: currentColor; position: relative; }
+  .word { position: relative; }
+  h1 { margin: 0; font-size: 168px; line-height: 0.9; font-weight: 700; letter-spacing: -0.045em; }
+  .bits {   /* "zircon" in ASCII, spread to the wordmark's width */
+    display: flex; justify-content: space-between; margin: 26px 4px 0 6px;
+    font: 500 13px/1 ui-monospace, "SF Mono", Menlo, monospace; color: #8b8f95;
+  }
+</style>
+<div class="banner">
+  <svg class="mark" viewBox="2 3 20 18" aria-hidden="true"><path fill-rule="evenodd" d="M2.5 5.5H13.4L11.65 12.4H2.5ZM2.5 14.4H11.15L9.6 20.5H2.5Z"/><path fill-rule="evenodd" d="M15.4 3.5H21.5V9.4H13.9ZM13.4 11.4H21.5V18.5H11.6Z"/></svg>
+  <div class="word">
+    <h1>Zircon</h1>
+    <p class="bits"><span>01111010</span><span>01101001</span><span>01110010</span><span>01100011</span><span>01101111</span><span>01101110</span></p>
+  </div>
+</div>

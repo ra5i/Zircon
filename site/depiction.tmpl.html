@@ -6,51 +6,24 @@
 <meta name="color-scheme" content="light dark">
 <title>Zircon @VERSION@</title>
 <style>
-  :root { --text: #111214; --text-2: #4c4f54; --line: #d8dadd; --page: #f7f7f5; color-scheme: light dark; }
+  :root { --text: #111214; --text-2: #55585d; --line: #d8dadd; --page: #f7f7f5; color-scheme: light dark; }
   @media (prefers-color-scheme: dark) { :root { --text: #f2f2ef; --text-2: #a9acb1; --line: #303236; --page: #111214; } }
-  body { margin: 0; padding: 1rem; background: var(--page); color: var(--text);
-         font: 1rem/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-  h1 { font-size: 1.35rem; margin: 0 0 0.5rem; }
-  h2 { font-size: 1.05rem; margin: 1.5rem 0 0.5rem; }
-  p, li { color: var(--text-2); }
-  strong { color: var(--text); }
-  ul { padding-left: 1.2rem; }
-  dl { margin: 0; }
-  dl div { display: flex; justify-content: space-between; gap: 1rem; border-top: 1px solid var(--line); padding: 0.5rem 0; }
-  dt { color: var(--text-2); }
-  dd { margin: 0; text-align: right; }
-  code { font: 0.92em ui-monospace, Menlo, monospace; }
-  .build { border-top: 1px solid var(--line); padding: 0.6rem 0; }
-  .build h3 { font-size: 1rem; margin: 0; }
-  .build .status { margin: 0.15rem 0 0; font-weight: 600; color: var(--text); }
-  .build dl, .build details, .build .permalink, .build .issues { display: none; }
-  .build ul { list-style: none; padding: 0; margin: 0.25rem 0 0; }
-  .build li { font-size: 0.9rem; }
-  .build li span { display: block; }
+  body { margin: 0; padding: 1rem; background: var(--page); color: var(--text); font: 1rem/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  h2 { font-size: 1rem; margin: 1.5rem 0 0.5rem; }
+  p, li span { color: var(--text-2); }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li { display: grid; padding: 0.5rem 0; border-top: 1px solid var(--line); }
   a { color: inherit; }
 </style>
 </head>
 <body>
-<h1>Zircon @VERSION@</h1>
-<p>Installs <strong>Zircon.app</strong>, the <code>zircon</code> command, patch profiles and Zircon's compatibility frameworks.</p>
-<p><strong>After installing:</strong> open Zircon from the home screen and choose your own decrypted IPA. Zircon checks the exact build against its profiles and writes a separate patched copy. Install that copy with TrollStore. The original file is not changed.</p>
-
+<p>Patch decrypted IPAs of newer apps so they run on iOS 16. Open Zircon, select an IPA, tap Patch, then install the copy with TrollStore.</p>
+<h2>Supported apps</h2>
+<ul><!-- compat --></ul>
 <h2>Requirements</h2>
-<dl>
-  <div><dt>iOS</dt><dd>16, rootless jailbreak (<code>iphoneos-arm64</code>)</dd></div>
-  <div><dt>Also installs</dt><dd><code>python3</code>, <code>ldid</code>, <code>uikittools</code></dd></div>
-  <div><dt>To install copies</dt><dd>TrollStore</dd></div>
-</dl>
-<p>Encrypted App Store IPAs are refused. No apps are included.</p>
-
-<h2>Builds with a profile</h2>
-<!-- compat -->
-
+<p>Rootless, rootful or roothide jailbreak, and TrollStore.</p>
 <h2>Changes in @VERSION@</h2>
 @RELEASE_NOTE@
-<p>Tested in the iOS 16.1 simulator. Not yet tested on a phone.</p>
-
-<h2>Support</h2>
-<p><a href="https://github.com/ra5i/Zircon/issues/new">Report a problem</a> with the app version, your iPhone model and iOS version. Source: <a href="https://github.com/ra5i/Zircon">github.com/ra5i/Zircon</a>.</p>
+<p><a href="https://github.com/ra5i/Zircon/issues/new">Report a problem</a> · <a href="https://github.com/ra5i/Zircon">Source</a></p>
 </body>
 </html>

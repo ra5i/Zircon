@@ -67,32 +67,33 @@ def result_where(r: dict) -> str:
     return f"{phone(r['device'])}, iOS {r['ios']}"
 
 
-def status_class(label: str) -> str:
-    if label.startswith("Crashes"):
-        return "crashes"
-    if label.startswith("Opened on"):
-        return "device"
-    if label.startswith("Opened in"):
-        return "simulator"
-    return "profile"
+def apps() -> list[dict]:
+    """One line per app: its builds with a profile and whether newer builds are patched automatically."""
+    auto = {f for f, _l, _s in PATCHER.AUTO}
+    out = []
+    for slug in sorted({p["slug"] for p in profiles()}):
+        ps = [p for p in profiles() if p["slug"] == slug]
+        builds = [(p["version"], PATCHER.status_label(p)) for p in ps]
+        out.append({"slug": slug, "name": ps[0]["name"], "builds": builds,
+                    "auto": all(set(p["frameworks"]) <= auto for p in ps)})
+    return out
+
+
+def app_line(a: dict) -> str:
+    groups: dict[str, list[str]] = {}
+    for version, status in a["builds"]:
+        groups.setdefault(status, []).append(version)
+    text = ". ".join(f"{' and '.join(v)}: {status.lower()}" for status, v in groups.items()) + "."
+    if a["auto"]:
+        text += " Other builds: patched automatically, not tested."
+    return text
 
 
 # ---- Markdown -----------------------------------------------------------------
-def markdown_entry(p: dict, link: str) -> str:
-    rec = p["record"]
-    lines = [f"**{p['name']} {p['version']}** · build {p['build']} · target iOS {rec['target_ios']} · "
-             f"profile {p['id']}"]
-    for r in rec["results"]:
-        lines.append(f"{result_label(r)}: {result_where(r)}, {r['date']}. {r['detail']}.")
-    if not rec["results"]:
-        lines.append("Profile available. No launch has been recorded yet.")
-    lines.append(f"[Full record]({link})")
-    return "  \n".join(lines)
-
-
 def readme_block() -> str:
-    entries = [markdown_entry(p, f"docs/apps/{p['slug']}-ios16.md#{anchor(p)}") for p in profiles()]
-    return "\n\n".join(entries)
+    rows = ["| App | Status |", "|---|---|"]
+    rows += [f"| [{a['name']}](docs/apps/{a['slug']}-ios16.md) | {app_line(a)} |" for a in apps()]
+    return "\n".join(rows)
 
 
 def app_page_block(slug: str) -> str:
@@ -149,80 +150,36 @@ def e(text) -> str:
     return html.escape(str(text), quote=True)
 
 
-def html_entry(p: dict) -> str:
-    rec, versions, status = p["record"], components(), PATCHER.status_label(p)
-    results = "".join(
-        f'<li><span class="outcome">{e(result_label(r))}</span> '
-        f'<span class="where">{e(result_where(r))}, <time datetime="{e(r["date"])}">{e(r["date"])}</time></span>'
-        f'<span class="detail">{e(r["detail"])}. Source: {e(r["source"])}.</span></li>'
-        for r in rec["results"]) or "<li>No launch recorded yet.</li>"
-    issues = "".join(
-        f'<li>{e(i["text"])}' + (f' <a href="{e(i["link"])}">Issue #{e(i["link"].rsplit("/", 1)[-1])}</a>'
-                                if i.get("link") else "") + "</li>"
-        for i in rec.get("issues", []))
-    comps = ", ".join(f"{n} {versions.get(n, '?')}" for n in p["frameworks"])
-    return f"""
-<article class="build" id="{anchor(p)}" aria-labelledby="{anchor(p)}-title">
-  <header>
-    <h3 id="{anchor(p)}-title"><span translate="no">{e(p['name'])}</span> <span class="num">{e(p['version'])}</span></h3>
-    <p class="status status-{status_class(status)}">{e(status)}</p>
-  </header>
-  <dl class="facts">
-    <div><dt>Build</dt><dd class="num">{e(p['build'])}</dd></div>
-    <div><dt>Target</dt><dd>iOS <span class="num">{e(rec['target_ios'])}</span></dd></div>
-    <div><dt>Profile</dt><dd class="num">{e(p['id'])}</dd></div>
-  </dl>
-  <ul class="results">{results}</ul>
-  <details>
-    <summary>Components and notes</summary>
-    <p class="components">{e(comps)}</p>
-    <ul class="issues">{issues}</ul>
-  </details>
-  <a class="permalink" href="#{anchor(p)}">Link to {e(p['name'])} {e(p['version'])}</a>
-</article>"""
-
-
 def compat_html() -> str:
-    return "".join(html_entry(p) for p in profiles())
+    return "".join(f'<li><strong translate="no">{e(a["name"])}</strong> <span>{e(app_line(a))}</span></li>'
+                   for a in apps())
 
 
 def depiction_json() -> dict:
-    rows = [{"class": "DepictionTableTextView", "title": "Version", "text": VERSION},
-            {"class": "DepictionTableTextView", "title": "Requires", "text": "iOS 16, rootless jailbreak"},
-            {"class": "DepictionTableTextView", "title": "Installs with", "text": "python3, ldid, uikittools"}]
-    compat = "\n".join(f"- **{p['name']} {p['version']}** (build {p['build']}): {PATCHER.status_label(p)}"
-                       for p in profiles())
-    details = [
+    views = [
         {"class": "DepictionMarkdownView", "markdown":
-            "Installs **Zircon.app**, the `zircon` command, patch profiles and Zircon's compatibility frameworks.\n\n"
-            "After installing, open Zircon from the home screen and choose your own decrypted IPA. Zircon checks "
-            "the exact build against its profiles and writes a separate patched copy. Install that copy with "
-            "TrollStore. The original file is not changed."},
-        {"class": "DepictionSubheaderView", "title": "Requirements", "useBoldText": True},
-        {"class": "DepictionMarkdownView", "markdown":
-            "- iOS 16 with a rootless jailbreak (`iphoneos-arm64`), such as Dopamine\n"
-            "- TrollStore, to install the patched copy\n"
-            "- A decrypted IPA you are entitled to use. Encrypted App Store IPAs are refused."},
-        {"class": "DepictionSubheaderView", "title": "Builds with a profile", "useBoldText": True},
-        {"class": "DepictionMarkdownView", "markdown": compat},
-        *rows,
-        {"class": "DepictionSubheaderView", "title": "Support", "useBoldText": True},
+            "Patch decrypted IPAs of newer apps so they run on iOS 16. Open Zircon, select an IPA, tap Patch, "
+            "then install the copy with TrollStore."},
+        {"class": "DepictionSubheaderView", "title": "Supported apps", "useBoldText": True},
+        {"class": "DepictionMarkdownView", "markdown": "\n".join(f"- **{a['name']}**: {app_line(a)}" for a in apps())},
+        {"class": "DepictionTableTextView", "title": "Version", "text": VERSION},
+        {"class": "DepictionTableTextView", "title": "Jailbreak", "text": "Rootless, rootful or roothide"},
+        {"class": "DepictionTableTextView", "title": "Also needs", "text": "TrollStore"},
         {"class": "DepictionTableButtonView", "title": "Report a problem", "action": f"{GITHUB}/issues/new"},
         {"class": "DepictionTableButtonView", "title": "Source code", "action": GITHUB},
     ]
     changes = [{"class": "DepictionMarkdownView", "markdown": release_note()}]
     return {"minVersion": "0.1", "class": "DepictionTabView", "headerImage": "", "tintColor": "#111214",
-            "tabs": [{"tabname": "Details", "class": "DepictionStackView", "views": details},
+            "tabs": [{"tabname": "Details", "class": "DepictionStackView", "views": views},
                      {"tabname": "Changes", "class": "DepictionStackView", "views": changes}]}
 
 
 def release_note() -> str:
     return (f"**{VERSION}**\n\n"
-            "- Adds Zircon.app: choose an IPA with the file picker, see the matching profile and its recorded "
-            "results, then patch a copy. Stop leaves no partial file.\n"
-            "- Builds without a profile get a report you can copy into an issue. It contains no file paths.\n"
-            "- Profile records now say where each build was tested: simulator or phone, date and source.\n"
-            "- The `zircon` command keeps its 0.2.0 options and adds `inspect`.")
+            "- Builds without a profile are patched automatically when they use a symbol Zircon provides.\n"
+            "- Patching copies untouched files as they are, which makes it several times faster.\n"
+            "- Packages for rootful and roothide jailbreaks.\n"
+            "- The app shows the exact error when the patcher can't start.")
 
 
 def pages(out: Path) -> None:
@@ -231,7 +188,7 @@ def pages(out: Path) -> None:
         shutil.rmtree(out)
     shutil.copytree(site, out, ignore=shutil.ignore_patterns("*.tmpl.*", ".DS_Store"))
     fill = lambda text: (text.replace("@VERSION@", VERSION).replace("@SOURCE_URL@", SOURCE_URL)
-                         .replace("@HERO_CONTEXT@", hero_context()).replace("<!-- compat -->", compat_html()))
+                         .replace("<!-- compat -->", compat_html()))
     (out / "index.html").write_text(fill((site / "index.tmpl.html").read_text()))
     dep = out / "depiction"
     dep.mkdir(exist_ok=True)
@@ -239,21 +196,12 @@ def pages(out: Path) -> None:
                                          .replace("@RELEASE_NOTE@", release_note_html()))
     (dep / f"{PACKAGE}.json").write_text(json.dumps(depiction_json(), indent=1) + "\n")
     shutil.copy(REPO / "app" / "Resources" / "AppIcon60x60@3x.png", out / "CydiaIcon.png")
-    if not (out / "hero.png").exists():
-        sys.exit("site/hero.png is missing. Run: zsh tools/render-art.sh")
     (out / ".nojekyll").touch()
-
-
-def hero_context() -> str:
-    p = next(p for p in profiles() if p["id"] == "ZIR-PATCH-0001")
-    return e(f"{p['name']} {p['version']} · build {p['build']} · target iOS {p['record']['target_ios']} · "
-             f"{PATCHER.status_label(p)}")
 
 
 def release_note_html() -> str:
     items = [line[2:] for line in release_note().splitlines() if line.startswith("- ")]
-    code = lambda s: s.replace("`zircon`", "<code>zircon</code>").replace("`inspect`", "<code>inspect</code>")
-    return "<ul>" + "".join(f"<li>{code(e(i))}</li>" for i in items) + "</ul>"
+    return "<ul>" + "".join(f"<li>{e(i)}</li>" for i in items) + "</ul>"
 
 
 if __name__ == "__main__":

@@ -1,5 +1,8 @@
 #!/bin/sh
-if [ "$1" = remove ] || [ "$1" = purge ]; then
-  /var/jb/usr/bin/uicache -u /var/jb/Applications/Zircon.app || true
-fi
+# Remove Zircon.app from the home screen before its files go.
+[ "$1" = remove ] || [ "$1" = purge ] || exit 0
+if command -v jbroot >/dev/null 2>&1; then app=$(jbroot /Applications/Zircon.app)
+elif [ -d /var/jb/Applications/Zircon.app ]; then app=/var/jb/Applications/Zircon.app
+else app=/Applications/Zircon.app; fi
+uicache -u "$app" 2>/dev/null || true
 exit 0

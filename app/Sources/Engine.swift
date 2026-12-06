@@ -3,27 +3,52 @@ import Foundation
 /// Runs the Zircon patcher (`zircon`, Python) as a child process and decodes its JSON output.
 /// The same engine ships as /var/jb/usr/bin/zircon; the app never patches on its own.
 struct Engine {
+    let root: String
     let python: String
     let script: String
     let path: String
 
-    static let installed = Engine(
-        python: env("ZIRCON_PYTHON") ?? "/var/jb/usr/bin/python3",
-        script: env("ZIRCON_ENGINE") ?? "/var/jb/usr/bin/zircon",
-        path: env("ZIRCON_PATH") ?? "/var/jb/usr/bin:/var/jb/bin:/usr/bin:/bin")
+    /// The jailbreak root this app was installed into: /var/jb (rootless), "" (rootful),
+    /// or the randomised jbroot (roothide). Zircon.app always lives at <root>/Applications.
+    static let installed: Engine = {
+        let env = ProcessInfo.processInfo.environment
+        var roots: [String] = []
+        let bundle = Bundle.main.bundleURL.resolvingSymlinksInPath().path
+        if let r = bundle.range(of: "/Applications/", options: .backwards) { roots.append(String(bundle[..<r.lowerBound])) }
+        roots += ["/var/jb", ""]
+        let make = { (root: String) in
+            Engine(root: root,
+                   python: env["ZIRCON_PYTHON"] ?? root + "/usr/bin/python3",
+                   script: env["ZIRCON_ENGINE"] ?? root + "/usr/bin/zircon",
+                   path: env["ZIRCON_PATH"] ?? "\(root)/usr/bin:\(root)/bin:/usr/bin:/bin")
+        }
+        return roots.map(make).first(where: \.isAvailable) ?? make(roots[0])
+    }()
 
     var isAvailable: Bool {
         FileManager.default.isExecutableFile(atPath: python) && FileManager.default.fileExists(atPath: script)
     }
 
-    private static func env(_ key: String) -> String? { ProcessInfo.processInfo.environment[key] }
-
     func run(_ args: [String], workDir: URL, onLine: @escaping (String) -> Void) throws -> Job {
         var environment = ["PATH=\(path)", "TMPDIR=\(workDir.path)/", "HOME=\(NSHomeDirectory())",
                            "LANG=en_US.UTF-8", "PYTHONUNBUFFERED=1"]
-        if let home = Engine.env("ZIRCON_HOME") { environment.append("ZIRCON_HOME=\(home)") }
-        return try Job(argv: [python, "-I", script] + args, environment: environment, onLine: onLine)
+        if let home = ProcessInfo.processInfo.environment["ZIRCON_HOME"] { environment.append("ZIRCON_HOME=\(home)") }
+        let argv = [python, "-I", script] + args
+        do {
+            return try Job(argv: argv, environment: environment, onLine: onLine)
+        } catch let error as SpawnError where error.code == EACCES || error.code == EPERM {
+            // Some setups refuse a direct spawn of python but allow the jailbreak's shell to start it.
+            let shell = root + "/bin/sh"
+            guard FileManager.default.isExecutableFile(atPath: shell) else { throw error }
+            return try Job(argv: [shell, "-c", "exec \"$0\" \"$@\""] + argv, environment: environment, onLine: onLine)
+        }
     }
+}
+
+struct SpawnError: LocalizedError {
+    let path: String
+    let code: Int32
+    var errorDescription: String? { "\(path): \(String(cString: strerror(code))) (error \(code))" }
 }
 
 /// One child process. iOS has no Process/NSTask, so this is posix_spawn with a pipe.
@@ -49,7 +74,7 @@ final class Job: @unchecked Sendable {
         close(fds[1])
         guard rc == 0 else {
             close(fds[0])
-            throw POSIXError(POSIXErrorCode(rawValue: rc) ?? .ENOENT)
+            throw SpawnError(path: argv[0], code: rc)
         }
 
         let reader = FileHandle(fileDescriptor: fds[0], closeOnDealloc: true)

@@ -39,6 +39,7 @@ class PatcherTest(unittest.TestCase):
         cls.env = {**os.environ, "ZIRCON_HOME": str(home)}
         cls.supported = build / "Sample-1.0.ipa"
         cls.newer = build / "Sample-1.1.ipa"
+        cls.auto = build / "Sample-1.2.ipa"
 
     @classmethod
     def tearDownClass(cls):
@@ -65,7 +66,24 @@ class PatcherTest(unittest.TestCase):
         self.assertEqual(r.returncode, 4)
         report = json.loads(r.stdout)
         self.assertFalse(report["supported"])
-        self.assertIn("Profiles exist for 1.0", report["reason"])
+        self.assertEqual(report["reason"], "This build uses nothing Zircon replaces.")
+
+    def test_build_without_profile_is_patched_automatically(self):
+        report = json.loads(self.zircon("inspect", self.auto, "--json").stdout)
+        self.assertTrue(report["supported"])
+        self.assertEqual((report["mode"], report["components"]), ("auto", ["ZirconLibcxxCompat"]))
+        out = self.tmp / "auto-out" / "Sample_ZIRCON.ipa"
+        r = self.zircon("patch", self.auto, "-o", out, "--json")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.events(r)[-1]["status"], "Automatic, not tested")
+        with zipfile.ZipFile(out) as z:
+            self.assertIsNone(z.testzip())
+            z.extract("Payload/Sample.app/Sample", self.tmp / "auto-x")
+        binary = self.tmp / "auto-x/Payload/Sample.app/Sample"
+        bind = subprocess.run(["xcrun", "dyld_info", "-fixups", str(binary)], capture_output=True, text=True).stdout
+        self.assertIn("ZirconLibcxxCompat/__ZNSt3__122__libcpp_verbose_abortEPKcz", bind.replace(" ", ""))
+        sig = subprocess.run(["codesign", "-dv", str(binary)], capture_output=True, text=True).stderr
+        self.assertIn("Identifier=Sample", sig)
 
     def test_patch_writes_checked_copy_and_keeps_original(self):
         before = sha256(self.supported)
