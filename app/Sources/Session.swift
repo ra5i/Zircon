@@ -141,7 +141,8 @@ final class Session: ObservableObject {
             switch state {
             case .finished:
                 newCopies += 1
-                Feedback.success()
+                // Lands with the check mark drawing in SuccessBadge, not before it.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { Feedback.success() }
             case .failed: Feedback.failure()
             default: break
             }

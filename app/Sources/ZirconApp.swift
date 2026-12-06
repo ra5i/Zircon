@@ -195,8 +195,12 @@ struct DropZone: View {
         VStack(spacing: 14) {
             ZStack {
                 // A ring that keeps leaving the button: the one thing on the empty screen that moves.
+                // The repeating animation is attached to this ring alone. Started with withAnimation it
+                // also caught the card's own layout, and the whole card floated up and down forever.
                 Circle().stroke(Palette.accent.opacity(0.45), lineWidth: 1.5).frame(width: 52, height: 52)
                     .scaleEffect(pulse ? 1.75 : 1).opacity(pulse ? 0 : 1)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 2.2).repeatForever(autoreverses: false),
+                               value: pulse)
                 Circle().fill(Palette.accent).frame(width: 52, height: 52)
                 Image(systemName: "plus").font(.system(size: 20, weight: .semibold)).foregroundColor(Palette.onAccent)
             }
@@ -210,7 +214,7 @@ struct DropZone: View {
         .padding(.vertical, 34)
         .onAppear {
             guard !reduceMotion else { return }
-            withAnimation(.easeOut(duration: 2.2).repeatForever(autoreverses: false)) { pulse = true }
+            DispatchQueue.main.async { pulse = true }
         }
         .glass()
         .contentShape(Rectangle())
@@ -415,7 +419,7 @@ struct FailureCard: View {
                     NavigationLink(destination: LogView(url: log)) {
                         Text("Open full log").font(.body.weight(.medium)).frame(maxWidth: .infinity, minHeight: 46)
                             .foregroundColor(Palette.ink)
-                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.rule, lineWidth: 0.75))
+                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.surface2.opacity(0.85)))
                     }
                     .buttonStyle(PressStyle())
                 }

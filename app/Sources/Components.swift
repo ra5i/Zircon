@@ -109,8 +109,7 @@ struct SecondaryButton: View {
         Button(action: action) {
             Text(title).font(.body.weight(.medium)).frame(maxWidth: .infinity, minHeight: 46)
                 .foregroundColor(Palette.ink)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.surface2.opacity(0.5)))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.rule, lineWidth: 0.75))
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.surface2.opacity(0.85)))
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
@@ -378,7 +377,10 @@ struct Mark: View {
             let unit = geo.size.width / 24
             ZStack {
                 MarkPieces(right: false).offset(x: placed ? 0 : -3 * unit)
-                MarkPieces(right: true).offset(x: placed ? 0 : 3 * unit, y: raised ? -1.2 * unit : 0)
+                MarkPieces(right: true).offset(y: raised ? -1.2 * unit : 0)
+                    .animation(raised ? .easeInOut(duration: 0.8).repeatForever(autoreverses: true) : .easeOut(duration: 0.3),
+                               value: raised)
+                    .offset(x: placed ? 0 : 3 * unit)
             }
             .foregroundColor(Palette.ink)
         }
@@ -391,13 +393,11 @@ struct Mark: View {
         .accessibilityHidden(true)
     }
 
-    /// While busy the right piece rises and falls; one repeating animation, not a per-frame timeline.
+    /// While busy the right piece rises and falls. The repeating animation is attached to that piece
+    /// only (above): started with withAnimation it also caught every layout change made with it, and
+    /// the cards on the screen bobbed along.
     private func bob(_ on: Bool) {
-        if on {
-            withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { raised = true }
-        } else {
-            withAnimation(.easeOut(duration: 0.3)) { raised = false }
-        }
+        DispatchQueue.main.async { raised = on }
     }
 }
 

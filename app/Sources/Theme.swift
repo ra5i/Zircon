@@ -36,7 +36,7 @@ struct Theme: Identifiable, Equatable {
         }
     }
 
-    static let all: [Theme] = [paper, graphite, midnight, oled, ocean, ember, sand, sage, rose, lavender]
+    static let all: [Theme] = [paper, graphite, midnight, oled, ocean, ember, forest, sand, sage, rose, lavender, slate]
 
     // MARK: - Themes
 
@@ -110,6 +110,22 @@ struct Theme: Identifiable, Equatable {
         ok: c(0x2E7D52), bad: c(0xB8322B), highlight: Color(white.withAlphaComponent(0.85)),
         shadow: c(0x5C2633, 0.08), gridLine: c(0x5C2633, 0.05),
         lightA: c(0xF4A6BD, 0.38), lightB: c(0xF9D3C0, 0.40))
+
+    static let forest = Theme(
+        id: "forest", name: "Forest", scheme: .dark,
+        paper: c(0x0B140F), surface: c(0x122019), surface2: c(0x1A2C22), ink: c(0xE6F0E8), secondary: c(0x93A89A),
+        rule: c(0xBFE3C8, 0.10), accent: c(0x8BD17C), onAccent: c(0x0C1E0E),
+        ok: c(0x8BD17C), bad: c(0xFF7B72), highlight: c(0xD8F5D0, 0.10),
+        shadow: Color(black.withAlphaComponent(0.45)), gridLine: c(0xBFE3C8, 0.045),
+        lightA: c(0x2F7A3A, 0.28), lightB: c(0x7A6A1D, 0.14))
+
+    static let slate = Theme(
+        id: "slate", name: "Slate", scheme: .light,
+        paper: c(0xEEF1F4), surface: c(0xFBFCFD), surface2: c(0xE0E5EB), ink: c(0x141A21), secondary: c(0x5D6875),
+        rule: c(0x1F2C3A, 0.11), accent: c(0x2F6FDB), onAccent: c(0xF5F8FF),
+        ok: c(0x2E7D4F), bad: c(0xB8322B), highlight: Color(white.withAlphaComponent(0.85)),
+        shadow: c(0x1F2C3A, 0.08), gridLine: c(0x1F2C3A, 0.05),
+        lightA: c(0x9DB8E8, 0.36), lightB: c(0xC9D6E3, 0.40))
 
     static let lavender = Theme(
         id: "lavender", name: "Lavender", scheme: .light,

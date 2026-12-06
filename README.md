@@ -71,7 +71,7 @@ Copies are saved in `/var/mobile/Documents/Zircon`. The original IPA is never ch
 
 The **Copies** tab lists every patched IPA, newest first. Tap one to install or share it. Swipe or long-press it to save it to Files or delete it. The **⋯** menu deletes all copies or clears the cache: work files left by interrupted runs and the exported log file.
 
-**Settings → Appearance** has ten themes. **Settings → Feedback** turns the step sounds and haptics on or off. Sounds follow the ring switch.
+**Settings → Appearance** has twelve themes. **Settings → Feedback** turns the step sounds and haptics on or off. Sounds follow the ring switch.
 
 ## Supported apps
 

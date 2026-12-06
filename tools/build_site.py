@@ -218,10 +218,11 @@ def depiction_json() -> dict:
 
 def release_note() -> str:
     return (f"**{VERSION}**\n\n"
-            "- New sounds: soft wooden ticks per step, a short chime when the copy is ready.\n"
-            "- Ten themes, with a crossfade when you switch.\n"
-            "- Simpler screens with less text, and small animations.\n"
-            "- Redesigned website.\n"
+            "- Fixed: screens no longer float up and down while idle or patching.\n"
+            "- New sound when the copy is ready.\n"
+            "- Twelve themes (Forest and Slate added).\n"
+            "- Website: 3D mark, copy animation.\n"
+            "- From 0.0.6: new step sounds, theme crossfade, simpler screens.\n"
             "- From 0.0.5: Copies tab, sounds and haptics, Try again on a failed run.\n"
             "- From 0.0.4: roothide no longer reports \"the copy wasn't found\" after a successful patch.\n"
             "- From 0.0.3: choose frameworks under Adds, copy check off by default, Restart SpringBoard "

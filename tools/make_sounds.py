@@ -125,15 +125,6 @@ def tick(variant: int) -> list[float]:
     return finish(room(x), 0.30)
 
 
-def ready() -> list[float]:
-    """The copy is ready: three rising mallet notes (E5, B5, E6), the last one left to ring."""
-    x = blank(1.0)
-    for n, (freq, at, decay) in enumerate(((659.25, 0.0, 0.16), (987.77, 0.075, 0.17), (1318.5, 0.15, 0.34))):
-        add(x, transient(31 + n, 2600, 0.004), at, 0.18)
-        add(x, mallet(freq, 0.85 - at, decay), at, 0.8 if n < 2 else 1.0)
-    return finish(room(x), 0.50)
-
-
 def failed() -> list[float]:
     """A run failed: two soft falling notes (D5 to A4), rounded off, never a buzzer."""
     x = blank(0.55)
@@ -162,7 +153,7 @@ def removed() -> list[float]:
 def main() -> None:
     for v in range(4):
         write(f"tick-{v + 1}", tick(v))
-    write("ready", ready())
+    # ready.wav is a recorded sound chosen for the "Copy ready" moment, not rendered here.
     write("failed", failed())
     write("removed", removed())
     for f in sorted(OUT.glob("*.wav")):
