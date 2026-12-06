@@ -1,44 +1,92 @@
 #!/usr/bin/env python3
-"""ZIRCON one-command patcher.
+"""Zircon patcher: make a patched copy of your own decrypted IPA.
 
-    zircon patch <your-decrypted.ipa> [-o out.ipa]
     zircon list
+    zircon inspect App.ipa [--json]
+    zircon patch App.ipa [-o Out.ipa] [--replace] [--json]
 
-Looks the app up in ZIRCON's profiles (bundle id + version), checks that the
-binaries are the exact build the profile was made for, applies the profile's
-small byte patches, adds the ZIRCON compatibility frameworks, re-signs with
-ldid and writes a TrollStore-ready IPA.  Pure Python 3 + ldid: runs on macOS,
-Linux and on a jailbroken iPhone.
+A profile (profiles/<app>/<app>-<version>.patch.json) describes one exact
+app build: the bytes Zircon changes and the compatibility frameworks it adds.
+The original IPA is only read. The copy is written beside the output under a
+temporary name and renamed once it has been checked.
 
-It refuses encrypted (FairPlay) binaries; decrypt your own copy first.
+Runs on Python 3.9+ with ldid: macOS, Linux, or a rootless jailbroken iPhone.
 """
 from __future__ import annotations
 
-import argparse, hashlib, json, os, plistlib, shutil, stat, struct, subprocess, sys, tempfile, zipfile
+import argparse
+import hashlib
+import json
+import os
+import plistlib
+import shutil
+import signal
+import stat
+import struct
+import subprocess
+import sys
+import tempfile
+import zipfile
 from pathlib import Path
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 HERE = Path(__file__).resolve().parent
 SEARCH = [Path(os.environ["ZIRCON_HOME"])] if os.environ.get("ZIRCON_HOME") else []
 SEARCH += [HERE, HERE.parent / "share" / "zircon", Path("/var/jb/usr/share/zircon"), HERE.parent]
 
+# Exit codes are part of the interface used by Zircon.app.
+EXIT_USAGE, EXIT_UNREADABLE, EXIT_UNSUPPORTED, EXIT_NO_SPACE, EXIT_INTERRUPTED, EXIT_TOOLING = 2, 3, 4, 5, 6, 7
 
-def die(msg: str) -> "None":
-    print(f"zircon: {msg}", file=sys.stderr)
-    sys.exit(1)
+OUTCOME_LABELS = {"opened": "Opened", "crashes": "Crashes at launch"}
+ENV_LABELS = {"device": "on device", "simulator": "in simulator"}
 
 
-def profiles() -> list[dict]:
-    out, seen = [], set()
+class Stop(Exception):
+    def __init__(self, code: int, message: str, **details):
+        super().__init__(message)
+        self.code, self.message, self.details = code, message, details
+
+
+class Reporter:
+    def __init__(self, as_json: bool):
+        self.as_json = as_json
+
+    def emit(self, kind: str, text: str = "", **data) -> None:
+        if self.as_json:
+            print(json.dumps({"event": kind, "text": text, **data}), flush=True)
+        elif text:
+            print(("✓ " if kind == "finished" else "• ") + text, flush=True)
+
+    def phase(self, name: str) -> None:
+        self.emit("phase", name, phase=name)
+
+
+# ---- profiles --------------------------------------------------------------
+def load_profiles() -> list[dict]:
+    found, seen = [], set()
     for base in SEARCH:
-        for p in sorted((base / "profiles").glob("*/*.patch.json")):
-            if p.name in seen:
+        for path in sorted((base / "profiles").glob("*/*.patch.json")):
+            if path.name in seen:
                 continue
-            seen.add(p.name)
-            d = json.loads(p.read_text())
-            d["_path"] = p
-            out.append(d)
-    return out
+            seen.add(path.name)
+            profile = json.loads(path.read_text())
+            profile["file"] = path.name
+            found.append(profile)
+    return found
+
+
+def status_label(profile: dict) -> str:
+    """Strongest observed result, worded so 'profile available' never reads as 'works'."""
+    results = profile.get("record", {}).get("results", [])
+    for env in ("device", "simulator"):
+        for r in results:
+            if r["env"] == env:
+                return f"{OUTCOME_LABELS.get(r['outcome'], r['outcome'])} {ENV_LABELS[env]}"
+    return "Profile available"
+
+
+def find_profile(bundle_id: str, version: str) -> dict | None:
+    return next((p for p in load_profiles() if p["bundle_id"] == bundle_id and p["version"] == version), None)
 
 
 def framework_dir(name: str) -> Path:
@@ -47,16 +95,25 @@ def framework_dir(name: str) -> Path:
                      *(base / "library" / "adapters").glob(f"*/build/device/{name}.framework")):
             if (cand / name).is_file():
                 return cand
-    die(f"framework {name} not found; download the ZIRCON frameworks release or set ZIRCON_HOME")
+    raise Stop(EXIT_TOOLING, f"The component {name} is missing. Reinstall Zircon to restore it.")
 
 
-# ---- Mach-O helpers (thin 64-bit only) ---------------------------------
-def macho_info(data: bytes) -> dict:
-    if struct.unpack_from("<I", data)[0] != 0xFEEDFACF:
+def framework_version(path: Path) -> str:
+    try:
+        return plistlib.loads((path / "Info.plist").read_bytes()).get("CFBundleShortVersionString", "unknown")
+    except (OSError, plistlib.InvalidFileException):
+        return "unknown"
+
+
+# ---- Mach-O (thin 64-bit) --------------------------------------------------
+def macho_header(data: bytes) -> dict:
+    if len(data) < 32 or struct.unpack_from("<I", data)[0] != 0xFEEDFACF:
         return {}
     ncmds = struct.unpack_from("<I", data, 16)[0]
-    off, info = 32, {"codesig": len(data), "cryptid": 0}
+    off, info = 32, {"codesig": None, "codesig_size": 0, "cryptid": 0}
     for _ in range(ncmds):
+        if off + 8 > len(data):
+            break
         cmd, size = struct.unpack_from("<II", data, off)
         if cmd == 0x1D:                       # LC_CODE_SIGNATURE
             info["codesig"], info["codesig_size"] = struct.unpack_from("<II", data, off + 8)
@@ -66,165 +123,333 @@ def macho_info(data: bytes) -> dict:
     return info
 
 
-def is_macho(p: Path) -> bool:
+def is_macho(path: Path) -> bool:
     try:
-        with open(p, "rb") as f:
+        with open(path, "rb") as f:
             return f.read(4) in (b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca")
     except OSError:
         return False
 
 
+def sha256_prefix(f, size: int) -> str:
+    digest, left = hashlib.sha256(), size
+    while left:
+        chunk = f.read(min(left, 1 << 22))
+        if not chunk:
+            break
+        digest.update(chunk)
+        left -= len(chunk)
+    return digest.hexdigest()
+
+
 def patch_binary(path: Path, spec: dict, rel: str) -> None:
-    """Patch in place, streaming, so 400 MB binaries are fine on a phone."""
+    """Edit in place and stream the hash, so a 400 MB binary fits in a phone's memory."""
     with open(path, "r+b") as f:
-        info = macho_info(f.read(1 << 20))
-        if not info:
-            die(f"{rel}: not a thin arm64 Mach-O")
-        if info["cryptid"]:
-            die(f"{rel} is encrypted (FairPlay). ZIRCON only works on your own decrypted copy.")
+        header = macho_header(f.read(1 << 20))
+        if not header:
+            raise Stop(EXIT_UNSUPPORTED, f"{rel} is not a 64-bit iOS binary this profile can patch.")
+        if header["cryptid"]:
+            raise Stop(EXIT_UNSUPPORTED, f"{rel} is still encrypted. Zircon needs your own decrypted IPA.")
         size = spec["body_size"]
-        if info["codesig"] != size:
-            die(f"{rel}: this is not the build the profile was made for (size differs)")
-        for off, before, after in spec["patches"]:
+        if header["codesig"] != size:
+            raise Stop(EXIT_UNSUPPORTED, f"{rel} differs from the build this profile was made for.")
+        for off, before, _after in spec["patches"]:
             f.seek(off)
             if f.read(len(before) // 2) != bytes.fromhex(before):
-                die(f"{rel}: unexpected bytes at {off:#x}; this is a different build of the app")
+                raise Stop(EXIT_UNSUPPORTED, f"{rel} differs from the build this profile was made for.",
+                           offset=off)
         for off, _before, after in spec["patches"]:
             f.seek(off)
             f.write(bytes.fromhex(after))
         f.seek(0)
-        h, left = hashlib.sha256(), size
-        while left:
-            chunk = f.read(min(left, 1 << 22))
-            h.update(chunk)
-            left -= len(chunk)
-        if h.hexdigest() != spec["patched_sha256"]:
-            die(f"{rel}: result does not match the profile; refusing to continue")
-        # keep the file as long as its new header says; ldid rebuilds the signature
+        if sha256_prefix(f, size) != spec["patched_sha256"]:
+            raise Stop(EXIT_UNSUPPORTED, f"{rel} did not match the profile after patching.")
         f.seek(0)
-        new = macho_info(f.read(1 << 20))
+        new_header = macho_header(f.read(1 << 20))
+        # ldid rewrites the signature; leave the file as long as the new header says.
         f.truncate(size)
         f.seek(size)
-        f.write(b"\0" * new.get("codesig_size", 0))
+        f.write(b"\0" * new_header["codesig_size"])
 
 
-def ldid(*args: str) -> subprocess.CompletedProcess:
-    exe = shutil.which("ldid") or ("/var/jb/usr/bin/ldid" if Path("/var/jb/usr/bin/ldid").exists() else None)
+# ---- signing ---------------------------------------------------------------
+def ldid_path() -> str:
+    exe = shutil.which("ldid") or next((p for p in ("/var/jb/usr/bin/ldid",) if Path(p).exists()), None)
     if not exe:
-        die("ldid not found (macOS: brew install ldid; iPhone: install ldid from Sileo)")
-    return subprocess.run([exe, *args], capture_output=True)
+        raise Stop(EXIT_TOOLING, "ldid is missing. On a Mac: brew install ldid. On iPhone: reinstall Zircon.")
+    return exe
 
 
 def machos(app: Path) -> list[Path]:
     return [p for p in app.rglob("*") if p.is_file() and not p.is_symlink() and is_macho(p)]
 
 
-def read_entitlements(app: Path) -> dict[Path, bytes]:
-    """Entitlements of every Mach-O, read before anything is modified."""
-    return {p: ldid("-e", str(p)).stdout for p in machos(app)}
+def read_entitlements(app: Path, ldid: str) -> dict[Path, bytes]:
+    return {p: subprocess.run([ldid, "-e", str(p)], capture_output=True).stdout for p in machos(app)}
 
 
-def sign_app(app: Path, entitlements: dict[Path, bytes]) -> None:
-    # inside-out: deepest paths first, so bundles are signed after their contents
+def sign(app: Path, ldid: str, entitlements: dict[Path, bytes]) -> None:
+    # Deepest paths first so a bundle is signed after everything inside it.
     for p in sorted(machos(app), key=lambda p: len(p.parts), reverse=True):
         ents = entitlements.get(p, b"")
+        args = [ldid, "-S", str(p)]
         if ents.strip():
-            with tempfile.NamedTemporaryFile(suffix=".plist", delete=False) as t:
-                t.write(ents)
-            r = ldid(f"-S{t.name}", str(p))
-            os.unlink(t.name)
-        else:
-            r = ldid("-S", str(p))
-        if r.returncode:
-            die(f"ldid failed on {p.relative_to(app)}: {r.stderr.decode(errors='replace').strip()}")
+            ent_file = p.with_name(p.name + ".zircon-ents.plist")
+            ent_file.write_bytes(ents)
+            args = [ldid, f"-S{ent_file}", str(p)]
+        try:
+            result = subprocess.run(args, capture_output=True)
+        finally:
+            if ents.strip():
+                ent_file.unlink()
+        if result.returncode:
+            raise Stop(EXIT_TOOLING, f"Signing {p.relative_to(app)} failed: "
+                       f"{result.stderr.decode(errors='replace').strip()}")
 
 
-# ---- IPA I/O -------------------------------------------------------------
-def unzip(ipa: Path, dest: Path) -> None:
-    with zipfile.ZipFile(ipa) as z:
-        for m in z.infolist():
-            target = (dest / m.filename).resolve()
-            if not str(target).startswith(str(dest.resolve())):
-                die(f"unsafe path in IPA: {m.filename}")
-            mode = m.external_attr >> 16
-            if stat.S_ISLNK(mode):
-                os.makedirs(target.parent, exist_ok=True)
-                os.symlink(z.read(m).decode(), target)
-                continue
-            z.extract(m, dest)
-            if mode & 0o111 and not m.is_dir():
-                os.chmod(target, 0o755)
+# ---- archives --------------------------------------------------------------
+def open_ipa(ipa: Path) -> zipfile.ZipFile:
+    try:
+        return zipfile.ZipFile(ipa)
+    except (OSError, zipfile.BadZipFile) as e:
+        raise Stop(EXIT_UNREADABLE, "Zircon couldn't read this archive. Choose the original IPA and try again.",
+                   cause=str(e)) from e
 
 
-def zipdir(root: Path, out: Path) -> None:
+def app_root(names: list[str]) -> str:
+    roots = {n.split("/")[1] for n in names if n.startswith("Payload/") and n.count("/") >= 2
+             and n.split("/")[1].endswith(".app")}
+    if len(roots) != 1:
+        raise Stop(EXIT_UNREADABLE, "This archive doesn't contain exactly one app in Payload/.")
+    return "Payload/" + roots.pop()
+
+
+def read_app_info(z: zipfile.ZipFile) -> dict:
+    root = app_root(z.namelist())
+    try:
+        info = plistlib.loads(z.read(f"{root}/Info.plist"))
+        executable = info["CFBundleExecutable"]
+        with z.open(f"{root}/{executable}") as f:
+            header = macho_header(f.read(1 << 20))
+    except (KeyError, plistlib.InvalidFileException, zipfile.BadZipFile) as e:
+        raise Stop(EXIT_UNREADABLE, "Zircon couldn't read the app's Info.plist or executable.", cause=str(e)) from e
+    body_sha = None
+    if header.get("codesig"):
+        with z.open(f"{root}/{executable}") as f:
+            body_sha = sha256_prefix(f, header["codesig"])
+    return {"root": root, "name": info.get("CFBundleDisplayName") or info.get("CFBundleName") or executable,
+            "bundle_id": info.get("CFBundleIdentifier"), "version": info.get("CFBundleShortVersionString"),
+            "build": info.get("CFBundleVersion"), "minimum_ios": info.get("MinimumOSVersion"),
+            "executable": executable, "encrypted": bool(header.get("cryptid")), "binary_sha256": body_sha,
+            "binary_ok": bool(header)}
+
+
+def extract(z: zipfile.ZipFile, dest: Path) -> None:
+    base = dest.resolve()
+    for member in z.infolist():
+        target = (dest / member.filename).resolve()
+        if base not in target.parents and target != base:
+            raise Stop(EXIT_UNREADABLE, "This archive contains a path outside its own folder.")
+        mode = member.external_attr >> 16
+        if stat.S_ISLNK(mode):
+            target.parent.mkdir(parents=True, exist_ok=True)
+            os.symlink(z.read(member).decode(), target)
+            continue
+        z.extract(member, dest)
+        if mode & 0o111 and not member.is_dir():
+            os.chmod(target, 0o755)
+
+
+def write_zip(root: Path, out: Path) -> None:
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
         for p in sorted(root.rglob("*")):
             arc = str(p.relative_to(root))
             if p.is_symlink():
-                zi = zipfile.ZipInfo(arc); zi.external_attr = (0o120755 << 16)
-                z.writestr(zi, os.readlink(p))
+                info = zipfile.ZipInfo(arc)
+                info.external_attr = 0o120755 << 16
+                z.writestr(info, os.readlink(p))
             elif p.is_file():
                 z.write(p, arc)
 
 
-# ---- commands ------------------------------------------------------------
-def cmd_list(_a) -> None:
-    ps = profiles()
-    if not ps:
-        die("no profiles found")
-    for p in ps:
-        print(f"{p['name']:<12} {p['version']:<16} {p['status']:<13} iOS {p['min_os']}+  ({p['bundle_id']})")
+def check_copy(out: Path, executable: str) -> None:
+    with open_ipa(out) as z:
+        root = app_root(z.namelist())
+        with z.open(f"{root}/{executable}") as f:
+            if not macho_header(f.read(1 << 20)).get("codesig"):
+                raise Stop(EXIT_TOOLING, "The copy's executable has no signature.")
 
 
-def cmd_patch(a) -> None:
-    ipa = Path(a.ipa)
-    if not ipa.is_file():
-        die(f"no such file: {ipa}")
-    with tempfile.TemporaryDirectory(prefix="zircon-") as tmp:
-        work = Path(tmp)
-        print(f"• unpacking {ipa.name}")
-        unzip(ipa, work)
-        apps = list((work / "Payload").glob("*.app"))
-        if len(apps) != 1:
-            die("expected exactly one Payload/*.app in the IPA")
-        app = apps[0]
-        info = plistlib.loads((app / "Info.plist").read_bytes())
-        bid, ver = info.get("CFBundleIdentifier"), info.get("CFBundleShortVersionString")
-        prof = next((p for p in profiles() if p["bundle_id"] == bid and p["version"] == ver), None)
-        if not prof:
-            die(f"no ZIRCON profile for {bid} {ver}. Run `zircon list` to see supported versions.")
-        print(f"• {prof['name']} {ver}: profile {prof['_path'].name} [{prof['status']}]")
-        if prof["status"] != "working":
-            print(f"  ! {prof.get('note', 'this profile is experimental')}")
-        ents = read_entitlements(app)
-        for rel, spec in prof["binaries"].items():
-            print(f"• patching {rel}")
-            patch_binary(app / rel, spec, rel)
-        for fw in prof["frameworks"]:
-            dst = app / "Frameworks" / f"{fw}.framework"
-            shutil.rmtree(dst, ignore_errors=True)
-            shutil.copytree(framework_dir(fw), dst, symlinks=True)
-            print(f"• added {fw}")
-        if prof.get("set_minimum_os"):
-            info["MinimumOSVersion"] = prof["set_minimum_os"]
-            (app / "Info.plist").write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
-        print("• signing (ldid)")
-        sign_app(app, ents)
-        out = Path(a.output) if a.output else ipa.with_name(f"{ipa.stem}_ZIRCON.ipa")
-        print(f"• writing {out}")
-        zipdir(work, out)
-    print("✓ done. Install it with TrollStore.")
+# ---- reports ---------------------------------------------------------------
+def describe(app: dict) -> dict:
+    profile = find_profile(app["bundle_id"], app["version"]) if app["bundle_id"] else None
+    report = {k: app[k] for k in ("name", "bundle_id", "version", "build", "minimum_ios", "encrypted",
+                                  "binary_sha256")}
+    if app["encrypted"]:
+        report.update(supported=False, reason="The app binary is encrypted. Use your own decrypted IPA.")
+    elif not app["binary_ok"]:
+        report.update(supported=False, reason="The app binary isn't a 64-bit iOS executable.")
+    elif not profile:
+        known = sorted(p["version"] for p in load_profiles() if p["bundle_id"] == app["bundle_id"])
+        reason = f"No profile for {app['name']} {app['version']}."
+        if known:
+            reason += " Profiles exist for " + ", ".join(known) + "."
+        report.update(supported=False, reason=reason)
+    else:
+        spec = profile["binaries"].get(app["executable"])
+        if spec and spec.get("original_sha256") != app["binary_sha256"]:
+            report.update(supported=False, profile=profile["file"],
+                          reason="This copy of the app differs from the build the profile was made for "
+                                 "(different binary hash).")
+        else:
+            report.update(supported=True, profile=profile["file"], profile_id=profile["id"],
+                          status=status_label(profile), record=profile.get("record", {}),
+                          components=profile["frameworks"], target_ios=profile.get("record", {}).get("target_ios"))
+    report["summary"] = summary(report)
+    return report
+
+
+def summary(r: dict) -> str:
+    """Plain text a user can paste into an issue; contains no local paths."""
+    lines = [f"Zircon {VERSION}", f"App: {r['name']} {r['version']} ({r['build']})", f"Bundle: {r['bundle_id']}",
+             f"Minimum iOS: {r['minimum_ios']}", f"Encrypted: {'yes' if r['encrypted'] else 'no'}",
+             f"Binary SHA-256: {r['binary_sha256']}"]
+    if r.get("supported"):
+        lines.append(f"Profile: {r['profile']}")
+    else:
+        lines += ["Phase: Checking components", f"Result: {r['reason']}"]
+    return "\n".join(lines)
+
+
+# ---- commands --------------------------------------------------------------
+def cmd_list(a, out: Reporter) -> None:
+    profiles = load_profiles()
+    if a.json:
+        print(json.dumps([{"name": p["name"], "version": p["version"], "build": p.get("build"),
+                           "bundle_id": p["bundle_id"], "status": status_label(p), "profile": p["file"],
+                           "record": p.get("record", {})} for p in profiles], indent=1))
+        return
+    for p in profiles:
+        print(f"{p['name']:<10} {p['version']:<13} {status_label(p):<28} target iOS {p['record']['target_ios']}")
+
+
+def cmd_inspect(a, out: Reporter) -> None:
+    with open_ipa(Path(a.ipa)) as z:
+        report = describe(read_app_info(z))
+    if a.json:
+        print(json.dumps(report, indent=1))
+    else:
+        print(report["summary"])
+        if report.get("supported"):
+            print(f"Status: {report['status']}\nComponents: {', '.join(report['components'])}")
+    if not report["supported"]:
+        raise SystemExit(EXIT_UNSUPPORTED)
+
+
+def cmd_patch(a, out: Reporter) -> None:
+    ipa = Path(a.ipa).resolve()
+    dest = Path(a.output).resolve() if a.output else ipa.with_name(f"{ipa.stem}_ZIRCON.ipa")
+    if dest == ipa:
+        raise Stop(EXIT_USAGE, "The copy can't replace the original IPA.")
+    if dest.exists() and not a.replace:
+        raise Stop(EXIT_USAGE, f"{dest.name} already exists. Choose another name or pass --replace.",
+                   output=str(dest))
+    ldid = ldid_path()
+
+    out.phase("Reading app")
+    with open_ipa(ipa) as z:
+        app = read_app_info(z)
+        report = describe(app)
+        if not report["supported"]:
+            raise Stop(EXIT_UNSUPPORTED, report["reason"], report=report)
+        profile = find_profile(app["bundle_id"], app["version"])
+        unpacked = sum(m.file_size for m in z.infolist())
+
+        out.phase("Checking components")
+        components = [(name, framework_dir(name)) for name in profile["frameworks"]]
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        need = unpacked + ipa.stat().st_size + (64 << 20)
+        free = shutil.disk_usage(dest.parent).free
+        if free < need:
+            raise Stop(EXIT_NO_SPACE, f"Not enough free space: Zircon needs about {need >> 20} MB "
+                       f"and {free >> 20} MB is free. The original IPA is untouched.")
+
+        # Work beside the destination so the final rename stays on one volume.
+        work = Path(tempfile.mkdtemp(prefix=".zircon-work-", dir=dest.parent))
+        partial = dest.with_name(f".{dest.name}.partial")
+        try:
+            out.phase("Unpacking")
+            extract(z, work)
+            app_dir = work / app["root"]
+            entitlements = read_entitlements(app_dir, ldid)
+
+            out.phase("Patching binaries")
+            for rel, spec in profile["binaries"].items():
+                patch_binary(app_dir / rel, spec, rel)
+
+            out.phase("Adding components")
+            for name, src in components:
+                target = app_dir / "Frameworks" / f"{name}.framework"
+                shutil.rmtree(target, ignore_errors=True)
+                shutil.copytree(src, target, symlinks=True)
+            if profile.get("set_minimum_os"):
+                plist = app_dir / "Info.plist"
+                info = plistlib.loads(plist.read_bytes())
+                info["MinimumOSVersion"] = profile["set_minimum_os"]
+                plist.write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
+
+            out.phase("Signing")
+            sign(app_dir, ldid, entitlements)
+
+            out.phase("Writing copy")
+            write_zip(work, partial)
+            out.phase("Checking copy")
+            check_copy(partial, app["executable"])
+            os.replace(partial, dest)
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+            if partial.exists():
+                partial.unlink()
+
+    out.emit("finished", f"Copy created: {dest}", output=str(dest), profile=profile["file"],
+             profile_id=profile["id"], status=status_label(profile),
+             components=[{"name": n, "version": framework_version(p)} for n, p in components])
+
+
+def interrupted(_signum, _frame):
+    raise Stop(EXIT_INTERRUPTED, "Stopped. The original IPA is untouched and no copy was saved.")
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(prog="zircon", description="Run newer iOS apps on iOS 16.")
+    ap = argparse.ArgumentParser(prog="zircon", description="Make a patched copy of your own decrypted IPA.")
     ap.add_argument("--version", action="version", version=f"zircon {VERSION}")
-    sub = ap.add_subparsers(dest="cmd", required=True)
-    p = sub.add_parser("patch", help="patch your decrypted IPA"); p.add_argument("ipa"); p.add_argument("-o", "--output")
-    p.set_defaults(fn=cmd_patch)
-    sub.add_parser("list", help="show supported apps").set_defaults(fn=cmd_list)
+    sub = ap.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("list", help="show the app builds Zircon has profiles for")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(run=cmd_list)
+    p = sub.add_parser("inspect", help="check an IPA against the profiles without writing anything")
+    p.add_argument("ipa")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(run=cmd_inspect)
+    p = sub.add_parser("patch", help="write a patched copy of an IPA")
+    p.add_argument("ipa")
+    p.add_argument("-o", "--output")
+    p.add_argument("--replace", action="store_true", help="overwrite an existing output file")
+    p.add_argument("--json", action="store_true", help="one JSON event per line, for Zircon.app")
+    p.set_defaults(run=cmd_patch)
     a = ap.parse_args()
-    a.fn(a)
+
+    out = Reporter(getattr(a, "json", False))
+    signal.signal(signal.SIGTERM, interrupted)
+    signal.signal(signal.SIGINT, interrupted)
+    try:
+        a.run(a, out)
+    except Stop as stop:
+        if out.as_json:
+            out.emit("failed", stop.message, code=stop.code, **stop.details)
+        else:
+            print(f"zircon: {stop.message}", file=sys.stderr)
+        raise SystemExit(stop.code)
 
 
 if __name__ == "__main__":

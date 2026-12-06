@@ -1,0 +1,2 @@
+{"name": "Sample", "id": "TEST-SAMPLE-1.0", "min_os": "15.0",
+ "record": {"target_ios": "16.1.2", "results": [], "issues": [{"text": "Test fixture only; not shipped in the package."}]}}

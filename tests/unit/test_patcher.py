@@ -1,0 +1,105 @@
+"""End-to-end tests for patcher/zircon against the sample-app fixture.
+
+Needs Xcode (to build the fixture) and ldid. Set ZIRCON_TEST_PYTHON to run the
+patcher under another interpreter, e.g. the Python 3.9 that Procursus ships.
+"""
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+FIXTURE = REPO / "tests" / "fixtures" / "sample-app"
+PATCHER = REPO / "patcher" / "zircon"
+PYTHON = os.environ.get("ZIRCON_TEST_PYTHON", sys.executable)
+
+
+def sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+@unittest.skipUnless(shutil.which("xcrun") and shutil.which("ldid"), "needs Xcode and ldid")
+class PatcherTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = Path(tempfile.mkdtemp(prefix="zircon-test-"))
+        build = cls.tmp / "fixture"
+        subprocess.run(["zsh", str(FIXTURE / "build.sh"), str(build)], check=True, capture_output=True)
+        home = cls.tmp / "home"
+        subprocess.run([sys.executable, "-I", str(REPO / "tools" / "make_patch_profile.py"),
+                        str(build / "original/Payload/Sample.app"), str(build / "patched/Payload/Sample.app"),
+                        str(FIXTURE / "meta.json"), str(home / "profiles/sample/sample-1.0.patch.json")],
+                       check=True, capture_output=True)
+        cls.env = {**os.environ, "ZIRCON_HOME": str(home)}
+        cls.supported = build / "Sample-1.0.ipa"
+        cls.newer = build / "Sample-1.1.ipa"
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def zircon(self, *args):
+        return subprocess.run([PYTHON, "-I", str(PATCHER), *map(str, args)], env=self.env,
+                              capture_output=True, text=True)
+
+    def events(self, result):
+        return [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
+
+    def test_inspect_known_build(self):
+        r = self.zircon("inspect", self.supported, "--json")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        report = json.loads(r.stdout)
+        self.assertTrue(report["supported"])
+        self.assertEqual(report["profile_id"], "TEST-SAMPLE-1.0")
+        self.assertEqual(report["status"], "Profile available")
+        self.assertNotIn(str(self.tmp), report["summary"])
+
+    def test_inspect_unknown_build(self):
+        r = self.zircon("inspect", self.newer, "--json")
+        self.assertEqual(r.returncode, 4)
+        report = json.loads(r.stdout)
+        self.assertFalse(report["supported"])
+        self.assertIn("Profiles exist for 1.0", report["reason"])
+
+    def test_patch_writes_checked_copy_and_keeps_original(self):
+        before = sha256(self.supported)
+        out = self.tmp / "out" / "Sample_ZIRCON.ipa"
+        r = self.zircon("patch", self.supported, "-o", out, "--json")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        events = self.events(r)
+        self.assertEqual(events[-1]["event"], "finished")
+        self.assertEqual([e["phase"] for e in events if e["event"] == "phase"][0], "Reading app")
+        self.assertEqual(sha256(self.supported), before)
+        with zipfile.ZipFile(out) as z:
+            names = z.namelist()
+            self.assertIn(b"ZIRCON-FIXTURE-PATCHED!", z.read("Payload/Sample.app/Sample"))
+        self.assertTrue(any("ZirconLibcxxCompat.framework/ZirconLibcxxCompat" in n for n in names))
+        self.assertEqual(sorted(p.name for p in out.parent.iterdir()), ["Sample_ZIRCON.ipa"])
+
+        again = self.zircon("patch", self.supported, "-o", out)
+        self.assertEqual(again.returncode, 2)
+        self.assertEqual(self.zircon("patch", self.supported, "-o", out, "--replace").returncode, 0)
+
+    def test_unknown_build_produces_no_file(self):
+        out = self.tmp / "unsupported" / "Sample_ZIRCON.ipa"
+        r = self.zircon("patch", self.newer, "-o", out, "--json")
+        self.assertEqual(r.returncode, 4)
+        self.assertEqual(self.events(r)[-1]["event"], "failed")
+        self.assertFalse(out.exists())
+
+    def test_unreadable_archive(self):
+        bad = self.tmp / "bad.ipa"
+        bad.write_text("not a zip")
+        r = self.zircon("patch", bad, "-o", self.tmp / "bad-out.ipa", "--json")
+        self.assertEqual(r.returncode, 3)
+        self.assertIn("couldn't read this archive", self.events(r)[-1]["text"])
+
+
+if __name__ == "__main__":
+    unittest.main()

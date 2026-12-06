@@ -2,10 +2,38 @@
  "name": "Claude",
  "bundle_id": "com.anthropic.claude",
  "version": "1.261123.51",
- "status": "experimental",
- "note": "Claude opens in the iOS 16.1 simulator but currently crashes at launch on real devices. Fix in progress.",
+ "build": "45472006560",
+ "id": "ZIR-PATCH-0006",
  "min_os": "16.1",
  "set_minimum_os": "16.1",
+ "record": {
+  "target_ios": "16.1.2",
+  "results": [
+   {
+    "env": "simulator",
+    "outcome": "opened",
+    "detail": "Opened 3 of 3 launches, signed out",
+    "device": "iOS Simulator",
+    "ios": "16.1",
+    "date": "2026-12-03",
+    "source": "maintainer test"
+   },
+   {
+    "env": "device",
+    "outcome": "crashes",
+    "detail": "Crashes at launch every time, including after a clean reinstall",
+    "device": "iPhone13,4",
+    "ios": "16.1.2 (20B110)",
+    "date": "2026-12-03",
+    "source": "owner report with crash log"
+   }
+  ],
+  "issues": [
+   {
+    "text": "Launch crash on device while building a key path for UserDataTrainingConsent; under investigation."
+   }
+  ]
+ },
  "frameworks": [
   "ZirconActivityKitCompat",
   "ZirconLibcxxCompat",

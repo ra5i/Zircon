@@ -4,7 +4,8 @@ decrypted .app and the ZIRCON-patched .app of the same build.
 
     make_patch_profile.py ORIGINAL.app PATCHED.app META.json OUT.patch.json
 
-META.json: {"name", "status", "note", "min_os", "set_minimum_os"}.
+META.json: {"name", "id", "min_os", "set_minimum_os", "record"}; "record" holds
+the evidence shown to users (results by environment, known issues).
 Only Mach-O files whose content (excluding the code signature) differs are
 recorded, as (offset, before, after) byte runs; nothing else of the app is
 stored.  ZIRCON frameworks present in PATCHED.app are listed by name.
@@ -41,8 +42,8 @@ orig, patched, meta, dest = map(Path, sys.argv[1:5])
 m = json.loads(meta.read_text())
 info = plistlib.loads((orig / "Info.plist").read_bytes())
 prof = {"name": m["name"], "bundle_id": info["CFBundleIdentifier"], "version": info["CFBundleShortVersionString"],
-        "status": m["status"], "note": m.get("note", ""), "min_os": m["min_os"],
-        "set_minimum_os": m.get("set_minimum_os"), "frameworks": [], "binaries": {}}
+        "build": info.get("CFBundleVersion"), "id": m["id"], "min_os": m["min_os"],
+        "set_minimum_os": m.get("set_minimum_os"), "record": m["record"], "frameworks": [], "binaries": {}}
 for f in sorted(patched.rglob("*")):
     rel = f.relative_to(patched)
     if f.is_dir() and f.suffix == ".framework" and f.name.startswith("Zircon"):

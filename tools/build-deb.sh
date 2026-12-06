@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Build the rootless ZIRCON .deb (patcher + profiles + prebuilt frameworks).
+# Build the rootless Zircon .deb: Zircon.app, the zircon command, profiles and prebuilt frameworks.
 # Usage: zsh tools/build-deb.sh [out-dir]      (default: dist/)
 set -euo pipefail
 R=${0:A:h:h}; cd $R
@@ -13,16 +13,19 @@ for d in profiles/*/; do
   mkdir -p $P/usr/share/zircon/profiles/${d:t}; cp $d*.patch.json $P/usr/share/zircon/profiles/${d:t}/
 done
 for fw in library/adapters/*/build/device/*.framework; do ditto $fw $P/usr/share/zircon/frameworks/${fw:t}; done
+mkdir -p $P/Applications
+zsh app/build.sh device $R/$ST/app >/dev/null; ditto $ST/app/Zircon.app $P/Applications/Zircon.app; rm -rf $ST/app
+for s in postinst prerm; do cp tools/deb/$s $ST/DEBIAN/$s; chmod 755 $ST/DEBIAN/$s; done
 cat > $ST/DEBIAN/control <<C
 Package: io.github.ra5i.zircon
-Name: ZIRCON
+Name: Zircon
 Version: $V
 Architecture: iphoneos-arm64
-Description: Run newer iOS apps on iOS 16. Patch your own decrypted IPA on the phone, then install it with TrollStore.
+Description: Patch your own decrypted IPA so newer Claude and Instagram builds open on iOS 16. Open Zircon, choose the IPA, then install the copy with TrollStore.
 Maintainer: ra5i
 Author: ra5i
 Section: Utilities
-Depends: python3, ldid
+Depends: python3, ldid, uikittools
 Homepage: https://github.com/ra5i/Zircon
 Depiction: https://ra5i.github.io/Zircon/depiction/io.github.ra5i.zircon.html
 SileoDepiction: https://ra5i.github.io/Zircon/depiction/io.github.ra5i.zircon.json

@@ -17,7 +17,9 @@ def load(p):
 
 class T(unittest.TestCase):
     def setUp(self):
-        self.profiles = {p: load(p) for p in glob.glob(str(REPO / "profiles/*/*.json"))}
+        self.profiles = {p: load(p) for p in glob.glob(str(REPO / "profiles/*/*.json"))
+                         if not p.endswith(".patch.json")}
+        self.patch_profiles = {p: load(p) for p in glob.glob(str(REPO / "profiles/*/*.patch.json"))}
         self.components = {load(p)["id"]: load(p) for p in glob.glob(str(REPO / "library/adapters/*/component.json"))}
 
     def test_profiles_validate(self):
@@ -55,6 +57,16 @@ class T(unittest.TestCase):
             if v["state"] == "validated":
                 with self.subTest(profile=p):
                     self.assertTrue(any(e["result"] == "PASS" and "device" in e["test"] for e in v["evidence"]))
+
+
+    def test_patch_profiles_validate(self):
+        schema = load(REPO / "schemas/patch-profile.schema.json")
+        for p, v in self.patch_profiles.items():
+            with self.subTest(profile=p):
+                jsonschema.validate(v, schema)
+                declared = "".join(Path(c).read_text() for c in glob.glob(str(REPO / "library/adapters/*/component.json")))
+                for name in v["frameworks"]:
+                    self.assertIn(f'"{name}', declared, f"{name} is not a library component")
 
 
 if __name__ == "__main__":

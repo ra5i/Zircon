@@ -1,0 +1,149 @@
+{
+ "name": "Instagram",
+ "bundle_id": "com.burbn.instagram",
+ "version": "412.0.0",
+ "build": "859471633",
+ "id": "ZIR-PATCH-0001",
+ "min_os": "16.1",
+ "set_minimum_os": null,
+ "record": {
+  "target_ios": "16.1.2",
+  "results": [
+   {
+    "env": "device",
+    "outcome": "opened",
+    "detail": "Owner reported it working; features tested not itemised",
+    "device": "not recorded",
+    "ios": "16.1.2",
+    "date": "2026-11-28",
+    "source": "owner report"
+   }
+  ],
+  "issues": [
+   {
+    "text": "Freeze after cancelling a back gesture in a chat with an animated theme. Reported, not reproduced; patched build not recorded.",
+    "link": "https://github.com/ra5i/Zircon/issues/1"
+   },
+   {
+    "text": "The device result came from a copy built with an earlier ZirconActivityKitCompat. The packaged build exports the same symbols plus more; it has not been tested on a phone with this app yet."
+   }
+  ]
+ },
+ "frameworks": [
+  "ZirconActivityKitCompat"
+ ],
+ "binaries": {
+  "Instagram": {
+   "body_size": 238695840,
+   "original_sha256": "682b732a6df260c87064e99829008366f83b45459eeee01c56423222d88367c6",
+   "patched_sha256": "e1b342ca97285ca630467a94482b4117a14b948b76d2d9e3847f4ff6cf9da3fb",
+   "patches": [
+    [
+     16,
+     "a100000048",
+     "a2000000a8"
+    ],
+    [
+     4593,
+     "80a7",
+     "0052"
+    ],
+    [
+     4608,
+     "d04ca7",
+     "20ed51"
+    ],
+    [
+     16484,
+     "30d75c0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+     "807707000c00000060000000180000000200000000000100000001004072706174682f5a6972636f6e41637469766974794b6974436f6d7061742e6672616d65776f726b2f5a6972636f6e41637469766974794b6974436f6d706174"
+    ],
+    [
+     233869168,
+     "59bec8080000000059",
+     "91bec8080000000091"
+    ],
+    [
+     233869208,
+     "59",
+     "91"
+    ],
+    [
+     233869336,
+     "59",
+     "91"
+    ],
+    [
+     233869512,
+     "59",
+     "91"
+    ],
+    [
+     233883080,
+     "59",
+     "91"
+    ],
+    [
+     233883632,
+     "59",
+     "91"
+    ],
+    [
+     233898288,
+     "59",
+     "91"
+    ],
+    [
+     234112992,
+     "59",
+     "91"
+    ],
+    [
+     236105615,
+     "59",
+     "91"
+    ],
+    [
+     236105631,
+     "59",
+     "91"
+    ],
+    [
+     236105647,
+     "59",
+     "91"
+    ],
+    [
+     236105663,
+     "59",
+     "91"
+    ],
+    [
+     236105679,
+     "59",
+     "91"
+    ],
+    [
+     236106047,
+     "59",
+     "91"
+    ],
+    [
+     236106143,
+     "59",
+     "91"
+    ],
+    [
+     236106159,
+     "59",
+     "91"
+    ],
+    [
+     236106175,
+     "59",
+     "91"
+    ]
+   ]
+  }
+ }
+}

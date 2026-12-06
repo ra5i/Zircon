@@ -1,0 +1,12 @@
+<!doctype html>
+<!-- Renders still images of the site's hero for the README and the no-script fallback: tools/render-art.sh -->
+<meta charset="utf-8">
+<style>html,body{margin:0;background:transparent}.art{border-radius:var(--r);overflow:hidden}canvas{display:block;width:100%;height:100%}</style>
+<div class="art"><canvas data-lens data-still></canvas></div>
+<script>
+  const q = new URLSearchParams(location.search), box = document.querySelector(".art");
+  box.style.width = (q.get("w") || 1280) + "px";
+  box.style.height = (q.get("h") || 520) + "px";
+  box.style.setProperty("--r", (q.get("r") || 0) + "px");
+</script>
+<script src="../site/hero.js"></script>

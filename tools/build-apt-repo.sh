@@ -11,9 +11,9 @@ xz -kf9 Packages; bzip2 -kf9 Packages
 python3 -I - <<'P'
 import hashlib, os, time
 files = ["Packages", "Packages.xz", "Packages.bz2"]
-lines = ["Origin: ZIRCON", "Label: ZIRCON", "Suite: stable", "Version: 1.0", "Codename: ios",
+lines = ["Origin: Zircon", "Label: Zircon", "Suite: stable", "Version: 1.0", "Codename: ios",
          "Architectures: iphoneos-arm64", "Components: main",
-         "Description: Run newer iOS apps on iOS 16 - github.com/ra5i/Zircon",
+         "Description: Zircon.app and patch profiles for running newer app builds on iOS 16",
          "Date: " + time.strftime("%a, %d %b %Y %H:%M:%S UTC", time.gmtime())]
 for algo, name in (("md5", "MD5Sum"), ("sha256", "SHA256")):
     lines.append(name + ":")

@@ -1,0 +1,41 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Zircon patch profile",
+ "description": "One exact app build: the bytes patcher/zircon changes, the frameworks it adds, and the evidence shown to users.",
+ "type": "object",
+ "required": ["name", "bundle_id", "version", "build", "id", "min_os", "record", "frameworks", "binaries"],
+ "additionalProperties": false,
+ "properties": {
+  "name": {"type": "string"},
+  "bundle_id": {"type": "string"},
+  "version": {"type": "string"},
+  "build": {"type": ["string", "null"]},
+  "id": {"type": "string"},
+  "min_os": {"type": "string"},
+  "set_minimum_os": {"type": ["string", "null"]},
+  "frameworks": {"type": "array", "items": {"type": "string", "pattern": "^Zircon"}},
+  "record": {
+   "type": "object", "required": ["target_ios", "results", "issues"], "additionalProperties": false,
+   "properties": {
+    "target_ios": {"type": "string"},
+    "results": {"type": "array", "items": {
+     "type": "object", "additionalProperties": false,
+     "required": ["env", "outcome", "detail", "device", "ios", "date", "source"],
+     "properties": {
+      "env": {"enum": ["device", "simulator"]},
+      "outcome": {"enum": ["opened", "crashes"]},
+      "detail": {"type": "string"}, "device": {"type": "string"}, "ios": {"type": "string"},
+      "date": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"}, "source": {"type": "string"}}}},
+    "issues": {"type": "array", "items": {
+     "type": "object", "required": ["text"], "additionalProperties": false,
+     "properties": {"text": {"type": "string"}, "link": {"type": "string"}}}}}},
+  "binaries": {"type": "object", "minProperties": 1, "additionalProperties": {
+   "type": "object", "required": ["body_size", "original_sha256", "patched_sha256", "patches"], "additionalProperties": false,
+   "properties": {
+    "body_size": {"type": "integer"},
+    "original_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "patched_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "patches": {"type": "array", "items": {"type": "array", "prefixItems": [
+     {"type": "integer"}, {"type": "string"}, {"type": "string"}], "minItems": 3, "maxItems": 3}}}}}
+ }
+}
