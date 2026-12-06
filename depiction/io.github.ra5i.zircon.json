@@ -24,7 +24,7 @@
     {
      "class": "DepictionTableTextView",
      "title": "Version",
-     "text": "0.4.0"
+     "text": "0.5.0"
     },
     {
      "class": "DepictionTableTextView",
@@ -54,7 +54,7 @@
    "views": [
     {
      "class": "DepictionMarkdownView",
-     "markdown": "**0.4.0**\n\n- Builds without a profile are patched automatically when they use a symbol Zircon provides.\n- Patching copies untouched files as they are, which makes it several times faster.\n- Packages for rootful and roothide jailbreaks.\n- The app shows the exact error when the patcher can't start."
+     "markdown": "**0.5.0**\n\n- New Patcher and Settings tabs. Each step of a patch shows as a circle that fills with a checkmark.\n- Debug mode shows the patcher's output and the full error. Every run is saved in Documents/Zircon/Logs, and Settings can open, share or delete the logs.\n- Unexpected errors now name the exact cause instead of \"Patching stopped unexpectedly\".\n- The package is now com.ra5i.zircon. Installs of io.github.ra5i.zircon move to it on upgrade.\n- Redesigned website."
     }
    ]
   }

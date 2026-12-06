@@ -4,26 +4,30 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Zircon 0.4.0</title>
+<title>Zircon 0.5.0</title>
 <style>
   :root { --text: #111214; --text-2: #55585d; --line: #d8dadd; --page: #f7f7f5; color-scheme: light dark; }
   @media (prefers-color-scheme: dark) { :root { --text: #f2f2ef; --text-2: #a9acb1; --line: #303236; --page: #111214; } }
   body { margin: 0; padding: 1rem; background: var(--page); color: var(--text); font: 1rem/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
   h2 { font-size: 1rem; margin: 1.5rem 0 0.5rem; }
-  p, li span { color: var(--text-2); }
+  p { color: var(--text-2); }
   ul { list-style: none; padding: 0; margin: 0; }
-  li { display: grid; padding: 0.5rem 0; border-top: 1px solid var(--line); }
+  .app { padding: 0.6rem 0; border-top: 1px solid var(--line); }
+  .app h3 { font-size: 1rem; margin: 0 0 0.3rem; }
+  .builds li { display: flex; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; font-size: 0.9rem; }
+  .v { color: var(--text-2); font-family: ui-monospace, Menlo, monospace; }
+  .chip { font-weight: 600; } .chip.ok { color: #2a9d5c; } .chip.bad { color: #d9463e; }
   a { color: inherit; }
 </style>
 </head>
 <body>
 <p>Patch decrypted IPAs of newer apps so they run on iOS 16. Open Zircon, select an IPA, tap Patch, then install the copy with TrollStore.</p>
 <h2>Supported apps</h2>
-<ul><li><strong translate="no">Claude</strong> <span>1.261123.51: crashes at launch on device.</span></li><li><strong translate="no">Instagram</strong> <span>457.0.0 and 412.0.0: opened on device. Other builds: patched automatically, not tested.</span></li></ul>
+<ul><li class="app"><h3 translate="no">Claude</h3><ul class="builds"><li><span class="v">1.261123.51</span><span class="chip bad">Crashes at launch on device</span></li></ul></li><li class="app"><h3 translate="no">Instagram</h3><ul class="builds"><li><span class="v">457.0.0, 412.0.0</span><span class="chip ok">Opened on device</span></li><li><span class="v other">Other versions</span><span class="chip plain">Automatic, not tested</span></li></ul></li></ul>
 <h2>Requirements</h2>
 <p>Rootless, rootful or roothide jailbreak, and TrollStore.</p>
-<h2>Changes in 0.4.0</h2>
-<ul><li>Builds without a profile are patched automatically when they use a symbol Zircon provides.</li><li>Patching copies untouched files as they are, which makes it several times faster.</li><li>Packages for rootful and roothide jailbreaks.</li><li>The app shows the exact error when the patcher can&#x27;t start.</li></ul>
+<h2>Changes in 0.5.0</h2>
+<ul><li>New Patcher and Settings tabs. Each step of a patch shows as a circle that fills with a checkmark.</li><li>Debug mode shows the patcher&#x27;s output and the full error. Every run is saved in Documents/Zircon/Logs, and Settings can open, share or delete the logs.</li><li>Unexpected errors now name the exact cause instead of &quot;Patching stopped unexpectedly&quot;.</li><li>The package is now com.ra5i.zircon. Installs of io.github.ra5i.zircon move to it on upgrade.</li><li>Redesigned website.</li></ul>
 <p><a href="https://github.com/ra5i/Zircon/issues/new">Report a problem</a> · <a href="https://github.com/ra5i/Zircon">Source</a></p>
 </body>
 </html>
