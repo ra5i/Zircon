@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key><string>en</string>
 	<key>CFBundleDisplayName</key><string>Zircon</string>
 	<key>CFBundleExecutable</key><string>Zircon</string>
-	<key>CFBundleIdentifier</key><string>io.github.ra5i.zircon</string>
+	<key>CFBundleIdentifier</key><string>com.ra5i.zircon</string>
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 	<key>CFBundleName</key><string>Zircon</string>
 	<key>CFBundlePackageType</key><string>APPL</string>

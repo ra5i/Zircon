@@ -5,20 +5,24 @@ import UniformTypeIdentifiers
 struct ZirconApp: App {
     @StateObject private var session = Session()
     var body: some Scene {
-        WindowGroup { MainView().environmentObject(session).tint(Palette.ink) }
+        WindowGroup { RootView().environmentObject(session).tint(Palette.ink) }
     }
 }
 
-enum Palette {
-    static let ink = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.97, alpha: 1) : UIColor(red: 0.067, green: 0.071, blue: 0.078, alpha: 1) })
-    static let paper = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.067, green: 0.071, blue: 0.078, alpha: 1) : UIColor(red: 0.969, green: 0.969, blue: 0.961, alpha: 1) })
-    static let surface = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.13, green: 0.135, blue: 0.145, alpha: 1) : .white })
-    static let secondary = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.68, alpha: 1) : UIColor(red: 0.30, green: 0.31, blue: 0.33, alpha: 1) })
-    static let rule = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.25, alpha: 1) : UIColor(red: 0.847, green: 0.855, blue: 0.867, alpha: 1) })
+struct RootView: View {
+    var body: some View {
+        TabView {
+            PatcherView()
+                .tabItem { Label("Patcher", systemImage: "hammer") }
+            SettingsView()
+                .tabItem { Label("Settings", systemImage: "gearshape") }
+        }
+    }
 }
 
-struct MainView: View {
+struct PatcherView: View {
     @EnvironmentObject var session: Session
+    @AppStorage("debugMode") private var debugMode = false
     @State private var picking = false
     @State private var sharing: SharedFile?
 
@@ -26,22 +30,29 @@ struct MainView: View {
         NavigationView {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    header
-                    if let file = session.file { FileCard(file: file) }
+                    header.reveal(0)
+                    if let file = session.file {
+                        FileCard(file: file).transition(.move(edge: .top).combined(with: .opacity))
+                    }
                     content
+                        .id(session.state.key)
+                        .transition(.asymmetric(insertion: .offset(y: 24).combined(with: .opacity),
+                                                removal: .opacity))
                 }
                 .padding(16)
                 .frame(maxWidth: 640)
                 .frame(maxWidth: .infinity)
+                .animation(.spring(response: 0.5, dampingFraction: 0.86), value: session.state.key)
+                .animation(.spring(response: 0.5, dampingFraction: 0.86), value: session.file)
             }
-            .background(Palette.paper.ignoresSafeArea())
+            .background(Backdrop())
             .navigationBarHidden(true)
         }
         .navigationViewStyle(.stack)
         .sheet(isPresented: $picking) {
             IPAPicker { url in session.choose(url) }
         }
-        .sheet(item: $sharing) { ShareSheet(url: $0.url) }
+        .sheet(item: $sharing) { ShareSheet(items: [$0.url]) }
         .confirmationDialog(conflictTitle, isPresented: Binding(get: { session.conflict != nil },
                                                                set: { if !$0 { session.conflict = nil } }),
                             titleVisibility: .visible) {
@@ -60,9 +71,9 @@ struct MainView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 10) {
-            Mark().frame(width: 28, height: 28)
-            Text("Zircon").font(.title2.weight(.semibold))
+        HStack(spacing: 12) {
+            Mark(busy: session.isBusy).frame(width: 34, height: 34)
+            Text("Zircon").font(.system(size: 30, weight: .bold)).tracking(-0.8)
             Spacer()
         }
         .padding(.top, 8)
@@ -74,45 +85,61 @@ struct MainView: View {
         switch session.state {
         case .empty:
             Card {
-                Text("Select a decrypted IPA.").font(.headline)
-                PrimaryButton("Select IPA") { picking = true }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Select a decrypted IPA.").font(.headline)
+                    Text("The original file is never changed.").font(.subheadline).foregroundColor(Palette.secondary)
+                }
+                PrimaryButton("Select IPA", icon: "doc.badge.plus") { picking = true }
             }
         case .reading:
-            Card { Progress(title: "Reading app") }
+            Card {
+                HStack(spacing: 12) {
+                    StepCircle(status: .active)
+                    Text("Reading app").font(.body.weight(.semibold))
+                }
+                .frame(minHeight: 44)
+            }
         case .ready(let report):
             Card {
                 AppTitle(report: report)
-                PrimaryButton("Patch") { session.requestPatch() }
+                PrimaryButton("Patch", icon: "wand.and.stars") { session.requestPatch() }
                 SecondaryButton("Select another IPA") { picking = true }
             }
         case .unsupported(let report):
             UnsupportedCard(report: report) { picking = true }
-        case .patching(let phase):
+        case .patching:
             Card {
-                Progress(title: phase)
+                StepList(steps: session.steps)
+                if debugMode { Console(lines: session.console) }
                 SecondaryButton("Stop") { session.cancel() }
             }
         case .finished(let done):
             Card {
-                Text("Patched").font(.headline)
-                Text(done.output.lastPathComponent).font(.system(.footnote, design: .monospaced))
-                    .foregroundColor(Palette.secondary).textSelection(.enabled)
-                PrimaryButton("Install with TrollStore") { sharing = SharedFile(url: done.output) }
+                StepList(steps: session.steps)
+                Divider().overlay(Palette.rule)
+                HStack(spacing: 14) {
+                    SuccessBadge().frame(width: 44, height: 44)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Patched").font(.headline)
+                        Text(done.output.lastPathComponent).font(.system(.footnote, design: .monospaced))
+                            .foregroundColor(Palette.secondary).textSelection(.enabled).lineLimit(2)
+                    }
+                }
+                Text(done.status).font(.footnote).foregroundColor(Palette.secondary)
+                PrimaryButton("Install with TrollStore", icon: "square.and.arrow.up") {
+                    sharing = SharedFile(url: done.output)
+                }
                 SecondaryButton("Select another IPA") { picking = true }
             }
         case .stopped(let report):
             Card {
                 AppTitle(report: report)
                 Text("Stopped. No copy was saved.").foregroundColor(Palette.secondary)
-                PrimaryButton("Patch") { session.requestPatch() }
+                PrimaryButton("Patch", icon: "wand.and.stars") { session.requestPatch() }
                 SecondaryButton("Select another IPA") { picking = true }
             }
-        case .failed(let message):
-            Card {
-                Text(message).font(.footnote).textSelection(.enabled)
-                PrimaryButton("Select IPA") { picking = true }
-                ReportLink()
-            }
+        case .failed(let failure):
+            FailureCard(failure: failure, steps: session.steps, debugMode: debugMode) { picking = true }
         }
     }
 }
@@ -123,22 +150,22 @@ struct FileCard: View {
     let file: URL
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "doc").font(.title3).foregroundColor(Palette.secondary).accessibilityHidden(true)
-            Text(file.lastPathComponent).font(.system(.body, design: .monospaced)).lineLimit(2)
+            Image(systemName: "shippingbox").font(.title3).foregroundColor(Palette.secondary).accessibilityHidden(true)
+            Text(file.lastPathComponent).font(.system(.callout, design: .monospaced)).lineLimit(2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Palette.surface))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Palette.rule))
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.surface))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Palette.rule))
     }
 }
 
 struct AppTitle: View {
     let report: Report
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("\(report.name ?? "App") \(report.version ?? "")").font(.headline)
-            Text(report.status ?? "").font(.subheadline).foregroundColor(Palette.secondary)
+        VStack(alignment: .leading, spacing: 6) {
+            Text("\(report.name ?? "App") \(report.version ?? "")").font(.title3.weight(.semibold))
+            if let status = report.status { StatusChip(text: status) }
         }
         .accessibilityElement(children: .combine)
     }
@@ -150,15 +177,51 @@ struct UnsupportedCard: View {
     @State private var copied = false
     var body: some View {
         Card {
-            Text("\(report.name ?? "App") \(report.version ?? "")").font(.headline)
+            Text("\(report.name ?? "App") \(report.version ?? "")").font(.title3.weight(.semibold))
             Text(report.reason ?? "Not supported.").foregroundColor(Palette.secondary)
             SecondaryButton(copied ? "Report copied" : "Copy report") {
-                let text = report.summary + "\nPhone: iOS \(UIDevice.current.systemVersion)"
+                let text = report.summary + "\nPhone: \(Device.model), iOS \(UIDevice.current.systemVersion)"
                 UIPasteboard.general.string = text
-                copied = UIPasteboard.general.string == text
+                withAnimation { copied = UIPasteboard.general.string == text }
             }
             SecondaryButton("Select another IPA", action: pickAnother)
         }
+    }
+}
+
+struct FailureCard: View {
+    let failure: Failure
+    let steps: [Step]
+    let debugMode: Bool
+    let pickAnother: () -> Void
+    @State private var sharing: SharedFile?
+
+    var body: some View {
+        Card {
+            if steps.contains(where: { $0.status != .waiting }) { StepList(steps: steps) }
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundColor(Palette.bad).font(.title3)
+                Text(failure.message).font(.callout).textSelection(.enabled)
+            }
+            if debugMode, let detail = failure.detail {
+                Console(lines: detail.components(separatedBy: "\n"))
+            }
+            if debugMode, let log = failure.log {
+                NavigationLink(destination: LogView(url: log)) {
+                    Label("Open full log", systemImage: "doc.text.magnifyingglass")
+                        .font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(PressStyle())
+                .foregroundColor(Palette.ink)
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Palette.rule))
+            } else if !debugMode {
+                Text("Turn on Debug mode in Settings to see the full log.")
+                    .font(.footnote).foregroundColor(Palette.secondary)
+            }
+            PrimaryButton("Select IPA", icon: "doc.badge.plus", action: pickAnother)
+            ReportLink()
+        }
+        .onAppear { UINotificationFeedbackGenerator().notificationOccurred(.error) }
     }
 }
 
@@ -168,75 +231,6 @@ struct ReportLink: View {
             .font(.footnote.weight(.semibold))
             .foregroundColor(Palette.ink)
             .frame(minHeight: 44)
-    }
-}
-
-struct Card<Content: View>: View {
-    @ViewBuilder var content: Content
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) { content }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(16)
-            .background(RoundedRectangle(cornerRadius: 14).fill(Palette.surface))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Palette.rule))
-    }
-}
-
-struct Progress: View {
-    let title: String
-    var body: some View {
-        HStack(spacing: 10) {
-            ProgressView()
-            Text(title)
-        }
-        .frame(minHeight: 44)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-struct PrimaryButton: View {
-    let title: String
-    let action: () -> Void
-    init(_ title: String, action: @escaping () -> Void) { self.title = title; self.action = action }
-    var body: some View {
-        Button(action: action) {
-            Text(title).font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 48)
-        }
-        .foregroundColor(Palette.paper)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Palette.ink))
-    }
-}
-
-struct SecondaryButton: View {
-    let title: String
-    let action: () -> Void
-    init(_ title: String, action: @escaping () -> Void) { self.title = title; self.action = action }
-    var body: some View {
-        Button(action: action) { Text(title).frame(maxWidth: .infinity, minHeight: 44) }
-            .foregroundColor(Palette.ink)
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Palette.rule))
-    }
-}
-
-/// The Zircon mark (assets/brand/mark.svg): a block cut on a slant, the right piece raised,
-/// so the line through it no longer lines up.
-struct Mark: View {
-    var body: some View {
-        Canvas { ctx, size in
-            let s = size.width / 24
-            func poly(_ pts: [(CGFloat, CGFloat)]) -> Path {
-                var p = Path()
-                p.addLines(pts.map { CGPoint(x: $0.0 * s, y: $0.1 * s) })
-                p.closeSubpath()
-                return p
-            }
-            var shape = poly([(2.5, 5.5), (13.4, 5.5), (11.65, 12.4), (2.5, 12.4)])
-            shape.addPath(poly([(2.5, 14.4), (11.15, 14.4), (9.6, 20.5), (2.5, 20.5)]))
-            shape.addPath(poly([(15.4, 3.5), (21.5, 3.5), (21.5, 9.4), (13.9, 9.4)]))
-            shape.addPath(poly([(13.4, 11.4), (21.5, 11.4), (21.5, 18.5), (11.6, 18.5)]))
-            ctx.fill(shape, with: .color(Palette.ink))
-        }
-        .accessibilityHidden(true)
     }
 }
 
@@ -261,9 +255,9 @@ struct IPAPicker: UIViewControllerRepresentable {
 }
 
 struct ShareSheet: UIViewControllerRepresentable {
-    let url: URL
+    let items: [Any]
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
     }
     func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
 }

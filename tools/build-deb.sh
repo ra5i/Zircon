@@ -4,6 +4,7 @@
 set -euo pipefail
 R=${0:A:h:h}; cd $R
 V=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' patcher/zircon)
+PKG=com.ra5i.zircon; OLD=io.github.ra5i.zircon
 OUT=${1:-dist}; SCHEME=${2:-rootless}; ST=$OUT/stage-deb-$SCHEME; rm -rf $ST; mkdir -p $ST/DEBIAN
 case $SCHEME in
   rootless) P=$ST/var/jb; ARCH=iphoneos-arm64;  PY=/var/jb/usr/bin/python3 ;;
@@ -23,7 +24,7 @@ mkdir -p $P/Applications
 zsh app/build.sh device ${ST:A}/app >/dev/null; ditto $ST/app/Zircon.app $P/Applications/Zircon.app; rm -rf $ST/app
 for s in postinst prerm; do cp tools/deb/$s $ST/DEBIAN/$s; chmod 755 $ST/DEBIAN/$s; done
 cat > $ST/DEBIAN/control <<C
-Package: io.github.ra5i.zircon
+Package: $PKG
 Name: Zircon
 Version: $V
 Architecture: $ARCH
@@ -32,12 +33,31 @@ Maintainer: ra5i
 Author: ra5i
 Section: Utilities
 Depends: python3, ldid, uikittools
+Conflicts: $OLD (<< 0.5.0)
+Replaces: $OLD (<< 0.5.0)
 Homepage: https://github.com/ra5i/Zircon
-Depiction: https://ra5i.github.io/Zircon/depiction/io.github.ra5i.zircon.html
-SileoDepiction: https://ra5i.github.io/Zircon/depiction/io.github.ra5i.zircon.json
+Depiction: https://ra5i.github.io/Zircon/depiction/$PKG.html
+SileoDepiction: https://ra5i.github.io/Zircon/depiction/$PKG.json
 Icon: https://ra5i.github.io/Zircon/CydiaIcon.png
 C
-DEB=$OUT/io.github.ra5i.zircon_${V}_$ARCH.deb
+DEB=$OUT/${PKG}_${V}_$ARCH.deb
 dpkg-deb -Zxz --root-owner-group -b $ST $DEB >/dev/null
+rm -rf $ST
+
+# Until 0.4.0 the package was named $OLD. This empty package of that name moves
+# existing installs to $PKG on their next upgrade; it can be removed afterwards.
+mkdir -p $ST/DEBIAN
+cat > $ST/DEBIAN/control <<C
+Package: $OLD
+Name: Zircon (old name)
+Version: $V
+Architecture: $ARCH
+Description: Transitional package: Zircon is now $PKG. You can remove this one.
+Maintainer: ra5i
+Author: ra5i
+Section: Utilities
+Depends: $PKG (>= $V)
+C
+dpkg-deb -Zxz --root-owner-group -b $ST $OUT/${OLD}_${V}_$ARCH.deb >/dev/null
 rm -rf $ST
 echo $DEB

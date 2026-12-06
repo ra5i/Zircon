@@ -1,0 +1,176 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @EnvironmentObject var session: Session
+    @AppStorage("debugMode") private var debugMode = false
+
+    private var version: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?" }
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section {
+                    Toggle(isOn: $debugMode.animation()) {
+                        Label("Debug mode", systemImage: "ladybug")
+                    }
+                    NavigationLink(destination: LogsView(folder: session.logFolder)) {
+                        Label("Debug logs", systemImage: "folder")
+                    }
+                } header: {
+                    Text("Debugging")
+                } footer: {
+                    Text("Debug mode shows the patcher's output while it runs and the full error when a step fails. "
+                         + "Every run is logged in Documents/Zircon/Logs, whether or not debug mode is on.")
+                }
+
+                Section("About") {
+                    Row(title: "Version", value: version)
+                    Row(title: "Jailbreak", value: session.engine.flavor)
+                    Row(title: "Device", value: "\(Device.model), iOS \(UIDevice.current.systemVersion)")
+                    Row(title: "Patcher", value: session.engine.script, mono: true)
+                    Row(title: "Python", value: session.engine.python, mono: true)
+                    Row(title: "Copies", value: session.outputFolder.path, mono: true)
+                }
+
+                Section {
+                    Link(destination: URL(string: "https://github.com/ra5i/Zircon")!) {
+                        Label("Source on GitHub", systemImage: "chevron.left.forwardslash.chevron.right")
+                    }
+                    Link(destination: URL(string: "https://github.com/ra5i/Zircon/issues/new")!) {
+                        Label("Report a problem", systemImage: "exclamationmark.bubble")
+                    }
+                }
+            }
+            .navigationTitle("Settings")
+        }
+        .navigationViewStyle(.stack)
+    }
+}
+
+private struct Row: View {
+    let title: String
+    let value: String
+    var mono = false
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title)
+            Spacer(minLength: 16)
+            Text(value)
+                .font(mono ? .system(.footnote, design: .monospaced) : .body)
+                .foregroundColor(Palette.secondary)
+                .multilineTextAlignment(.trailing)
+                .textSelection(.enabled)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The run logs in Documents/Zircon/Logs, newest first.
+struct LogsView: View {
+    let folder: URL
+    @State private var files: [URL] = []
+    @State private var sharing: [URL]?
+    @State private var confirmDelete = false
+
+    var body: some View {
+        List {
+            if files.isEmpty {
+                Text("No logs yet. Each inspect and patch run writes one.")
+                    .foregroundColor(Palette.secondary)
+            }
+            ForEach(files, id: \.self) { url in
+                NavigationLink(destination: LogView(url: url)) { LogRow(url: url) }
+                    .swipeActions {
+                        Button(role: .destructive) { delete([url]) } label: { Label("Delete", systemImage: "trash") }
+                        Button { sharing = [url] } label: { Label("Share", systemImage: "square.and.arrow.up") }
+                            .tint(.blue)
+                    }
+            }
+        }
+        .navigationTitle("Debug logs")
+        .toolbar {
+            ToolbarItemGroup(placement: .navigationBarTrailing) {
+                Menu {
+                    Button { sharing = files } label: { Label("Export all", systemImage: "square.and.arrow.up") }
+                    Button(role: .destructive) { confirmDelete = true } label: { Label("Delete all", systemImage: "trash") }
+                } label: { Image(systemName: "ellipsis.circle") }
+                .disabled(files.isEmpty)
+            }
+        }
+        .confirmationDialog("Delete all \(files.count) logs?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete all", role: .destructive) { delete(files) }
+        }
+        .sheet(isPresented: Binding(get: { sharing != nil }, set: { if !$0 { sharing = nil } })) {
+            ShareSheet(items: sharing ?? [])
+        }
+        .onAppear(perform: load)
+        .refreshable { load() }
+    }
+
+    private func load() {
+        let urls = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        withAnimation { files = urls.filter { $0.pathExtension == "log" }.sorted { $0.lastPathComponent > $1.lastPathComponent } }
+    }
+
+    private func delete(_ urls: [URL]) {
+        urls.forEach { try? FileManager.default.removeItem(at: $0) }
+        load()
+    }
+}
+
+private struct LogRow: View {
+    let url: URL
+    private var parts: (date: String, title: String) {
+        let name = url.deletingPathExtension().lastPathComponent
+        let pieces = name.split(separator: " ", maxSplits: 2).map(String.init)
+        guard pieces.count == 3 else { return ("", name) }
+        return ("\(pieces[0]) \(pieces[1].replacingOccurrences(of: ".", with: ":"))", pieces[2])
+    }
+    private var failed: Bool {
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return false }
+        return !text.contains("Exit code 0 ")
+    }
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: failed ? "xmark.circle.fill" : "checkmark.circle.fill")
+                .foregroundColor(failed ? Palette.bad : Palette.ok)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(parts.title).lineLimit(1)
+                Text(parts.date).font(.caption.monospacedDigit()).foregroundColor(Palette.secondary)
+            }
+        }
+    }
+}
+
+struct LogView: View {
+    let url: URL
+    @State private var text = ""
+    @State private var sharing = false
+    @State private var copied = false
+
+    var body: some View {
+        ScrollView {
+            Text(text)
+                .font(.system(size: 11, design: .monospaced))
+                .textSelection(.enabled)
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .background(Palette.paper.ignoresSafeArea())
+        .navigationTitle(url.deletingPathExtension().lastPathComponent)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItemGroup(placement: .navigationBarTrailing) {
+                Button {
+                    UIPasteboard.general.string = text
+                    withAnimation { copied = true }
+                } label: { Image(systemName: copied ? "checkmark" : "doc.on.doc") }
+                .accessibilityLabel("Copy log")
+                Button { sharing = true } label: { Image(systemName: "square.and.arrow.up") }
+                    .accessibilityLabel("Share log")
+            }
+        }
+        .sheet(isPresented: $sharing) { ShareSheet(items: [url]) }
+        .onAppear { text = (try? String(contentsOf: url, encoding: .utf8)) ?? "Couldn't read \(url.path)." }
+    }
+}

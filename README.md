@@ -1,20 +1,58 @@
 <img src="assets/brand/banner.png" width="100%" alt="Zircon">
 
-Zircon patches decrypted IPAs of newer apps so they run on iOS 16. You install the patched copy with TrollStore.
+<p align="center">
+  <a href="https://github.com/ra5i/Zircon/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/ra5i/Zircon?style=flat-square&color=111214&label=release"></a>
+  <img alt="iOS 16" src="https://img.shields.io/badge/iOS-16-111214?style=flat-square">
+  <img alt="Jailbreaks" src="https://img.shields.io/badge/jailbreak-rootless%20%C2%B7%20rootful%20%C2%B7%20roothide-111214?style=flat-square">
+  <img alt="Needs TrollStore" src="https://img.shields.io/badge/needs-TrollStore-111214?style=flat-square">
+  <a href="https://ra5i.github.io/Zircon/"><img alt="APT source" src="https://img.shields.io/badge/source-ra5i.github.io%2FZircon-111214?style=flat-square"></a>
+</p>
+
+<p align="center"><b>Run newer apps on iOS 16.</b><br>
+Zircon patches your own decrypted IPA so a build that needs a newer iOS opens on iOS 16. You install the copy with TrollStore.</p>
+
+<p align="center">
+  <img src="assets/screens/patched.png" width="260" alt="Zircon after patching: every step checked and the copy ready to install">
+  &nbsp;&nbsp;
+  <img src="assets/screens/logs.png" width="260" alt="Zircon's debug log browser in Settings">
+</p>
+
+## Contents
+
+- [Install](#install)
+- [Use](#use)
+- [Supported apps](#supported-apps)
+- [How it works](#how-it-works)
+- [Troubleshooting](#troubleshooting)
+- [Command line](#command-line)
+- [Build from source](#build-from-source)
+- [Report a problem](#report-a-problem)
 
 ## Install
 
-Add this source in Sileo or Zebra, then install **Zircon**:
+Add the source in Sileo or Zebra, then install **Zircon** (`com.ra5i.zircon`):
 
 ```text
 https://ra5i.github.io/Zircon/
 ```
 
-Packages exist for rootless (`iphoneos-arm64`), rootful (`iphoneos-arm`) and roothide (`iphoneos-arm64e`) jailbreaks. The package manager also installs `python3`, `ldid` and `uikittools`. You also need TrollStore.
+| Jailbreak | Package architecture | Installs to |
+|---|---|---|
+| Rootless (for example Dopamine) | `iphoneos-arm64` | `/var/jb` |
+| Rootful | `iphoneos-arm` | `/` |
+| Roothide | `iphoneos-arm64e` | the jailbreak's hidden root |
 
-1. Open Zircon from the home screen and tap **Select IPA**.
-2. Tap **Patch**.
-3. Tap **Install with TrollStore** and choose TrollStore from the share sheet.
+Only the rootless package has been tested on a device so far. The rootful and roothide packages are built the same way but are not tested.
+
+The package manager also installs `python3`, `ldid` and `uikittools`. You also need [TrollStore](https://github.com/opa334/TrollStore) to install the patched copy.
+
+Upgrading from 0.4.0 or earlier, when the package was named `io.github.ra5i.zircon`, moves you to `com.ra5i.zircon` automatically. Remove the leftover `io.github.ra5i.zircon` afterwards if you like.
+
+## Use
+
+1. Open **Zircon** and tap **Select IPA**. Pick a decrypted IPA of an app you own.
+2. Tap **Patch**. Each step is ticked off as it finishes.
+3. Tap **Install with TrollStore** and choose TrollStore in the share sheet.
 
 Copies are saved in `/var/mobile/Documents/Zircon`. The original IPA is never changed. Encrypted App Store IPAs are refused.
 
@@ -27,32 +65,48 @@ Copies are saved in `/var/mobile/Documents/Zircon`. The original IPA is never ch
 | [Instagram](docs/apps/instagram-ios16.md) | 457.0.0 and 412.0.0: opened on device. Other builds: patched automatically, not tested. |
 <!-- compat:end -->
 
-The full test record for each build is in [docs/apps](docs/apps).
+"Opened on device" means the copy was installed and opened on an iPhone running iOS 16.1.2. Anything else is untested on that build. The full test record for each build is in [docs/apps](docs/apps).
 
 ## How it works
 
-Newer app builds link symbols that iOS 16.1 doesn't have, so they crash before they draw anything. Zircon ships small frameworks that provide those symbols under the same names, and points the app's imports at them:
+Newer app builds link symbols that iOS 16.1 doesn't have, so they crash before they draw anything. Zircon ships small frameworks that provide those symbols under the same names, and points the app's imports at them.
 
-- **Profile:** for a build that has one (`profiles/<app>/<app>-<version>.patch.json`), Zircon checks the executable's hash and applies the exact byte edits in the profile.
-- **Automatic:** for any other build, Zircon reads the executable's imports. If it uses a symbol that one of Zircon's frameworks provides, Zircon adds a load command for that framework and redirects those imports to it. This is how a new Instagram release, such as 457.1.0, is patched without waiting for a profile. These copies are marked "Automatic, not tested".
+| Mode | When | What Zircon does |
+|---|---|---|
+| **Profile** | The build has a profile in `profiles/<app>/` | Checks the executable's hash, then applies the exact byte edits in the profile. |
+| **Automatic** | Any other build | Reads the executable's imports. If it uses a symbol one of Zircon's frameworks provides, Zircon adds a load command for that framework and redirects those imports to it. Such copies are marked "Automatic, not tested". |
 
-In both cases Zircon re-signs the changed executable with ldid and keeps its entitlements, adds the frameworks to `Frameworks/`, and copies every other file unchanged. TrollStore signs the rest when it installs the copy.
+In both modes Zircon re-signs the changed executable with ldid, keeping its entitlements. It adds the frameworks to `Frameworks/` and copies every other file unchanged. TrollStore signs the rest when it installs the copy.
 
 | Framework | Provides |
 |---|---|
-| ZirconActivityKitCompat | The nine ActivityKit entry points added in iOS 16.2 |
-| ZirconLibcxxCompat | `std::__libcpp_verbose_abort`, added to libc++ in iOS 16.3 |
+| `ZirconActivityKitCompat` | The nine ActivityKit entry points added in iOS 16.2 |
+| `ZirconLibcxxCompat` | `std::__libcpp_verbose_abort`, added to libc++ in iOS 16.3 |
 
-A build that uses other missing symbols can still crash. Report it and include the crash log.
+A build that uses other missing symbols can still crash. Please report it with the crash log.
+
+## Troubleshooting
+
+Turn on **Settings → Debug mode** to see the patcher's output while it runs and the full error, including a Python traceback, when a step fails.
+
+Every run is saved as a log whether or not debug mode is on. Open **Settings → Debug logs** to read, share or delete them. They are also in `/var/mobile/Documents/Zircon/Logs`.
+
+| Message | Meaning |
+|---|---|
+| The patcher is missing | The package is incomplete. Reinstall Zircon. |
+| Couldn't start the patcher | iOS refused to start `python3`. The message names the path and the error. |
+| iOS ended the patcher | Usually low memory. Close other apps and try again. |
+| Unexpected error: … | A bug in Zircon. Report it and attach the log. |
 
 ## Command line
 
-The package also installs the `zircon` command, and the same script runs on a Mac with Python 3.9+ and ldid (`brew install ldid`). Download `zircon-<version>.zip` from [Releases](https://github.com/ra5i/Zircon/releases).
+The package also installs the `zircon` command. The same script runs on a Mac with Python 3.9+ and ldid (`brew install ldid`). Download `zircon-<version>.zip` from [Releases](https://github.com/ra5i/Zircon/releases).
 
 ```bash
 zircon list                       # builds with a profile
 zircon inspect App.ipa            # what Zircon would do, without writing anything
 zircon patch App.ipa              # writes App_ZIRCON.ipa next to the original
+zircon patch App.ipa -v           # the same, with debug lines on stderr
 ```
 
 ## Build from source
@@ -61,13 +115,29 @@ zircon patch App.ipa              # writes App_ZIRCON.ipa next to the original
 git clone https://github.com/ra5i/Zircon.git && cd Zircon
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m unittest discover -s tests/unit
-zsh tools/release.sh              # the three .debs, the Mac zip, SHA256SUMS and the Pages site in dist/
+zsh tools/release.sh              # the .debs, the Mac zip, SHA256SUMS and the Pages site in dist/
 ```
 
 You need Xcode for Zircon.app (`app/build.sh`), the frameworks in `library/adapters/` (run each `build.sh` once before packaging) and the test fixtures.
 
+| Path | Contents |
+|---|---|
+| `patcher/zircon` | The patcher. One Python file with no dependencies. |
+| `app/` | Zircon.app (SwiftUI). It runs the patcher and shows its progress. |
+| `library/adapters/` | The compatibility frameworks |
+| `profiles/` | Per-build patch profiles |
+| `site/`, `tools/` | The website, APT repo and release scripts |
+
 ## Report a problem
 
-Open an [issue](https://github.com/ra5i/Zircon/issues/new) with the report from Zircon's **Copy report** button, your iPhone model and iOS version, your jailbreak, and the crash log if there is one. Remove personal details from logs first. Don't attach IPAs.
+Open an [issue](https://github.com/ra5i/Zircon/issues/new) and include:
 
-Zircon is independent and not affiliated with Apple, Meta, Anthropic or any app vendor. It doesn't bypass DRM, sign-in or other security checks. See [NOTICE](NOTICE).
+- the log from **Settings → Debug logs**, or the report from **Copy report**
+- your iPhone model, iOS version and jailbreak
+- the crash log, if the app crashes
+
+Remove personal details from logs first. Don't attach IPAs.
+
+## Notice
+
+Zircon is independent and not affiliated with Apple, Meta, Anthropic or any app vendor. It doesn't bypass DRM, sign-in or other security checks, and no patched apps are distributed here. See [NOTICE](NOTICE).

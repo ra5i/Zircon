@@ -25,6 +25,15 @@ struct Engine {
         return roots.map(make).first(where: \.isAvailable) ?? make(roots[0])
     }()
 
+    /// rootless, rootful or roothide, judged from where the app is installed.
+    /// `root` is resolved through symlinks, and on rootless jailbreaks /var/jb is itself a symlink
+    /// (into /private/preboot), so it is compared with /var/jb resolved the same way.
+    var flavor: String {
+        if root.isEmpty { return "rootful" }
+        let varJB = URL(fileURLWithPath: "/var/jb").resolvingSymlinksInPath().path
+        return root == "/var/jb" || root == varJB ? "rootless" : "roothide"
+    }
+
     var isAvailable: Bool {
         FileManager.default.isExecutableFile(atPath: python) && FileManager.default.fileExists(atPath: script)
     }

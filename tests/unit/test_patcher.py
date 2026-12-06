@@ -118,6 +118,24 @@ class PatcherTest(unittest.TestCase):
         self.assertEqual(r.returncode, 3)
         self.assertIn("couldn't read this archive", self.events(r)[-1]["text"])
 
+    def test_patch_sends_debug_events(self):
+        r = self.zircon("patch", self.auto, "-o", self.tmp / "debug-out" / "S.ipa", "--json")
+        debug = [e["text"] for e in self.events(r) if e["event"] == "debug"]
+        self.assertTrue(debug[0].startswith("zircon "), debug)
+        self.assertTrue(any(t.startswith("sign Sample") for t in debug), debug)
+
+    def test_unexpected_error_is_reported_with_traceback(self):
+        home = self.tmp / "broken-home"
+        (home / "profiles" / "x").mkdir(parents=True)
+        (home / "profiles" / "x" / "x.patch.json").write_text("{broken")
+        r = subprocess.run([PYTHON, "-I", str(PATCHER), "patch", str(self.auto), "-o", str(self.tmp / "e.ipa"),
+                            "--json"], env={**os.environ, "ZIRCON_HOME": str(home)}, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 1)
+        failed = self.events(r)[-1]
+        self.assertEqual(failed["event"], "failed")
+        self.assertIn("Unexpected error: JSONDecodeError", failed["text"])
+        self.assertIn("Traceback", failed["traceback"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -31,10 +31,12 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
+import traceback
 import zipfile
 from pathlib import Path
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 HERE = Path(__file__).resolve().parent
 SEARCH = [Path(os.environ["ZIRCON_HOME"])] if os.environ.get("ZIRCON_HOME") else []
 SEARCH += [HERE, HERE.parent / "share" / "zircon", Path("/var/jb/usr/share/zircon"), Path("/usr/share/zircon"),
@@ -59,6 +61,7 @@ AUTO = [
 AUTO_STATUS = "Automatic, not tested"
 
 # Exit codes are part of the interface used by Zircon.app.
+EXIT_INTERNAL = 1   # an unexpected error; the failed event carries the traceback
 EXIT_USAGE, EXIT_UNREADABLE, EXIT_UNSUPPORTED, EXIT_NO_SPACE, EXIT_INTERRUPTED, EXIT_TOOLING = 2, 3, 4, 5, 6, 7
 
 OUTCOME_LABELS = {"opened": "Opened", "crashes": "Crashes at launch"}
@@ -72,8 +75,19 @@ class Stop(Exception):
 
 
 class Reporter:
-    def __init__(self, as_json: bool):
-        self.as_json = as_json
+    """Writes progress. With --json every line is one event; debug lines are always sent there
+    (Zircon.app keeps them in its log) and go to stderr on the command line when -v is given."""
+
+    def __init__(self, as_json: bool, verbose: bool = False, events: bool = True):
+        self.as_json, self.verbose, self.started = as_json, verbose, time.monotonic()
+        self.events = events   # inspect --json prints one report document, so it sends no debug events
+
+    def debug(self, text: str) -> None:
+        stamp = f"{time.monotonic() - self.started:7.2f}s"
+        if self.as_json and self.events:
+            print(json.dumps({"event": "debug", "text": text, "t": stamp}), flush=True)
+        elif self.verbose:
+            print(f"[{stamp}] {text}", file=sys.stderr, flush=True)
 
     def emit(self, kind: str, text: str = "", **data) -> None:
         if self.as_json:
@@ -82,7 +96,12 @@ class Reporter:
             print(("✓ " if kind == "finished" else "• ") + text, flush=True)
 
     def phase(self, name: str) -> None:
+        if not self.as_json:
+            self.debug(f"phase: {name}")
         self.emit("phase", name, phase=name)
+
+
+OUT = Reporter(False)   # replaced in main(); module-level so helpers can write debug lines
 
 
 # ---- profiles --------------------------------------------------------------
@@ -319,11 +338,13 @@ def sign(path: Path, rel: str, ldid: str, entitlements: bytes) -> None:
     if entitlements.strip():
         ent_file.write_bytes(entitlements)
         args = [ldid, f"-S{ent_file}", str(path)]
+    OUT.debug(f"sign {rel}: {' '.join(args)} (entitlements {len(entitlements)} bytes)")
     try:
         result = subprocess.run(args, capture_output=True)
     finally:
         if ent_file.exists():
             ent_file.unlink()
+    OUT.debug(f"ldid exit {result.returncode}: {result.stderr.decode(errors='replace').strip() or 'no output'}")
     if result.returncode:
         raise Stop(EXIT_TOOLING, f"Signing {rel} failed: {result.stderr.decode(errors='replace').strip()}")
 
@@ -517,6 +538,8 @@ def cmd_patch(a, out: Reporter) -> None:
         raise Stop(EXIT_USAGE, f"{dest.name} already exists. Choose another name or pass --replace.",
                    output=str(dest))
     ldid = ldid_path()
+    out.debug(f"input {ipa} ({ipa.stat().st_size if ipa.exists() else 'missing'} bytes)")
+    out.debug(f"output {dest}; ldid {ldid}")
 
     out.phase("Reading app")
     with open_ipa(ipa) as z:
@@ -527,12 +550,15 @@ def cmd_patch(a, out: Reporter) -> None:
         profile = find_profile(app["bundle_id"], app["version"]) if report["mode"] == "profile" else None
         binaries = list(profile["binaries"]) if profile else [app["executable"]]
         root = app["root"]
+        out.debug(f"app {app['bundle_id']} {app['version']} mode {report['mode']}; binaries {binaries}; "
+                  f"components {report['components']}")
 
         out.phase("Checking components")
         components = [(name, framework_dir(name)) for name in report["components"]]
         dest.parent.mkdir(parents=True, exist_ok=True)
         need = ipa.stat().st_size + sum(z.getinfo(f"{root}/{rel}").file_size for rel in binaries) + (64 << 20)
         free = shutil.disk_usage(dest.parent).free
+        out.debug(f"space: need {need >> 20} MB, free {free >> 20} MB")
         if free < need:
             raise Stop(EXIT_NO_SPACE, f"Not enough free space: Zircon needs about {need >> 20} MB "
                        f"and {free >> 20} MB is free. The original IPA is untouched.")
@@ -552,6 +578,8 @@ def cmd_patch(a, out: Reporter) -> None:
                 changed[f"{root}/{rel}"] = target
             entitlements = {p: subprocess.run([ldid, "-e", str(p)], capture_output=True).stdout
                             for p in changed.values()}
+            for p, path in zip(binaries, changed.values()):
+                out.debug(f"unpacked {p}: {path.stat().st_size} bytes, entitlements {len(entitlements[path])} bytes")
 
             out.phase("Patching binaries")
             for (name, path), rel in zip(changed.items(), binaries):
@@ -616,19 +644,35 @@ def main() -> None:
     p.add_argument("--replace", action="store_true", help="overwrite an existing output file")
     p.add_argument("--json", action="store_true", help="one JSON event per line, for Zircon.app")
     p.set_defaults(run=cmd_patch)
+    for p in sub.choices.values():
+        p.add_argument("-v", "--verbose", action="store_true", help="print debug lines to stderr")
     a = ap.parse_args()
 
-    out = Reporter(getattr(a, "json", False))
+    global OUT
+    out = OUT = Reporter(getattr(a, "json", False), a.verbose, events=a.command == "patch")
+    out.debug(f"zircon {VERSION}, Python {sys.version.split()[0]} at {sys.executable}, {sys.platform}, "
+              f"uid {os.getuid()}, cwd {os.getcwd()}")
+    out.debug(f"command: {' '.join(sys.argv[1:])}")
     signal.signal(signal.SIGTERM, interrupted)
     signal.signal(signal.SIGINT, interrupted)
     try:
         a.run(a, out)
     except Stop as stop:
+        out.debug(f"stopped with code {stop.code}: {stop.message}")
         if out.as_json:
             out.emit("failed", stop.message, code=stop.code, **stop.details)
         else:
             print(f"zircon: {stop.message}", file=sys.stderr)
         raise SystemExit(stop.code)
+    except Exception as error:   # anything unforeseen: report it instead of dying with a bare traceback
+        trace = traceback.format_exc()
+        message = f"Unexpected error: {type(error).__name__}: {error}"
+        if out.as_json:
+            out.emit("failed", message, code=EXIT_INTERNAL, traceback=trace)
+        else:
+            print(trace, file=sys.stderr)
+            print(f"zircon: {message}", file=sys.stderr)
+        raise SystemExit(EXIT_INTERNAL)
 
 
 if __name__ == "__main__":

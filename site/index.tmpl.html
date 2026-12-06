@@ -4,48 +4,54 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Zircon</title>
-<meta name="description" content="Add the Zircon source to Sileo or Zebra and see which apps it supports.">
+<meta name="description" content="Zircon patches decrypted IPAs of newer apps so they run on iOS 16. Add the source to Sileo or Zebra.">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#F7F7F5" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#111214" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F6F6F3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0E0F11" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="CydiaIcon.png">
-<link rel="stylesheet" href="site.css">
+<link rel="stylesheet" href="@CSS@">
 </head>
 <body>
+<div class="glow" aria-hidden="true"></div>
 <main>
-  <header class="brand">
-    <svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M2.5 5.5H13.4L11.65 12.4H2.5ZM2.5 14.4H11.15L9.6 20.5H2.5Z"/><path fill-rule="evenodd" d="M15.4 3.5H21.5V9.4H13.9ZM13.4 11.4H21.5V18.5H11.6Z"/></svg>
+  <header class="brand reveal">
+    <svg class="mark" viewBox="2 3 20 18" aria-hidden="true">
+      <path class="p1" d="M2.5 5.5H13.4L11.65 12.4H2.5Z"/><path class="p2" d="M2.5 14.4H11.15L9.6 20.5H2.5Z"/>
+      <path class="p3" d="M15.4 3.5H21.5V9.4H13.9Z"/><path class="p4" d="M13.4 11.4H21.5V18.5H11.6Z"/>
+    </svg>
     <h1 translate="no">Zircon</h1>
   </header>
-  <p class="lede">Run newer apps on iOS 16.</p>
+  <p class="lede reveal">Run newer apps on iOS&nbsp;16.</p>
 
-  <section aria-labelledby="add-title">
+  <section class="card reveal" aria-labelledby="add-title">
     <h2 id="add-title">Add the source</h2>
-    <p class="managers">
+    <div class="managers">
       <a class="button" href="sileo://source/@SOURCE_URL@">Add to Sileo</a>
       <a class="button" href="zbra://sources/add/@SOURCE_URL@">Add to Zebra</a>
-    </p>
+    </div>
     <div class="copyrow">
       <label class="visually-hidden" for="source-url">Source address</label>
       <input id="source-url" type="text" value="@SOURCE_URL@" readonly spellcheck="false" autocomplete="off">
-      <button type="button" id="copy-source" hidden>Copy</button>
+      <button type="button" id="copy-source" class="ghost" hidden><span class="label">Copy</span></button>
     </div>
     <p id="copy-status" class="status-line" role="status" aria-live="polite"></p>
-    <p class="note">Rootless, rootful and roothide. Needs TrollStore.</p>
+    <ul class="tags" aria-label="Requirements">
+      <li>Rootless</li><li>Rootful</li><li>Roothide</li><li>TrollStore</li>
+    </ul>
   </section>
 
-  <section aria-labelledby="apps-title">
+  <section class="reveal" aria-labelledby="apps-title">
     <h2 id="apps-title">Supported apps</h2>
     <ul class="apps"><!-- compat --></ul>
   </section>
 
-  <footer>
+  <footer class="reveal">
     <a href="https://github.com/ra5i/Zircon">GitHub</a>
     <a href="https://github.com/ra5i/Zircon/issues/new">Report a problem</a>
-    <span>@VERSION@</span>
+    <span class="version">v@VERSION@</span>
   </footer>
 </main>
-<script src="site.js" defer></script>
+<script src="@JS@" defer></script>
 </body>
 </html>
