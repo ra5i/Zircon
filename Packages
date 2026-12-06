@@ -1,15 +1,13 @@
 Package: com.ra5i.zircon
-Version: 0.5.0
-Architecture: iphoneos-arm
+Version: 0.0.1
+Architecture: iphoneos-arm64e
 Maintainer: ra5i
 Depends: python3, ldid, uikittools
-Conflicts: io.github.ra5i.zircon (<< 0.5.0)
-Replaces: io.github.ra5i.zircon (<< 0.5.0)
-Filename: debs/com.ra5i.zircon_0.5.0_iphoneos-arm.deb
-Size: 466956
-MD5sum: d9722137ab09d9239b1b51eac44b8106
-SHA1: 3801f2f0075c7763084d3a2a38672c66d65cfdb4
-SHA256: 581a4573ed80c8da7e98cc6f3ddab3c864d0b23b9aa96b6ecdfbdcb3b8351fc7
+Filename: debs/com.ra5i.zircon_0.0.1_iphoneos-arm64e.deb
+Size: 491976
+MD5sum: 7bd551723dff6399f8d0faf76148dc24
+SHA1: 5da380e1a2c254956cc040c712329daf2222ea98
+SHA256: 3a44f5ab7d5e3af3e05a7ebb5e68f37dfe5dcd3b18dc4ad3d10094d43cb4188b
 Section: Utilities
 Homepage: https://github.com/ra5i/Zircon
 Description: Patch decrypted IPAs of newer apps for iOS 16, then install them with TrollStore.
@@ -20,17 +18,15 @@ Name: Zircon
 SileoDepiction: https://ra5i.github.io/Zircon/depiction/com.ra5i.zircon.json
 
 Package: com.ra5i.zircon
-Version: 0.5.0
-Architecture: iphoneos-arm64
+Version: 0.0.1
+Architecture: iphoneos-arm
 Maintainer: ra5i
 Depends: python3, ldid, uikittools
-Conflicts: io.github.ra5i.zircon (<< 0.5.0)
-Replaces: io.github.ra5i.zircon (<< 0.5.0)
-Filename: debs/com.ra5i.zircon_0.5.0_iphoneos-arm64.deb
-Size: 466984
-MD5sum: 9e6cfac0648f927189e5087807ddfda9
-SHA1: b0409f03e2ad09de62ae905fc4f905010ef6db57
-SHA256: e2d6f3232986ee02f839ea44a1cb97d137ac4eda09c79bf7c73ceea793535daf
+Filename: debs/com.ra5i.zircon_0.0.1_iphoneos-arm.deb
+Size: 491984
+MD5sum: 1e773dce1abb70ad9bfce5a1d16eca4c
+SHA1: bede564bb4685887d01a5574524f344ba3cb2b12
+SHA256: ef57cc2e2f8e23a24e87214aadd173d7185f708cb734f9c42e207210bdb2a0c4
 Section: Utilities
 Homepage: https://github.com/ra5i/Zircon
 Description: Patch decrypted IPAs of newer apps for iOS 16, then install them with TrollStore.
@@ -41,17 +37,15 @@ Name: Zircon
 SileoDepiction: https://ra5i.github.io/Zircon/depiction/com.ra5i.zircon.json
 
 Package: com.ra5i.zircon
-Version: 0.5.0
-Architecture: iphoneos-arm64e
+Version: 0.0.1
+Architecture: iphoneos-arm64
 Maintainer: ra5i
 Depends: python3, ldid, uikittools
-Conflicts: io.github.ra5i.zircon (<< 0.5.0)
-Replaces: io.github.ra5i.zircon (<< 0.5.0)
-Filename: debs/com.ra5i.zircon_0.5.0_iphoneos-arm64e.deb
-Size: 467256
-MD5sum: 15b1d0bd1d022eedf63802a8cbd72a28
-SHA1: 797411ac08bc0dc8e86db804258d8968f2329c85
-SHA256: 6bddceb894280584d9fcd44a43e9bf176c9ba739030ce958f51598a709be8132
+Filename: debs/com.ra5i.zircon_0.0.1_iphoneos-arm64.deb
+Size: 492100
+MD5sum: 3093035ea7e2bdc3e38c16c3af5d0cea
+SHA1: 16659f26bd5c8dc1aec8165f5c4fea4279c9d9ca
+SHA256: e41a4fcc25dee461d7cc51b2bd85dbd4224482f7a1218e3fcc95803252368212
 Section: Utilities
 Homepage: https://github.com/ra5i/Zircon
 Description: Patch decrypted IPAs of newer apps for iOS 16, then install them with TrollStore.
@@ -60,49 +54,4 @@ Depiction: https://ra5i.github.io/Zircon/depiction/com.ra5i.zircon.html
 Icon: https://ra5i.github.io/Zircon/CydiaIcon.png
 Name: Zircon
 SileoDepiction: https://ra5i.github.io/Zircon/depiction/com.ra5i.zircon.json
-
-Package: io.github.ra5i.zircon
-Version: 0.5.0
-Architecture: iphoneos-arm
-Maintainer: ra5i
-Depends: com.ra5i.zircon (>= 0.5.0)
-Filename: debs/io.github.ra5i.zircon_0.5.0_iphoneos-arm.deb
-Size: 752
-MD5sum: 0ed35b7956c32777ad4167a5b58fa307
-SHA1: d51732f6d7ae2b36c00f51035b5133e2eff4926f
-SHA256: bac78b9374cfbe44867d8acaf601863fa464c536956f1639578e17eff09735e3
-Section: Utilities
-Description: Transitional package: Zircon is now com.ra5i.zircon. You can remove this one.
-Author: ra5i
-Name: Zircon (old name)
-
-Package: io.github.ra5i.zircon
-Version: 0.5.0
-Architecture: iphoneos-arm64
-Maintainer: ra5i
-Depends: com.ra5i.zircon (>= 0.5.0)
-Filename: debs/io.github.ra5i.zircon_0.5.0_iphoneos-arm64.deb
-Size: 752
-MD5sum: 53d6eac251e3bf53bf58657ebc99320e
-SHA1: ea006facc4d1654580cd648a90af99af95e95db4
-SHA256: b47376dbd83886cad9078de5da32b3fcfd74db3f9d5df36c118863e4418b46c3
-Section: Utilities
-Description: Transitional package: Zircon is now com.ra5i.zircon. You can remove this one.
-Author: ra5i
-Name: Zircon (old name)
-
-Package: io.github.ra5i.zircon
-Version: 0.5.0
-Architecture: iphoneos-arm64e
-Maintainer: ra5i
-Depends: com.ra5i.zircon (>= 0.5.0)
-Filename: debs/io.github.ra5i.zircon_0.5.0_iphoneos-arm64e.deb
-Size: 756
-MD5sum: 3baadffdb2438503489c81522016b2a8
-SHA1: 34a868f9f6fe8a99604946cd6c360a41c04cff87
-SHA256: df3306b8af0ba754e73386a7a515f0bab2463ce492468545b099a0658aa3c7d4
-Section: Utilities
-Description: Transitional package: Zircon is now com.ra5i.zircon. You can remove this one.
-Author: ra5i
-Name: Zircon (old name)
 

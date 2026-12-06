@@ -19,12 +19,12 @@
     },
     {
      "class": "DepictionMarkdownView",
-     "markdown": "- **Claude**: 1.261123.51: crashes at launch on device.\n- **Instagram**: 457.0.0 and 412.0.0: opened on device. Other builds: patched automatically, not tested."
+     "markdown": "- **Claude**: 1.261123.51: Not compatible.\n- **Instagram**: 457.0.0 and 412.0.0: Compatible. Other builds: Not tested (patched automatically)."
     },
     {
      "class": "DepictionTableTextView",
      "title": "Version",
-     "text": "0.5.0"
+     "text": "0.0.1"
     },
     {
      "class": "DepictionTableTextView",
@@ -54,7 +54,7 @@
    "views": [
     {
      "class": "DepictionMarkdownView",
-     "markdown": "**0.5.0**\n\n- New Patcher and Settings tabs. Each step of a patch shows as a circle that fills with a checkmark.\n- Debug mode shows the patcher's output and the full error. Every run is saved in Documents/Zircon/Logs, and Settings can open, share or delete the logs.\n- Unexpected errors now name the exact cause instead of \"Patching stopped unexpectedly\".\n- The package is now com.ra5i.zircon. Installs of io.github.ra5i.zircon move to it on upgrade.\n- Redesigned website."
+     "markdown": "**0.0.1**, first release\n\n- Patch a decrypted IPA on the phone. Each step is shown as it completes.\n- Builds with a profile get exact byte edits; other builds are patched automatically when they use a symbol Zircon provides.\n- Every run is logged. Debug mode shows the full output and any error.\n- Packages for rootless, rootful and roothide jailbreaks."
     }
    ]
   }
