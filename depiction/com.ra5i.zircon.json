@@ -24,7 +24,7 @@
     {
      "class": "DepictionTableTextView",
      "title": "Version",
-     "text": "0.0.5"
+     "text": "0.0.6"
     },
     {
      "class": "DepictionTableTextView",
@@ -54,7 +54,7 @@
    "views": [
     {
      "class": "DepictionMarkdownView",
-     "markdown": "**0.0.5**\n\n- Copies tab: every patched IPA in one list. Tap to install or share; delete one or all, or clear the cache.\n- Six themes in Settings \u2192 Appearance.\n- Sounds and haptics as each step finishes and when the copy is ready; both can be turned off.\n- Try again on a failed run.\n- From 0.0.4: roothide no longer reports \"the copy wasn't found\" after a successful patch.\n- From 0.0.3: choose frameworks under Adds, copy check off by default, Restart SpringBoard prompt after install or removal.\n- From 0.0.2: no crash when exporting logs, Show in Files, smoother screens.\n- From 0.0.1: patch on the phone with live steps, profile and automatic modes, logs and debug mode, rootless, rootful and roothide packages."
+     "markdown": "**0.0.6**\n\n- New sounds: soft wooden ticks per step, a short chime when the copy is ready.\n- Ten themes, with a crossfade when you switch.\n- Simpler screens with less text, and small animations.\n- Redesigned website.\n- From 0.0.5: Copies tab, sounds and haptics, Try again on a failed run.\n- From 0.0.4: roothide no longer reports \"the copy wasn't found\" after a successful patch.\n- From 0.0.3: choose frameworks under Adds, copy check off by default, Restart SpringBoard prompt after install or removal.\n- From 0.0.2: no crash when exporting logs, Show in Files, smoother screens.\n- From 0.0.1: patch on the phone with live steps, profile and automatic modes, logs and debug mode, rootless, rootful and roothide packages."
     }
    ]
   }
