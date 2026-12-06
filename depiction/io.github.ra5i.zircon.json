@@ -10,45 +10,31 @@
    "views": [
     {
      "class": "DepictionMarkdownView",
-     "markdown": "Installs **Zircon.app**, the `zircon` command, patch profiles and Zircon's compatibility frameworks.\n\nAfter installing, open Zircon from the home screen and choose your own decrypted IPA. Zircon checks the exact build against its profiles and writes a separate patched copy. Install that copy with TrollStore. The original file is not changed."
+     "markdown": "Patch decrypted IPAs of newer apps so they run on iOS 16. Open Zircon, select an IPA, tap Patch, then install the copy with TrollStore."
     },
     {
      "class": "DepictionSubheaderView",
-     "title": "Requirements",
+     "title": "Supported apps",
      "useBoldText": true
     },
     {
      "class": "DepictionMarkdownView",
-     "markdown": "- iOS 16 with a rootless jailbreak (`iphoneos-arm64`), such as Dopamine\n- TrollStore, to install the patched copy\n- A decrypted IPA you are entitled to use. Encrypted App Store IPAs are refused."
-    },
-    {
-     "class": "DepictionSubheaderView",
-     "title": "Builds with a profile",
-     "useBoldText": true
-    },
-    {
-     "class": "DepictionMarkdownView",
-     "markdown": "- **Claude 1.261123.51** (build 45472006560): Crashes at launch on device\n- **Instagram 457.0.0** (build 1120547232): Opened on device\n- **Instagram 412.0.0** (build 859471633): Opened on device"
+     "markdown": "- **Claude**: 1.261123.51: crashes at launch on device.\n- **Instagram**: 457.0.0 and 412.0.0: opened on device. Other builds: patched automatically, not tested."
     },
     {
      "class": "DepictionTableTextView",
      "title": "Version",
-     "text": "0.3.0"
+     "text": "0.4.0"
     },
     {
      "class": "DepictionTableTextView",
-     "title": "Requires",
-     "text": "iOS 16, rootless jailbreak"
+     "title": "Jailbreak",
+     "text": "Rootless, rootful or roothide"
     },
     {
      "class": "DepictionTableTextView",
-     "title": "Installs with",
-     "text": "python3, ldid, uikittools"
-    },
-    {
-     "class": "DepictionSubheaderView",
-     "title": "Support",
-     "useBoldText": true
+     "title": "Also needs",
+     "text": "TrollStore"
     },
     {
      "class": "DepictionTableButtonView",
@@ -68,7 +54,7 @@
    "views": [
     {
      "class": "DepictionMarkdownView",
-     "markdown": "**0.3.0**\n\n- Adds Zircon.app: choose an IPA with the file picker, see the matching profile and its recorded results, then patch a copy. Stop leaves no partial file.\n- Builds without a profile get a report you can copy into an issue. It contains no file paths.\n- Profile records now say where each build was tested: simulator or phone, date and source.\n- The `zircon` command keeps its 0.2.0 options and adds `inspect`."
+     "markdown": "**0.4.0**\n\n- Builds without a profile are patched automatically when they use a symbol Zircon provides.\n- Patching copies untouched files as they are, which makes it several times faster.\n- Packages for rootful and roothide jailbreaks.\n- The app shows the exact error when the patcher can't start."
     }
    ]
   }
