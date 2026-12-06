@@ -10,7 +10,7 @@
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
-  --face: #111214; --side-near: #2c2e33; --side-far: #6a6d73;
+  --face: #111214; --shine: #4b4f58; --side-near: #26282c; --side-far: #73767c;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -18,7 +18,7 @@
     --page: #101112; --text: #ededea; --text-2: #9a9da3;
     --rule: rgba(255, 255, 255, 0.12); --fill: rgba(255, 255, 255, 0.07); --fill-2: rgba(255, 255, 255, 0.11);
     --ok: #4cc47f; --bad: #ff6b61;
-    --face: #ededea; --side-near: #a9aaa5; --side-far: #4a4b4a;
+    --face: #e6e6e2; --shine: #ffffff; --side-near: #a3a49f; --side-far: #4a4b4a;
   }
 }
 
@@ -56,8 +56,12 @@ a { color: inherit; text-underline-offset: 0.2em; text-decoration-thickness: 1px
 }
 .mark3d .mark { width: 100%; height: 100%; fill: var(--face); }
 .m3-obj, .m3-piece { position: absolute; inset: 0; transform-style: preserve-3d; }
+.m3-obj { will-change: transform; }
+.m3-defs { position: absolute; width: 0; height: 0; }
+.m3-defs .s0 { stop-color: var(--face); }
+.m3-defs .s1 { stop-color: var(--shine); }
 .m3-obj svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.m3-obj svg.face path { fill: var(--face); }
+.m3-obj svg.face path { fill: url(#m3-sheen); }
 h1 { margin: 0; font-size: clamp(2.75rem, 12.5vw, 4rem); line-height: 0.98; font-weight: 700; letter-spacing: -0.05em; }
 h1 .line { display: block; overflow: hidden; padding-bottom: 0.1em; margin-bottom: -0.1em; }
 h1 .line > span { display: block; animation: lift 1.1s var(--ease) both; }
@@ -80,6 +84,18 @@ h1 .line:nth-child(2) > span { animation-delay: 0.27s; }
   transition: transform 0.2s var(--ease), background 0.2s;
 }
 .button.quiet { background: var(--fill-2); color: var(--text); }
+.button { position: relative; overflow: hidden; isolation: isolate; }
+/* Tap: a ripple grows from the finger and a light passes over the button (buttons.ts). */
+.ripple {
+  position: absolute; z-index: -1; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%;
+  background: currentColor; opacity: 0.22; pointer-events: none;
+}
+.button.go::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.35) 50%, transparent 70%);
+  animation: pass 0.7s var(--ease) both;
+}
+@keyframes pass { from { transform: translateX(-110%); } to { transform: translateX(110%); } }
 .button:active { transform: scale(0.97); transition-duration: 0.08s; }
 
 .source {
