@@ -22,6 +22,25 @@ if [[ ${DIAG:-0} == 1 ]]; then   # development-only layout diagnostics; never re
   cp diag/*.js $X/rules/
   python3 -I tools/diag_manifest.py $X/manifest.json
 fi
-codesign -f -s - $X
-codesign -f -s - $A
+# Xcode-equivalent bundle keys; pluginkit on device ignores bare bundles.
+for P in $A/Info.plist $X/Info.plist; do
+  plutil -insert CFBundleInfoDictionaryVersion -string 6.0 $P
+  plutil -insert CFBundleDevelopmentRegion -string en $P
+  plutil -insert DTPlatformName -string $SDK $P
+  plutil -insert DTSDKName -string $SDK $P
+done
+ENT=$(mktemp -d)
+for ID in org.zircon.safari org.zircon.safari.extension; do
+  cat > $ENT/$ID.plist <<P
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>application-identifier</key><string>ZIRCON0001.$ID</string>
+<key>com.apple.developer.team-identifier</key><string>ZIRCON0001</string>
+</dict></plist>
+P
+done
+codesign -f -s - --entitlements $ENT/org.zircon.safari.extension.plist $X
+codesign -f -s - --entitlements $ENT/org.zircon.safari.plist $A
+rm -rf $ENT
 echo "built $A"
