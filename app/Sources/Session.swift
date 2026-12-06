@@ -136,11 +136,23 @@ final class Session: ObservableObject {
     static let phases = ["Reading app", "Checking components", "Unpacking", "Patching binaries",
                          "Signing", "Writing copy", "Checking copy"]
 
-    @Published private(set) var state: State = .empty
+    @Published private(set) var state: State = .empty {
+        didSet {
+            switch state {
+            case .finished:
+                newCopies += 1
+                Feedback.success()
+            case .failed: Feedback.failure()
+            default: break
+            }
+        }
+    }
     @Published private(set) var file: URL?
     @Published private(set) var steps: [Step] = []
     @Published private(set) var console: [String] = []
     @Published var conflict: URL?
+    /// Copies finished since the Copies tab was last opened; shown as its badge.
+    @Published var newCopies = 0
     /// The frameworks the next patch adds. Starts as Zircon's choice, or the user's last choice for this app.
     @Published private(set) var chosen: [String] = []
     private var match: Report?
@@ -228,6 +240,12 @@ final class Session: ObservableObject {
     }
 
     /// Starts a patch unless the output exists; then `conflict` asks the user first.
+    /// Runs the failed step again: the patch if the app was read, otherwise the read.
+    func retry() {
+        guard !isBusy else { return }
+        if match != nil, !chosen.isEmpty { requestPatch() } else { inspect() }
+    }
+
     func requestPatch() {
         guard let file, !isBusy, !chosen.isEmpty else { return }
         let output = defaultOutput(for: file)
@@ -338,6 +356,7 @@ final class Session: ObservableObject {
     private func advance(to phase: String) {
         if !steps.contains(where: { $0.title == phase }) { steps.append(Step(title: phase, status: .waiting)) }
         guard let index = steps.firstIndex(where: { $0.title == phase }) else { return }
+        if steps[..<index].contains(where: { $0.status != .done }) { Feedback.step() }
         for i in steps.indices {
             steps[i].status = i < index ? .done : i == index ? .active : .waiting
             if i != index { steps[i].progress = nil }

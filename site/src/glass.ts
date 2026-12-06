@@ -74,8 +74,14 @@ export function refractGlass(panels: NodeListOf<HTMLElement>): void {
       panel.style.setProperty("--refract", `url(#${id})`);
       panel.classList.add("refract");
     };
-    let pending = 0;
-    new ResizeObserver(() => { cancelAnimationFrame(pending); pending = requestAnimationFrame(draw); }).observe(panel);
+    // Redraw once the size settles: the map is a per-pixel loop, too slow to run every frame while a
+    // list row opens. In between, the old map is stretched to fit (preserveAspectRatio="none").
+    let pending = 0, first = true;
+    new ResizeObserver(() => {
+      clearTimeout(pending);
+      if (first) { first = false; draw(); return; }
+      pending = window.setTimeout(draw, 160);
+    }).observe(panel);
   });
 }
 

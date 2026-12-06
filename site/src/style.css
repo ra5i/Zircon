@@ -67,7 +67,22 @@ a { color: inherit; text-underline-offset: 0.2em; text-decoration-thickness: 1px
 .hero { padding: 3.5rem 0 2.25rem; }
 .mark { display: block; width: 4.5rem; height: auto; fill: var(--text); overflow: visible; margin-bottom: 1.75rem; }
 h1 { margin: 0; font-size: clamp(2.6rem, 9vw, 3.6rem); line-height: 1.02; font-weight: 700; letter-spacing: -0.045em; }
-.lede { margin: 1.1rem 0 0; max-width: 31rem; color: var(--text-2); font-size: 1.15rem; line-height: 1.5; }
+/* Each line rises out of its own mask. */
+h1 .line { display: block; overflow: hidden; padding-bottom: 0.08em; margin-bottom: -0.08em; }
+h1 .line > span { display: block; animation: lift 1s var(--ease) both; }
+h1 .line:nth-child(1) > span { animation-delay: 0.2s; }
+h1 .line:nth-child(2) > span { animation-delay: 0.3s; }
+@keyframes lift { from { transform: translateY(105%); } }
+.lede { margin: 1rem 0 0; max-width: 31rem; color: var(--text-2); font-size: 1.15rem; line-height: 1.5; }
+.tags { list-style: none; margin: 1.4rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.45rem; }
+.tags li {
+  font-size: 0.82rem; font-weight: 550; color: var(--text-2); padding: 0.32rem 0.75rem; border-radius: 999px;
+  background: var(--plain-bg); box-shadow: inset 0 0 0 1px var(--line);
+  animation: pop 0.7s var(--ease) both; animation-delay: calc(0.55s + var(--i) * 0.07s);
+}
+.tags a { text-decoration: none; color: var(--text); }
+.tags a:hover { text-decoration: underline; }
+@keyframes pop { from { opacity: 0; transform: translateY(6px) scale(0.96); } }
 
 h2 {
   font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.09em;
@@ -104,6 +119,14 @@ section { margin-bottom: 2.75rem; }
 }
 @media (hover: hover) { .button:hover { transform: translateY(-1px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 8px 18px -6px rgba(0, 0, 0, 0.35); } }
 .button:active { transform: scale(0.97); transition-duration: 0.08s; }
+/* A light sweep across the button on hover. */
+.button { position: relative; overflow: hidden; }
+.button::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.28) 50%, transparent 65%);
+  transform: translateX(-120%);
+}
+@media (hover: hover) { .button:hover::after { transform: translateX(120%); transition: transform 0.8s var(--ease); } }
 
 .copyrow { display: flex; gap: 0.5rem; }
 .copyrow input {
@@ -127,43 +150,90 @@ section { margin-bottom: 2.75rem; }
 .copy.done .tick { stroke-dashoffset: 0; }
 
 .status-line { min-height: 1.3em; margin: 0.4rem 0 0; font-size: 0.85rem; color: var(--text-2); }
-.needs { margin: 0.35rem 0 0; font-size: 0.88rem; color: var(--text-2); }
 
-/* How it works */
-.steps { list-style: none; margin: 0; padding: 0; }
-.steps li { display: grid; grid-template-columns: 2.5rem 1fr; padding: 0.85rem 0; border-top: 1px solid var(--line); }
-.steps li:last-child { border-bottom: 1px solid var(--line); }
-.steps .n { font: 600 0.78rem/1.9 var(--mono); color: var(--text-2); }
-.steps p { margin: 0; color: var(--text-2); }
-.steps b { color: var(--text); font-weight: 600; }
-
-/* Apps */
-.apps { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.7rem; }
-.app {
-  border-radius: 18px; padding: 1rem 1.15rem; background: var(--glass);
-  -webkit-backdrop-filter: blur(14px) saturate(160%); backdrop-filter: blur(14px) saturate(160%);
-  box-shadow: inset 0 1px 0 var(--rim), inset 0 0 0 1px var(--line), var(--shadow);
+/* Supported apps: one compact list that stays usable at 30+ apps. */
+.apps-head { display: flex; align-items: baseline; justify-content: space-between; }
+.count {
+  display: inline-block; margin-left: 0.35rem; padding: 0 0.45rem; border-radius: 999px; font: 600 0.72rem/1.6 var(--mono);
+  background: var(--plain-bg); color: var(--text-2); letter-spacing: 0; vertical-align: 1px;
 }
-.app h3 { margin: 0 0 0.6rem; font-size: 1.05rem; letter-spacing: -0.01em; }
-.builds { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.45rem; }
+.apps-panel { padding: 0.6rem; }
+.tools { display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0.15rem 0.15rem 0.6rem; }
+.search {
+  flex: 1 1 10rem; display: flex; align-items: center; gap: 0.45rem; min-height: 40px; padding: 0 0.8rem;
+  border-radius: 12px; background: var(--plain-bg); box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow 0.2s;
+}
+.search:focus-within { box-shadow: inset 0 0 0 1.5px var(--text-2); }
+.search svg { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--text-2); stroke-width: 2; stroke-linecap: round; }
+.search input { flex: 1; min-width: 0; border: 0; background: none; outline: none; color: var(--text); font: 0.95rem var(--sans); }
+.search input::-webkit-search-cancel-button { opacity: 0.5; }
+.filters {
+  position: relative; display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--plain-bg);
+  box-shadow: inset 0 0 0 1px var(--line); overflow-x: auto; scrollbar-width: none;
+}
+.filters::-webkit-scrollbar { display: none; }
+.filters button {
+  position: relative; z-index: 1; flex: none; border: 0; background: none; cursor: pointer; white-space: nowrap;
+  min-height: 34px; padding: 0 0.7rem; border-radius: 9px; font: 600 0.8rem var(--sans); color: var(--text-2);
+  transition: color 0.25s; touch-action: manipulation;
+}
+.filters button[aria-checked="true"] { color: var(--text); }
+/* The sliding indicator under the selected filter (positioned by apps.ts). */
+.filters .pill {
+  position: absolute; z-index: 0; top: 3px; bottom: 3px; left: 0; width: 0; border-radius: 9px;
+  background: var(--page); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), inset 0 0 0 1px var(--line);
+  transition: transform 0.4s var(--ease), width 0.4s var(--ease);
+}
+
+.apps { list-style: none; margin: 0; padding: 0; }
+/* A divider between visible rows only, so filtering never leaves one at the top. */
+.app:not([hidden]) ~ .app:not([hidden]) { border-top: 1px solid var(--line); }
+.app.in { animation: rise 0.6s var(--ease) both; animation-delay: calc(var(--n, 0) * 40ms); }
+.app[hidden] { display: none; }
+.app summary {
+  display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 0.75rem;
+  padding: 0.7rem 0.55rem; border-radius: 14px; cursor: pointer; list-style: none; transition: background 0.2s;
+}
+.app summary::-webkit-details-marker { display: none; }
+@media (hover: hover) { .app summary:hover { background: var(--plain-bg); } }
+.tile {
+  display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px;
+  font-weight: 700; font-size: 0.95rem; color: var(--page); background: var(--text);
+}
+.name { display: flex; flex-direction: column; min-width: 0; }
+.name b { font-weight: 600; letter-spacing: -0.01em; }
+.sub { font: 0.78rem var(--mono); color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chev { width: 16px; height: 16px; fill: none; stroke: var(--text-2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.3s var(--ease); }
+.app details[open] .chev { transform: rotate(90deg); }
+/* Smooth open and close where the browser can animate to auto height. */
+.app details { interpolate-size: allow-keywords; }
+.app details::details-content { height: 0; overflow: clip; transition: height 0.35s var(--ease), content-visibility 0.35s allow-discrete; }
+.app details[open]::details-content { height: auto; }
+.builds { list-style: none; margin: 0; padding: 0.1rem 0.55rem 0.8rem calc(36px + 1.3rem); display: grid; gap: 0.45rem; }
 .builds li { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
-.v { font: 0.86rem var(--mono); color: var(--text-2); }
-.v.other { font: 0.9rem var(--sans); }
+.v { font: 0.84rem var(--mono); color: var(--text-2); }
+.v.other { font: 0.88rem var(--sans); }
 .chip {
-  display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.78rem; font-weight: 600;
+  display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.75rem; font-weight: 600; white-space: nowrap;
   padding: 0.2rem 0.6rem; border-radius: 999px; background: var(--plain-bg); color: var(--text-2);
 }
 .chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .chip.ok { background: var(--ok-bg); color: var(--ok); }
+.chip.ok::before { animation: beat 2.4s ease-in-out infinite; }
 .chip.bad { background: var(--bad-bg); color: var(--bad); }
+@keyframes beat { 50% { box-shadow: 0 0 0 4px var(--ok-bg); } }
+.legend { margin: 0.7rem 0.2rem 0; font-size: 0.8rem; color: var(--text-2); }
+.empty { margin: 0; padding: 1.4rem 0.5rem; text-align: center; color: var(--text-2); font-size: 0.92rem; }
 
-footer { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; font-size: 0.88rem; color: var(--text-2); }
+footer { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1.25rem; font-size: 0.85rem; color: var(--text-2); }
+footer nav { display: flex; gap: 1.25rem; }
 footer a { min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; }
 footer a:hover { color: var(--text); text-decoration: underline; }
-footer span { flex-basis: 100%; }
+footer span { flex-basis: 100%; opacity: 0.8; }
 
 @media (max-width: 360px) {
   .managers { grid-template-columns: 1fr; }
+  .app summary .chip { display: none; }
   .copy .label { display: none; }
 }
 @media (min-width: 900px) {

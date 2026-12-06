@@ -36,7 +36,7 @@ import traceback
 import zipfile
 from pathlib import Path
 
-VERSION = "0.0.4"
+VERSION = "0.0.5"
 HERE = Path(__file__).resolve().parent
 SEARCH = [Path(os.environ["ZIRCON_HOME"])] if os.environ.get("ZIRCON_HOME") else []
 SEARCH += [HERE, HERE.parent / "share" / "zircon", Path("/var/jb/usr/share/zircon"), Path("/usr/share/zircon"),

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Zircon: newer apps on iOS 16</title>
-<meta name="description" content="Zircon patches your own decrypted IPA on the iPhone so an app that needs a newer iOS opens on iOS 16. Add the source to Sileo or Zebra.">
+<meta name="description" content="Run apps that need a newer iOS on iOS 16. Patch a decrypted IPA on your iPhone and install it with TrollStore.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#F6F6F3" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0E0F11" media="(prefers-color-scheme: dark)">
@@ -27,11 +27,16 @@
       <path d="M2.5 5.5H13.4L11.65 12.4H2.5Z"/><path d="M2.5 14.4H11.15L9.6 20.5H2.5Z"/>
       <path d="M15.4 3.5H21.5V9.4H13.9Z"/><path d="M13.4 11.4H21.5V18.5H11.6Z"/>
     </svg>
-    <h1 class="reveal" style="--d:.25s">Newer apps<br>on iOS&nbsp;16.</h1>
-    <p class="lede reveal" style="--d:.35s">Zircon patches your own decrypted IPA on the iPhone, so an app that needs a newer iOS opens on iOS&nbsp;16. You install the copy with TrollStore.</p>
+    <h1><span class="line"><span>Newer apps</span></span><span class="line"><span>on iOS&nbsp;16.</span></span></h1>
+    <p class="lede reveal" style="--d:.45s">Patch a decrypted IPA on your iPhone. Install it with TrollStore.</p>
+    <ul class="tags" aria-label="Requirements">
+      <li style="--i:0">On device</li>
+      <li style="--i:1">Rootless · Rootful · Roothide</li>
+      <li style="--i:2"><a href="https://github.com/opa334/TrollStore">TrollStore</a></li>
+    </ul>
   </header>
 
-  <section class="glass source reveal" style="--d:.45s" aria-labelledby="add-title">
+  <section class="glass source reveal" style="--d:.6s" aria-labelledby="add-title">
     <h2 id="add-title">Add the source</h2>
     <div class="managers">
       <a class="button" href="sileo://source/@SOURCE_URL@">Add to Sileo</a>
@@ -49,27 +54,40 @@
       </button>
     </div>
     <p id="copy-status" class="status-line" role="status" aria-live="polite"></p>
-    <p class="needs">Rootless, rootful or roothide jailbreak. <a href="https://github.com/opa334/TrollStore">TrollStore</a> to install the copy.</p>
   </section>
 
-  <section class="reveal" style="--d:.53s" aria-labelledby="how-title">
-    <h2 id="how-title">How it works</h2>
-    <ol class="steps">
-      <li><span class="n">01</span><p><b>Select</b> a decrypted IPA of an app you own. The original is never changed.</p></li>
-      <li><span class="n">02</span><p><b>Patch</b> it in Zircon. Each step is checked off on screen as it finishes.</p></li>
-      <li><span class="n">03</span><p><b>Install</b> the copy with TrollStore.</p></li>
-    </ol>
+  <section class="reveal" style="--d:.7s" aria-labelledby="apps-title">
+    <div class="apps-head">
+      <h2 id="apps-title">Supported apps <span class="count" id="app-count"></span></h2>
+    </div>
+    <div class="glass apps-panel">
+      <div class="tools">
+        <label class="search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
+          <span class="visually-hidden">Search apps</span>
+          <input id="app-search" type="search" placeholder="Search" autocomplete="off" spellcheck="false">
+        </label>
+        <div class="filters" role="radiogroup" aria-label="Filter by status">
+          <span class="pill" aria-hidden="true"></span>
+          <button type="button" role="radio" aria-checked="true" data-filter="all">All</button>
+          <button type="button" role="radio" aria-checked="false" data-filter="ok">Compatible</button>
+          <button type="button" role="radio" aria-checked="false" data-filter="plain">Not tested</button>
+          <button type="button" role="radio" aria-checked="false" data-filter="bad">Not compatible</button>
+        </div>
+      </div>
+      <ul class="apps" id="apps"><!-- compat --></ul>
+      <p class="empty" id="apps-empty" hidden>No matching apps.</p>
+    </div>
+    <p class="legend">Compatible: the copy opened on an iPhone running iOS&nbsp;16.1.2.</p>
   </section>
 
-  <section class="reveal" style="--d:.61s" aria-labelledby="apps-title">
-    <h2 id="apps-title">Supported apps</h2>
-    <ul class="apps"><!-- compat --></ul>
-  </section>
-
-  <footer class="reveal" style="--d:.69s">
-    <a href="https://github.com/ra5i/Zircon/issues/new">Report a problem</a>
-    <a href="https://github.com/ra5i/Zircon/releases">Releases</a>
-    <span>Independent. No patched apps are distributed here.</span>
+  <footer class="reveal" style="--d:.8s">
+    <nav>
+      <a href="https://github.com/ra5i/Zircon/releases">Releases</a>
+      <a href="https://github.com/ra5i/Zircon/issues/new">Report a problem</a>
+      <a href="https://github.com/ra5i/Zircon">Source</a>
+    </nav>
+    <span>Independent project. No apps are distributed here.</span>
   </footer>
 </main>
 </body>

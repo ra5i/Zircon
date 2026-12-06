@@ -4,12 +4,37 @@ struct SettingsView: View {
     @EnvironmentObject var session: Session
     @AppStorage("debugMode") private var debugMode = false
     @AppStorage("checkCopy") private var checkCopy = false
+    @AppStorage("sounds") private var sounds = true
+    @AppStorage("haptics") private var haptics = true
 
     private var version: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?" }
 
     var body: some View {
         NavigationView {
             Form {
+                Section {
+                    ThemePicker()
+                } header: {
+                    Text("Appearance")
+                }
+                .themedRow()
+
+                Section {
+                    Toggle(isOn: $sounds) {
+                        Label("Sounds", systemImage: "speaker.wave.2")
+                    }
+                    .onChange(of: sounds) { on in if on { Feedback.preview() } }
+                    Toggle(isOn: $haptics) {
+                        Label("Haptics", systemImage: "iphone.radiowaves.left.and.right")
+                    }
+                    .onChange(of: haptics) { _ in Feedback.tap() }
+                } header: {
+                    Text("Feedback")
+                } footer: {
+                    Text("A soft tick for each step and a chime when the copy is ready. Sounds follow the ring switch.")
+                }
+                .themedRow()
+
                 Section {
                     Toggle(isOn: $debugMode.animation()) {
                         Label("Debug mode", systemImage: "ladybug")
@@ -23,6 +48,7 @@ struct SettingsView: View {
                     Text("Debug mode shows the patcher's output while it runs and the full error when a step fails. "
                          + "Every run is logged in Documents/Zircon/Logs, whether or not debug mode is on.")
                 }
+                .themedRow()
 
                 Section {
                     Toggle(isOn: $checkCopy) {
@@ -34,6 +60,7 @@ struct SettingsView: View {
                     Text("Re-reads the finished copy before saving it. The copy is already complete without this; "
                          + "turn it on only to rule out a damaged file. It can take minutes on large apps.")
                 }
+                .themedRow()
 
                 Section("About") {
                     Row(title: "Version", value: version)
@@ -43,6 +70,7 @@ struct SettingsView: View {
                     Row(title: "Python", value: session.engine.python, mono: true)
                     Row(title: "Copies", value: session.outputFolder.path, mono: true)
                 }
+                .themedRow()
 
                 Section {
                     Link(destination: URL(string: "https://github.com/ra5i/Zircon")!) {
@@ -52,7 +80,10 @@ struct SettingsView: View {
                         Label("Report a problem", systemImage: "exclamationmark.bubble")
                     }
                 }
+                .themedRow()
             }
+            .themedList()
+            .toggleStyle(SwitchToggleStyle(tint: Palette.toggle))
             .navigationTitle("Settings")
         }
         .navigationViewStyle(.stack)
@@ -91,6 +122,7 @@ struct LogsView: View {
             }
             ForEach(files, id: \.self) { url in
                 NavigationLink(destination: LogView(url: url)) { LogRow(url: url) }
+                    .themedRow()
                     .swipeActions {
                         Button(role: .destructive) { delete([url]) } label: { Label("Delete", systemImage: "trash") }
                         Button { Share.saveToFiles([url]) } label: { Label("Save", systemImage: "folder") }
@@ -98,6 +130,7 @@ struct LogsView: View {
                     }
             }
         }
+        .themedList()
         .navigationTitle("Debug logs")
         .toolbar {
             ToolbarItemGroup(placement: .navigationBarTrailing) {

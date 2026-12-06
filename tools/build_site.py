@@ -168,13 +168,34 @@ def app_rows(a: dict) -> list[tuple[str, str]]:
     return rows
 
 
+def overall(a: dict) -> str:
+    """One status for the app's row: Compatible if any build is, Not compatible if every tested build is not."""
+    statuses = [status for _v, status in a["builds"]]
+    if PATCHER.COMPATIBLE in statuses:
+        return PATCHER.COMPATIBLE
+    if statuses and all(s == PATCHER.NOT_COMPATIBLE for s in statuses):
+        return PATCHER.NOT_COMPATIBLE
+    return PATCHER.NOT_TESTED
+
+
+CHEVRON = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>'
+
+
 def compat_html() -> str:
-    cards = []
-    for a in apps():
-        rows = "".join(f'<li><span class="v{"" if v[0].isdigit() else " other"}">{e(v)}</span><span class="chip {tone(st)}">{e(st)}</span></li>'
-                       for v, st in app_rows(a))
-        cards.append(f'<li class="app"><h3 translate="no">{e(a["name"])}</h3><ul class="builds">{rows}</ul></li>')
-    return "".join(cards)
+    """One compact, expandable row per app; the page filters them by name and status (site/src/apps.ts)."""
+    rows = []
+    for a in sorted(apps(), key=lambda a: a["name"].lower()):
+        status = overall(a)
+        tested = ", ".join(v for v, _s in a["builds"])
+        builds = "".join(f'<li><span class="v{"" if v[0].isdigit() else " other"}">{e(v)}</span>'
+                         f'<span class="chip {tone(st)}">{e(st)}</span></li>' for v, st in app_rows(a))
+        rows.append(
+            f'<li class="app" data-name="{e(a["name"].lower())}" data-status="{tone(status)}"><details><summary>'
+            f'<span class="tile" aria-hidden="true">{e(a["name"][:1].upper())}</span>'
+            f'<span class="name"><b translate="no">{e(a["name"])}</b><span class="sub">{e(tested)}</span></span>'
+            f'<span class="chip {tone(status)}">{e(status)}</span>{CHEVRON}</summary>'
+            f'<ul class="builds">{builds}</ul></details></li>')
+    return "".join(rows)
 
 
 def depiction_json() -> dict:
@@ -198,8 +219,11 @@ def depiction_json() -> dict:
 
 def release_note() -> str:
     return (f"**{VERSION}**\n\n"
-            "- Fixed: on roothide every patch ended with \"the copy wasn't found\" although it was written. "
-            "roothide shows tools a different path for the same file; Zircon now finds the copy either way.\n"
+            "- Copies tab: every patched IPA in one list. Tap to install or share; delete one or all, or clear the cache.\n"
+            "- Six themes in Settings → Appearance.\n"
+            "- Sounds and haptics as each step finishes and when the copy is ready; both can be turned off.\n"
+            "- Try again on a failed run.\n"
+            "- From 0.0.4: roothide no longer reports \"the copy wasn't found\" after a successful patch.\n"
             "- From 0.0.3: choose frameworks under Adds, copy check off by default, Restart SpringBoard "
             "prompt after install or removal.\n"
             "- From 0.0.2: no crash when exporting logs, Show in Files, smoother screens.\n"

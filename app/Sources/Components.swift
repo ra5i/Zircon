@@ -1,24 +1,5 @@
 import SwiftUI
 
-enum Palette {
-    private static func dyn(_ dark: UIColor, _ light: UIColor) -> Color {
-        Color(UIColor { $0.userInterfaceStyle == .dark ? dark : light })
-    }
-    static let ink = dyn(UIColor(white: 0.96, alpha: 1), UIColor(red: 0.055, green: 0.059, blue: 0.067, alpha: 1))
-    static let paper = dyn(UIColor(red: 0.055, green: 0.059, blue: 0.067, alpha: 1), UIColor(red: 0.965, green: 0.965, blue: 0.953, alpha: 1))
-    static let surface = dyn(UIColor(red: 0.09, green: 0.094, blue: 0.106, alpha: 1), .white)
-    static let surface2 = dyn(UIColor(red: 0.122, green: 0.125, blue: 0.141, alpha: 1), UIColor(red: 0.94, green: 0.94, blue: 0.93, alpha: 1))
-    static let secondary = dyn(UIColor(white: 0.64, alpha: 1), UIColor(red: 0.35, green: 0.365, blue: 0.39, alpha: 1))
-    static let rule = dyn(UIColor(white: 1, alpha: 0.1), UIColor(white: 0, alpha: 0.1))
-    static let ok = dyn(UIColor(red: 0.30, green: 0.77, blue: 0.50, alpha: 1), UIColor(red: 0.12, green: 0.54, blue: 0.30, alpha: 1))
-    static let bad = dyn(UIColor(red: 1, green: 0.42, blue: 0.38, alpha: 1), UIColor(red: 0.76, green: 0.21, blue: 0.18, alpha: 1))
-    static let highlight = dyn(UIColor(white: 1, alpha: 0.14), UIColor(white: 1, alpha: 0.9))
-    static let shadow = dyn(UIColor(white: 0, alpha: 0.35), UIColor(red: 0.1, green: 0.12, blue: 0.2, alpha: 0.07))
-    static let gridLine = dyn(UIColor(white: 1, alpha: 0.06), UIColor(white: 0, alpha: 0.06))
-    static let lightA = dyn(UIColor(red: 0.32, green: 0.42, blue: 0.62, alpha: 0.28), UIColor(red: 0.58, green: 0.66, blue: 0.82, alpha: 0.32))
-    static let lightB = dyn(UIColor(red: 0.45, green: 0.40, blue: 0.36, alpha: 0.16), UIColor(red: 0.86, green: 0.80, blue: 0.72, alpha: 0.30))
-}
-
 /// Page background: paper, two soft lights and a registration grid that fades out down the page,
 /// as on the banner. Drawn once and kept still: an animated backdrop under frosted glass made the
 /// material re-blur every frame, which dropped the app to about 10 fps on an iPhone 12 Pro Max.
@@ -101,7 +82,7 @@ struct PrimaryButton: View {
     }
     var body: some View {
         Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            Feedback.tap()
             action()
         } label: {
             HStack(spacing: 8) {
@@ -110,8 +91,8 @@ struct PrimaryButton: View {
             }
             .font(.body.weight(.semibold))
             .frame(maxWidth: .infinity, minHeight: 50)
-            .foregroundColor(Palette.paper)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.ink))
+            .foregroundColor(Palette.onAccent)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.accent))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).inset(by: 0.5)
                 .strokeBorder(LinearGradient(colors: [.white.opacity(0.22), .clear], startPoint: .top, endPoint: .center),
                               lineWidth: 0.75))
@@ -230,7 +211,7 @@ struct Connector: View {
     var body: some View {
         ZStack(alignment: .top) {
             Capsule().fill(Palette.rule)
-            Capsule().fill(Palette.ink).frame(height: filled ? 14 : 0)
+            Capsule().fill(Palette.accent).frame(height: filled ? 14 : 0)
         }
         .frame(width: 2, height: 14)
         .padding(.leading, 12)
@@ -251,7 +232,7 @@ struct StepCircle: View {
                     ZStack {
                         Circle().stroke(Palette.rule, lineWidth: 2)
                         Circle().trim(from: 0, to: max(0.04, progress))
-                            .stroke(Palette.ink, style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
+                            .stroke(Palette.accent, style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
                             .rotationEffect(.degrees(-90))
                             .animation(.easeOut(duration: 0.25), value: progress)
                     }
@@ -277,7 +258,7 @@ struct Spinner: View {
         ZStack {
             Circle().stroke(Palette.rule, lineWidth: 2)
             Circle().trim(from: 0, to: 0.3)
-                .stroke(Palette.ink, style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
+                .stroke(Palette.accent, style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
                 .rotationEffect(.degrees(turning ? 360 : 0))
                 .animation(.linear(duration: 0.9).repeatForever(autoreverses: false), value: turning)
         }
@@ -289,14 +270,13 @@ struct DoneCircle: View {
     @State private var drawn = false
     var body: some View {
         ZStack {
-            Circle().fill(Palette.ink).scaleEffect(drawn ? 1 : 0.55)
+            Circle().fill(Palette.accent).scaleEffect(drawn ? 1 : 0.55)
             Checkmark().trim(from: 0, to: drawn ? 1 : 0)
-                .stroke(Palette.paper, style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
+                .stroke(Palette.onAccent, style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
                 .padding(7.5)
         }
         .onAppear {
             withAnimation(.spring(response: 0.35, dampingFraction: 0.6)) { drawn = true }
-            UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.6)
         }
     }
 }
@@ -318,7 +298,7 @@ struct ProgressBar: View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 Capsule().fill(Palette.surface2)
-                Capsule().fill(failed ? Palette.bad : Palette.ink)
+                Capsule().fill(failed ? Palette.bad : Palette.accent)
                     .frame(width: max(6, geo.size.width * value))
             }
         }
@@ -343,7 +323,6 @@ struct SuccessBadge: View {
         .onAppear {
             withAnimation(.spring(response: 0.45, dampingFraction: 0.55).delay(0.1)) { drawn = true }
             withAnimation(.easeOut(duration: 0.9).delay(0.25)) { ring = true }
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
         }
         .accessibilityHidden(true)
     }

@@ -5,17 +5,39 @@ import UniformTypeIdentifiers
 struct ZirconApp: App {
     @StateObject private var session = Session()
     var body: some Scene {
-        WindowGroup { RootView().environmentObject(session).tint(Palette.ink) }
+        WindowGroup { RootView().environmentObject(session) }
     }
 }
 
 struct RootView: View {
+    @EnvironmentObject var session: Session
+    @AppStorage("theme") private var themeID = Theme.paper.id
+    @State private var tab = Tab.patcher
+
+    enum Tab: Hashable { case patcher, copies, settings }
+
     var body: some View {
-        TabView {
+        // Palette reads Theme.current, so set it before any child body runs; `.id` rebuilds the tree
+        // with the new colours while `tab` (held here) keeps the user on the same tab.
+        let _ = Theme.select(themeID)
+        TabView(selection: $tab) {
             PatcherView()
                 .tabItem { Label("Patcher", systemImage: "hammer") }
+                .tag(Tab.patcher)
+            CopiesView { tab = .patcher }
+                .tabItem { Label("Copies", systemImage: "doc.zipper") }
+                .badge(session.newCopies)
+                .tag(Tab.copies)
             SettingsView()
                 .tabItem { Label("Settings", systemImage: "gearshape") }
+                .tag(Tab.settings)
+        }
+        .tint(Palette.accent)
+        .id(themeID)
+        .onAppear { Theme.applyStyle() }
+        .onChange(of: tab) { new in
+            Feedback.tap()
+            if new == .copies { session.newCopies = 0 }
         }
     }
 }
@@ -159,7 +181,8 @@ struct PatcherView: View {
                 PrimaryButton("Patch") { session.requestPatch() }
             }
         case .failed(let failure):
-            FailureCard(failure: failure, steps: session.steps, debugMode: debugMode) { picking = true }
+            FailureCard(failure: failure, steps: session.steps, debugMode: debugMode,
+                        pickAnother: { picking = true }, retry: { session.retry() })
         }
     }
 }
@@ -174,8 +197,8 @@ struct DropZone: View {
     var body: some View {
         VStack(spacing: 14) {
             ZStack {
-                Circle().fill(Palette.ink).frame(width: 52, height: 52)
-                Image(systemName: "plus").font(.system(size: 20, weight: .semibold)).foregroundColor(Palette.paper)
+                Circle().fill(Palette.accent).frame(width: 52, height: 52)
+                Image(systemName: "plus").font(.system(size: 20, weight: .semibold)).foregroundColor(Palette.onAccent)
             }
             VStack(spacing: 4) {
                 Text("Select IPA").font(.headline).foregroundColor(Palette.ink)
@@ -325,13 +348,16 @@ struct FrameworkPicker: View {
                 } footer: {
                     Text(footer)
                 }
+                .themedRow()
                 if session.isCustom, !session.detected.isEmpty {
                     Section {
                         Button("Use Zircon's choice") { withAnimation { session.resetFrameworks() } }
                     }
+                    .themedRow()
                 }
             }
             .listStyle(.insetGrouped)
+            .themedList()
             .navigationTitle("Frameworks")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -346,14 +372,15 @@ struct FrameworkPicker: View {
         return HStack(alignment: .top, spacing: 12) {
             Image(systemName: on ? "checkmark.circle.fill" : "circle")
                 .font(.title3)
-                .foregroundColor(on ? Palette.ink : Palette.secondary)
+                .foregroundColor(on ? Palette.accent : Palette.secondary)
                 .padding(.top, 1)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(fw.shortName).font(.body.weight(.semibold))
                     if session.detected.contains(fw.name) {
                         Text("Detected").font(.caption2.weight(.semibold)).padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(Capsule().fill(Palette.ink.opacity(0.08)))
+                            .foregroundColor(Palette.accent)
+                            .background(Capsule().fill(Palette.accent.opacity(0.12)))
                     }
                 }
                 if let about = fw.about, !about.isEmpty {
@@ -398,6 +425,7 @@ struct FailureCard: View {
     let steps: [Step]
     let debugMode: Bool
     let pickAnother: () -> Void
+    let retry: () -> Void
 
     var body: some View {
         Card {
@@ -422,10 +450,10 @@ struct FailureCard: View {
                         .font(.footnote).foregroundColor(Palette.secondary)
                 }
             }
-            PrimaryButton("Select IPA", action: pickAnother)
+            PrimaryButton("Try again", icon: "arrow.clockwise", action: retry)
+            SecondaryButton("Select another IPA", action: pickAnother)
             ReportLink()
         }
-        .onAppear { UINotificationFeedbackGenerator().notificationOccurred(.error) }
     }
 }
 
