@@ -1,0 +1,16 @@
+{
+ "minVersion": "0.1", "class": "DepictionTabView", "tintColor": "#5b8cff",
+ "tabs": [
+  {"tabname": "Details", "class": "DepictionStackView", "views": [
+   {"class": "DepictionMarkdownView", "markdown": "**Run newer iOS apps on iOS 16.**\n\nZIRCON patches *your own decrypted* IPA right on your iPhone, then you install it with TrollStore.\n\n### Use it\nOpen **NewTerm** and run:\n\n`zircon list` – supported apps\n\n`zircon patch /path/to/App.ipa` – makes `App_ZIRCON.ipa` next to it\n\nThen open the new IPA with **TrollStore**."},
+   {"class": "DepictionSeparatorView"},
+   {"class": "DepictionMarkdownView", "markdown": "### Supported\n- 📸 **Instagram** 457.0.0 – working\n- ✳️ **Claude** 1.261123.51 – experimental (crashes at launch on device, fix in progress)\n\nNo apps are included or downloaded. Encrypted (App Store) IPAs are refused."},
+   {"class": "DepictionTableTextView", "title": "Requires", "text": "iOS 16 · rootless · TrollStore"},
+   {"class": "DepictionTableButtonView", "title": "Source code", "action": "https://github.com/ra5i/Zircon"}
+  ]},
+  {"tabname": "Changelog", "class": "DepictionStackView", "views": [
+   {"class": "DepictionSubheaderView", "title": "0.2.0"},
+   {"class": "DepictionMarkdownView", "markdown": "First release: on-device patcher, Instagram 457 and (experimental) Claude profiles, ZIRCON compatibility frameworks."}
+  ]}
+ ]
+}
