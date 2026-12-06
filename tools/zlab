@@ -1,0 +1,624 @@
+#!/usr/bin/env python3
+"""zlab: the Zircon lab. Scans many decrypted IPAs once, keeps the facts in SQLite and answers in a few lines.
+
+Mac only, never packaged. Nothing it reads or writes belongs in Git: the database and every IPA stay in
+ZIRCON/data/local (override with ZLAB_DATA). It never decrypts, signs, installs or changes an IPA.
+
+  zlab add PATH...           scan IPAs (files or folders); already-scanned IPAs are skipped by hash
+  zlab apps                  one line per app: version, minimum iOS, strong gaps, verdict
+  zlab app ID                one app: images and its gaps grouped by class and library
+  zlab why TEXT              which apps import symbols containing TEXT, and how each is classified
+  zlab refresh               reclassify every stored import (after a new framework or baseline)
+
+Every report takes --limit N and --json.
+
+Gap classes for an import of a system library, judged against the iPhone13,4 iOS 16.1.2 dyld cache:
+  ok        the symbol exists on 16.1.2
+  covered   missing, but a Zircon framework exports it
+  weak      missing, but the import (or its library) is weak: loads, fails only if called unchecked
+  missing   missing and strong: dyld refuses to launch the image. first_os says where it first appears
+  absent    the whole library is missing on 16.1.2 (strong)
+  blocked   in a library Zircon cannot provide (SwiftData, Observation, ...)
+Imports of libraries inside the app (@rpath, ...) are checked against those images' own exports.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import sqlite3
+import struct
+import subprocess
+import sys
+import time
+import zipfile
+from collections import Counter, defaultdict
+from importlib.machinery import SourceFileLoader
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+z = SourceFileLoader("zircon_patcher", str(REPO / "patcher" / "zircon")).load_module()
+
+DATA = Path(os.environ.get("ZLAB_DATA", REPO.parent / "ZIRCON" / "data" / "local"))
+LAB = DATA / "lab"
+OS_DIR = DATA / "os"
+TBD_DIR = DATA / "analysis" / "tbd_16.1.2"
+REEXPORTS = DATA / "analysis" / "reexports_16.1.2.tsv"
+CACHES = {"16.1.2": "iPhone13,4_16.1.2_20B110/20B110__iPhone13,4", "16.4": "iPhone13,4_20E252/20E252__iPhone13,4",
+          "17.0": "iPhone13,4_21A329/21A329__iPhone13,4", "18.0": "iPhone13,4_22A3354/22A3354__iPhone13,4"}
+BLOCKED = ("/SwiftData.framework/", "/Observation.framework/", "/libswiftObservation.dylib",
+           "/libswiftSwiftData")
+SYSTEM = ("/System/", "/usr/lib/")
+STRONG = ("missing", "absent", "blocked")
+
+SCHEMA = """
+create table if not exists apps (sha text primary key, path text, bundle_id text, name text, version text,
+  build text, minimum_ios text, size integer, scanned real);
+create table if not exists images (id integer primary key, sha text, path text, kind text, install_name text,
+  minimum_os text, sdk text, encrypted integer, fixups text, exports text);
+create table if not exists imports (image integer, library text, symbol text, weak integer,
+  class text, detail text);
+create index if not exists imports_image on imports(image);
+create index if not exists imports_symbol on imports(symbol);
+create table if not exists first_os (symbol text primary key, os text);
+"""
+
+
+# ---- reading Mach-O ---------------------------------------------------------
+def thin_reader(read):
+    """read(offset, size) for the arm64 slice of a possibly fat Mach-O, or None."""
+    head = read(0, 4096)
+    magic = struct.unpack_from(">I", head)[0]
+    if magic in (0xCAFEBABE, 0xCAFEBABF):
+        wide = magic == 0xCAFEBABF
+        for i in range(struct.unpack_from(">I", head, 4)[0]):
+            if wide:
+                cpu, _sub, off = struct.unpack_from(">iiQ", head, 8 + 32 * i)
+            else:
+                cpu, _sub, off = struct.unpack_from(">iiI", head, 8 + 20 * i)
+            if cpu == 0x0100000C:
+                return lambda o, n, base=off: read(base + o, n)
+        return None
+    return read if struct.unpack_from("<I", head)[0] == 0xFEEDFACF else None
+
+
+def uleb(data, i):
+    return z.uleb(data, i)
+
+
+def sleb(data, i):
+    value = shift = 0
+    while True:
+        b = data[i]; i += 1
+        value |= (b & 0x7F) << shift; shift += 7
+        if b < 0x80:
+            if b & 0x40:
+                value -= 1 << shift
+            return value, i
+
+
+def chained(blob):
+    """[(ordinal, symbol, weak)] of an LC_DYLD_CHAINED_FIXUPS blob."""
+    _, _, imp_off, sym_off, count, fmt, sym_fmt = struct.unpack_from("<7I", blob)
+    width = {1: 4, 2: 8, 3: 16}.get(fmt)
+    if width is None or sym_fmt != 0:
+        return []
+    out = []
+    for i in range(count):
+        e = imp_off + width * i
+        if width == 16:
+            w = struct.unpack_from("<Q", blob, e)[0]
+            ordinal, weak, name_off = w & 0xFFFF, (w >> 16) & 1, w >> 32
+            if ordinal >= 0xFFF0:
+                ordinal -= 0x10000
+        else:
+            w = struct.unpack_from("<I", blob, e)[0]
+            ordinal, weak, name_off = w & 0xFF, (w >> 8) & 1, w >> 9
+            if ordinal >= 0xF0:
+                ordinal -= 0x100
+        start = sym_off + name_off
+        out.append((ordinal, bytes(blob[start:blob.find(b"\0", start)]).decode(errors="replace"), weak))
+    return out
+
+
+def bind_opcodes(data, lazy=False):
+    """[(ordinal, symbol, weak)] from LC_DYLD_INFO bind opcodes."""
+    out, i, ordinal, name, weak = [], 0, 0, "", 0
+    while i < len(data):
+        b = data[i]; i += 1
+        op, imm = b & 0xF0, b & 0x0F
+        if op == 0x00:                               # DONE
+            if not lazy:
+                break
+        elif op == 0x10:
+            ordinal = imm
+        elif op == 0x20:
+            ordinal, i = uleb(data, i)
+        elif op == 0x30:                             # special ordinals: 0 self, -1 main, -2 flat, -3 weak
+            ordinal = imm - 16 if imm else 0
+        elif op == 0x40:
+            end = data.index(b"\0", i)
+            name, weak, i = data[i:end].decode(errors="replace"), imm & 1, end + 1
+        elif op == 0x50:
+            pass
+        elif op in (0x60, 0x80):
+            _, i = (sleb(data, i) if op == 0x60 else uleb(data, i))
+        elif op == 0x70:
+            _, i = uleb(data, i)
+        elif op in (0x90, 0xA0, 0xB0):
+            out.append((ordinal, name, weak))
+            if op == 0xA0:
+                _, i = uleb(data, i)
+        elif op == 0xC0:
+            out.append((ordinal, name, weak))
+            _, i = uleb(data, i)
+            _, i = uleb(data, i)
+    return out
+
+
+def read_image(read) -> dict | None:
+    """Header facts, imports and exports of one thin arm64 image."""
+    head = read(0, 1 << 20)
+    header = z.macho_header(head)
+    if not header:
+        return None
+    libs, weak_libs, fixups, dyld_info, trie, install, min_os, sdk = [], set(), None, None, None, None, None, None
+    for off, cmd, size in z.load_commands(head):
+        if cmd in z.DYLIB_CMDS:
+            libs.append(z.lc_string(head, off, size))
+            if cmd == 0x80000018:
+                weak_libs.add(len(libs))
+        elif cmd == 0xD:                              # LC_ID_DYLIB
+            install = z.lc_string(head, off, size)
+        elif cmd == 0x80000034:
+            fixups = struct.unpack_from("<II", head, off + 8)
+        elif cmd in (0x22, 0x80000022):               # LC_DYLD_INFO(_ONLY)
+            dyld_info = struct.unpack_from("<10I", head, off + 8)
+        elif cmd == 0x80000033:
+            trie = struct.unpack_from("<II", head, off + 8)
+        elif cmd == 0x32:                             # LC_BUILD_VERSION
+            mn, s = struct.unpack_from("<II", head, off + 12)
+            min_os, sdk = version(mn), version(s)
+        elif cmd == 0x25 and not min_os:              # LC_VERSION_MIN_IPHONEOS
+            mn, s = struct.unpack_from("<II", head, off + 8)
+            min_os, sdk = version(mn), version(s)
+    imports, exports, kind = [], set(), "none"
+    if not header.get("cryptid"):
+        if fixups:
+            imports, kind = chained(read(*fixups)), "chained"
+        elif dyld_info:
+            bind_off, bind_size, weak_off, weak_size, lazy_off, lazy_size, exp_off, exp_size = dyld_info[2:10]
+            imports = bind_opcodes(read(bind_off, bind_size)) if bind_size else []
+            imports += bind_opcodes(read(lazy_off, lazy_size), lazy=True) if lazy_size else []
+            kind = "legacy"
+            if exp_size and not trie:
+                trie = (exp_off, exp_size)
+        if trie and trie[1]:
+            exports = export_trie(read(*trie))
+    seen, rows = set(), []
+    for ordinal, name, weak in imports:
+        if (ordinal, name) in seen:
+            continue
+        seen.add((ordinal, name))
+        lib = libs[ordinal - 1] if 0 < ordinal <= len(libs) else {0: "@self", -1: "@main", -2: "@flat", -3: "@weak"}.get(ordinal, "@?")
+        rows.append((lib, name, int(bool(weak) or ordinal in weak_libs or ordinal == -3)))
+    return {"install_name": install, "minimum_os": min_os, "sdk": sdk, "encrypted": int(bool(header.get("cryptid"))),
+            "fixups": kind, "imports": rows, "exports": exports}
+
+
+def export_trie(blob) -> set[str]:
+    names, stack = set(), [(0, b"")]
+    while stack:
+        node, prefix = stack.pop()
+        if node >= len(blob):
+            continue
+        info, i = uleb(blob, node)
+        if info:
+            names.add(prefix.decode(errors="replace"))
+        i += info
+        count = blob[i]; i += 1
+        for _ in range(count):
+            end = blob.index(b"\0", i)
+            edge = bytes(blob[i:end])
+            child, i = uleb(blob, end + 1)
+            stack.append((child, prefix + edge))
+    return names
+
+
+def version(v: int) -> str:
+    major, minor, patch = v >> 16, (v >> 8) & 0xFF, v & 0xFF
+    return f"{major}.{minor}" + (f".{patch}" if patch else "")
+
+
+# ---- reading IPAs -----------------------------------------------------------
+def sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while chunk := f.read(1 << 22):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def images_in(zf: zipfile.ZipFile, root: str, executable: str):
+    """(member, kind) for the main executable, app extensions and embedded frameworks and dylibs."""
+    names = set(zf.namelist())
+    yield f"{root}/{executable}", "main"
+    for n in sorted(names):
+        rel = n[len(root) + 1:]
+        m = re.fullmatch(r"PlugIns/([^/]+)\.appex/Info\.plist", rel)
+        if m:
+            info = z.plistlib.loads(zf.read(n))
+            exe = f"{root}/PlugIns/{m.group(1)}.appex/{info.get('CFBundleExecutable', m.group(1))}"
+            if exe in names:
+                yield exe, "appex"
+        m = re.fullmatch(r"Frameworks/([^/]+)\.framework/([^/]+)", rel)
+        if m and m.group(1) == m.group(2):
+            yield n, "framework"
+        if re.fullmatch(r"Frameworks/[^/]+\.dylib", rel):
+            yield n, "dylib"
+
+
+def scan_ipa(path: Path, db: sqlite3.Connection) -> str:
+    digest = sha256(path)
+    row = db.execute("select name, version from apps where sha=?", (digest,)).fetchone()
+    if row:
+        return f"{row[0]} {row[1]}: already scanned"
+    with zipfile.ZipFile(path) as zf:
+        root = z.app_root(zf.namelist())
+        info = z.plistlib.loads(zf.read(f"{root}/Info.plist"))
+        exe = info["CFBundleExecutable"]
+        db.execute("insert into apps values (?,?,?,?,?,?,?,?,?)",
+                   (digest, str(path), info.get("CFBundleIdentifier"),
+                    info.get("CFBundleDisplayName") or info.get("CFBundleName") or exe,
+                    info.get("CFBundleShortVersionString"), info.get("CFBundleVersion"),
+                    info.get("MinimumOSVersion"), path.stat().st_size, time.time()))
+        for member, kind in images_in(zf, root, exe):
+            f, read = z.member_reader(zf, member)
+            with f:
+                thin = thin_reader(read)
+                img = read_image(thin) if thin else None
+            if img is None:
+                continue
+            cur = db.execute("insert into images (sha, path, kind, install_name, minimum_os, sdk, encrypted, fixups,"
+                             " exports) values (?,?,?,?,?,?,?,?,?)",
+                             (digest, member[len(root) + 1:], kind, img["install_name"], img["minimum_os"],
+                              img["sdk"], img["encrypted"], img["fixups"], json.dumps(sorted(img["exports"]))))
+            db.executemany("insert into imports values (?,?,?,?,NULL,NULL)",
+                           [(cur.lastrowid, lib, sym, weak) for lib, sym, weak in img["imports"]])
+    db.commit()
+    return f"{info.get('CFBundleDisplayName') or exe} {info.get('CFBundleShortVersionString')}: scanned"
+
+
+# ---- the iOS 16.1.2 baseline ------------------------------------------------
+class Baseline:
+    """Exports of 16.1.2 system libraries from TBD stubs, made on demand from the device's dyld cache."""
+
+    def __init__(self):
+        self.exports: dict[str, set[str]] = {}
+        self.reexports: dict[str, set[str]] = defaultdict(set)
+        self.absent: set[str] = set()
+        self.absent_file = LAB / "absent_16.1.2.txt"
+        if self.absent_file.exists():
+            self.absent = set(self.absent_file.read_text().split())
+        if REEXPORTS.exists():
+            for line in REEXPORTS.read_text().splitlines():
+                a, b = line.split("\t")
+                self.reexports[a].add(b)
+        self.visible_cache: dict[str, set[str]] = {}
+
+    def _load(self, lib: str) -> None:
+        if lib in self.exports or lib in self.absent:
+            return
+        base = lib.rsplit("/", 1)[-1]
+        tbd = TBD_DIR / f"{base}.tbd"
+        if not tbd.exists():
+            cache = OS_DIR / CACHES["16.1.2"] / "dyld_shared_cache_arm64e"
+            r = subprocess.run(["ipsw", "dyld", "tbd", str(cache), base, "-o", str(TBD_DIR)],
+                               capture_output=True, text=True)
+            if not tbd.exists():
+                if "not found" in (r.stdout + r.stderr) or "not in DSC" in (r.stdout + r.stderr):
+                    self.absent.add(lib)
+                    self.absent_file.write_text("\n".join(sorted(self.absent)) + "\n")
+                    return
+                raise SystemExit(f"zlab: could not make a TBD for {lib}: {r.stderr.strip()[-300:]}")
+        from core.zircon.missing_symbols import KEYS, _items          # the parser the engine already uses
+        for doc in tbd.read_text(errors="replace").split("--- !tapi-tbd")[1:]:
+            m = re.search(r"install-name:\s*'?([^'\n]+)'?", doc)
+            if not m:
+                continue
+            name, syms = m.group(1).strip(), set()
+            for key, block in re.findall(r"^\s*([a-z-]+):\s*\[(.*?)\]", doc, flags=re.S | re.M):
+                if key == "libraries":
+                    self.reexports[name].update(_items(block))
+                elif key in KEYS:
+                    for s in _items(block):
+                        kind = KEYS[key]
+                        syms |= ({f"_OBJC_CLASS_$_{s}", f"_OBJC_METACLASS_$_{s}"} if kind == "class" else
+                                 {f"_OBJC_EHTYPE_$_{s}"} if kind == "eh" else
+                                 {f"_OBJC_IVAR_$_{s}"} if kind == "ivar" else {s})
+            self.exports.setdefault(name, set()).update(syms)
+        self.exports.setdefault(lib, set())
+
+    def visible(self, lib: str, seen=None) -> set[str]:
+        if lib in self.visible_cache:
+            return self.visible_cache[lib]
+        self._load(lib)
+        seen = seen or set()
+        seen.add(lib)
+        out = set(self.exports.get(lib, ()))
+        for r in self.reexports.get(lib, ()):
+            if r not in seen:
+                out |= self.visible(r, seen)
+        self.visible_cache[lib] = out
+        return out
+
+    def has_library(self, lib: str) -> bool:
+        self._load(lib)
+        return lib not in self.absent
+
+
+def zircon_exports() -> dict[str, str]:
+    """symbol -> Zircon framework; AUTO frameworks' curated lists win over full export lists."""
+    out = {}
+    for name in reversed(z.available_frameworks()):
+        _lib, symbols = z.framework_symbols(name)
+        for s in symbols:
+            out[s] = name
+    return out
+
+
+def classify(db: sqlite3.Connection, shas: list[str] | None = None) -> None:
+    base, provided = Baseline(), zircon_exports()
+    where = f"where sha in ({','.join('?' * len(shas))})" if shas else ""
+    for sha, in db.execute(f"select sha from apps {where}", shas or []).fetchall():
+        imgs = db.execute("select id, install_name, exports, path from images where sha=?", (sha,)).fetchall()
+        # dyld finds an embedded library by its file path, whatever install name the library gives itself.
+        bundled = {}
+        for _id, inst, exp, path in imgs:
+            names = set(json.loads(exp))
+            keys = {inst} if inst else set()
+            if path.startswith("Frameworks/"):
+                rest = path[len("Frameworks/"):]
+                keys |= {f"@rpath/{rest}", f"@executable_path/Frameworks/{rest}", f"@loader_path/Frameworks/{rest}",
+                         f"@loader_path/../../Frameworks/{rest}"}
+            for k in keys:
+                bundled[k] = names
+        updates = []
+        for image_id, _inst, _exp, _path in imgs:
+            for rowid, lib, sym, weak in db.execute(
+                    "select rowid, library, symbol, weak from imports where image=?", (image_id,)).fetchall():
+                cls, detail = "ok", None
+                if lib.startswith("@") and lib in ("@self", "@main", "@flat", "@weak", "@?"):
+                    cls = "ok" if lib != "@?" else "missing"
+                elif not lib.startswith(SYSTEM):
+                    if lib in bundled:
+                        cls = "ok" if sym in bundled[lib] else ("weak" if weak else "missing")
+                        detail = "bundled"
+                    else:
+                        cls, detail = ("weak" if weak else "missing"), "bundled library not in app"
+                elif any(b in lib for b in BLOCKED):
+                    cls = "weak" if weak else "blocked"
+                elif not base.has_library(lib) or sym not in base.visible(lib):
+                    # Weak first: a weak import loads without help, so "covered" counts only what Zircon must fix.
+                    if weak:
+                        cls, detail = "weak", provided.get(sym)
+                    elif sym in provided:
+                        cls, detail = "covered", provided[sym]
+                    else:
+                        cls = "absent" if not base.has_library(lib) else "missing"
+                updates.append((cls, detail, rowid))
+        db.executemany("update imports set class=?, detail=? where rowid=?", updates)
+    db.commit()
+    find_first_os(db)
+
+
+def find_first_os(db: sqlite3.Connection) -> None:
+    """For strong missing symbols not looked up yet: the first of 16.4, 17.0, 18.0 whose cache exports them."""
+    todo = {s for s, in db.execute("select distinct symbol from imports where class in ('missing','absent') "
+                                   "and symbol not in (select symbol from first_os)")}
+    if not todo:
+        return
+    for os_version in ("16.4", "17.0", "18.0"):
+        if not todo:
+            break
+        names = os_symbols(os_version)
+        if names is None:
+            continue
+        found = set()
+        with open(names, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if line[:-1] in todo:
+                    found.add(line[:-1])
+        db.executemany("insert or replace into first_os values (?,?)", [(s, os_version) for s in found])
+        todo -= found
+    db.executemany("insert or replace into first_os values (?,?)", [(s, "later") for s in todo])
+    db.commit()
+
+
+def os_symbols(os_version: str) -> Path | None:
+    """A text file of every symbol the dyld cache of that iOS version exports; made once (about a minute)."""
+    out = LAB / f"exports_{os_version}.txt"
+    if out.exists():
+        return out
+    cache = OS_DIR / CACHES[os_version] / "dyld_shared_cache_arm64e"
+    if not cache.exists():
+        return None
+    print(f"listing the iOS {os_version} cache exports once...", file=sys.stderr)
+    tmp = out.with_suffix(".partial")
+    with subprocess.Popen(["ipsw", "dyld", "symaddr", str(cache), "--no-color"], stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL, text=True, errors="replace") as proc, open(tmp, "w") as dst:
+        for line in proc.stdout:
+            parts = line.split()
+            if len(parts) >= 3 and (parts[1] == "(regular)" or
+                                    (parts[1].startswith("(external|") and "undefined" not in parts[1])):
+                dst.write(parts[2] + "\n")
+    tmp.replace(out)
+    return out
+
+
+# ---- reports ------------------------------------------------------------------
+def demangle(names: list[str]) -> dict[str, str]:
+    swift = [n for n in names if n.startswith(("_$s", "_$S"))]
+    if not swift:
+        return {}
+    r = subprocess.run(["xcrun", "swift-demangle", "--compact"], input="\n".join(n[1:] for n in swift),
+                       capture_output=True, text=True)
+    return dict(zip(swift, r.stdout.splitlines()))
+
+
+def short(lib: str) -> str:
+    return lib.rsplit("/", 1)[-1]
+
+
+def verdict(counts: Counter) -> str:
+    if counts["blocked"]:
+        return "blocked"
+    if counts["missing"] or counts["absent"]:
+        return "needs shims"
+    if counts["covered"]:
+        return "loads with Zircon"
+    return "loads"
+
+
+def app_counts(db, sha) -> Counter:
+    """Gap classes of the images that load at launch: the main executable and the embedded libraries."""
+    return Counter(dict(db.execute(
+        "select class, count(*) from imports join images on images.id = imports.image "
+        "where images.sha=? and images.kind != 'appex' group by class", (sha,)).fetchall()))
+
+
+def latest(db, ident: str):
+    return db.execute("select sha, name, version, build, minimum_ios, bundle_id from apps where bundle_id=? or "
+                      "lower(name)=lower(?) or sha like ? order by scanned desc", (ident, ident, ident + "%")).fetchone()
+
+
+def cmd_add(a, db):
+    paths = []
+    for p in map(Path, a.paths):
+        paths += sorted(p.rglob("*.ipa")) if p.is_dir() else [p]
+    new = []
+    for p in paths:
+        try:
+            line = scan_ipa(p, db)
+        except (zipfile.BadZipFile, KeyError, z.Stop) as e:
+            line = f"{p.name}: unreadable ({e})"
+        print(line)
+        if line.endswith(": scanned"):
+            new.append(db.execute("select sha from apps where path=? order by scanned desc", (str(p),)).fetchone()[0])
+    if new:
+        print(f"classifying {len(new)} app(s)...", file=sys.stderr)
+        classify(db, new)
+        for sha in new:
+            name, ver = db.execute("select name, version from apps where sha=?", (sha,)).fetchone()
+            c = app_counts(db, sha)
+            print(f"  {name} {ver}: {verdict(c)} ({c['missing'] + c['absent'] + c['blocked']} strong gaps, "
+                  f"{c['covered']} covered)")
+
+
+def cmd_apps(a, db):
+    rows = []
+    for sha, name, ver, mn, bid in db.execute("select sha, name, version, minimum_ios, bundle_id from apps "
+                                              "order by lower(name), version"):
+        c = app_counts(db, sha)
+        rows.append({"name": name, "version": ver, "bundle_id": bid, "minimum_ios": mn,
+                     "strong_gaps": c["missing"] + c["absent"] + c["blocked"], "covered": c["covered"],
+                     "weak": c["weak"], "verdict": verdict(c)})
+    if a.json:
+        return print(json.dumps(rows[:a.limit], indent=1))
+    print(f"{'app':<22} {'version':<12} {'min':<6} {'strong':>6} {'cover':>6}  verdict")
+    for r in rows[:a.limit]:
+        print(f"{r['name'][:22]:<22} {str(r['version'])[:12]:<12} {str(r['minimum_ios']):<6} "
+              f"{r['strong_gaps']:>6} {r['covered']:>6}  {r['verdict']}")
+    if len(rows) > a.limit:
+        print(f"... {len(rows) - a.limit} more (--limit)")
+
+
+def cmd_app(a, db):
+    row = latest(db, a.id)
+    if not row:
+        raise SystemExit(f"zlab: no scanned app matches {a.id}")
+    sha, name, ver, build, mn, bid = row
+    c = app_counts(db, sha)
+    images = db.execute("select id, path, kind, minimum_os, sdk, encrypted, fixups from images where sha=?",
+                        (sha,)).fetchall()
+    gaps = db.execute(
+        "select images.path, images.kind, library, symbol, class, detail, coalesce(first_os.os, '') "
+        "from imports join images on images.id = imports.image left join first_os using (symbol) "
+        "where images.sha=? and class in ('missing','absent','blocked','covered','weak')", (sha,)).fetchall()
+    if a.json:
+        return print(json.dumps({"name": name, "version": ver, "bundle_id": bid, "verdict": verdict(c),
+                                 "counts": c, "gaps": [dict(zip(("image", "kind", "library", "symbol", "class",
+                                                                 "detail", "first_os"), g)) for g in gaps]},
+                                indent=1))
+    print(f"{name} {ver} ({build})  {bid}  min iOS {mn}")
+    print(f"verdict: {verdict(c)}   strong gaps {c['missing'] + c['absent'] + c['blocked']}, covered "
+          f"{c['covered']}, weak {c['weak']}, ok {c['ok']}")
+    kinds = Counter(k for _i, _p, k, *_ in images)
+    sdks = sorted({i[4] for i in images if i[4]})
+    print(f"images: {dict(kinds)}; SDK {', '.join(sdks)}; "
+          f"encrypted {sum(1 for i in images if i[5])}")
+    for label, pick in (("needed at launch", lambda k: k != "appex"), ("needed by extensions", lambda k: k == "appex")):
+        need = Counter(g[5] for g in gaps if g[4] == "covered" and pick(g[1]))
+        if need:
+            print(f"Zircon frameworks {label}: " + ", ".join(f"{k} ({v})" for k, v in need.most_common()))
+    names = demangle([g[3] for g in gaps if g[4] in STRONG][: a.limit * 4])
+    for cls in ("blocked", "absent", "missing"):
+        rows = [g for g in gaps if g[4] == cls]
+        if not rows:
+            continue
+        print(f"\n{cls}: {len(rows)}")
+        by_lib = defaultdict(list)
+        for g in rows:
+            by_lib[(short(g[2]), g[6])].append(g)
+        for (lib, first), items in sorted(by_lib.items(), key=lambda kv: -len(kv[1]))[: a.limit]:
+            where = Counter(i[1] for i in items)
+            print(f"  {len(items):5d}  {lib:<28} first {first or '?':<6} in {dict(where)}")
+            for g in items[: a.examples]:
+                print(f"         {names.get(g[3], g[3])[:150]}")
+
+
+def cmd_why(a, db):
+    rows = db.execute(
+        "select apps.name, apps.version, images.kind, library, symbol, class, detail, coalesce(first_os.os,'') "
+        "from imports join images on images.id = imports.image join apps on apps.sha = images.sha "
+        "left join first_os using (symbol) where symbol like ? order by symbol limit ?",
+        (f"%{a.text}%", a.limit)).fetchall()
+    names = demangle([r[4] for r in rows])
+    if a.json:
+        return print(json.dumps([dict(zip(("app", "version", "kind", "library", "symbol", "class", "detail",
+                                           "first_os"), r)) for r in rows], indent=1))
+    for app, ver, kind, lib, sym, cls, detail, first in rows:
+        print(f"{cls:<8} {app} {ver} ({kind}) {short(lib)}"
+              f"{' first ' + first if first else ''}{' via ' + detail if detail else ''}\n"
+              f"         {names.get(sym, sym)[:160]}")
+
+
+def cmd_refresh(a, db):
+    classify(db)
+    print(f"reclassified {db.execute('select count(*) from apps').fetchone()[0]} app(s)")
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="zlab", description=__doc__.split("\n\n")[0])
+    sub = ap.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("add"); p.add_argument("paths", nargs="+"); p.set_defaults(run=cmd_add)
+    p = sub.add_parser("apps"); p.set_defaults(run=cmd_apps)
+    p = sub.add_parser("app"); p.add_argument("id"); p.add_argument("--examples", type=int, default=2)
+    p.set_defaults(run=cmd_app)
+    p = sub.add_parser("why"); p.add_argument("text"); p.set_defaults(run=cmd_why)
+    p = sub.add_parser("refresh"); p.set_defaults(run=cmd_refresh)
+    for p in sub.choices.values():
+        p.add_argument("--limit", type=int, default=30)
+        p.add_argument("--json", action="store_true")
+    a = ap.parse_args()
+    LAB.mkdir(parents=True, exist_ok=True)
+    sys.path.insert(0, str(REPO))
+    db = sqlite3.connect(os.environ.get("ZLAB_DB", LAB / "lab.db"))
+    db.executescript(SCHEMA)
+    a.run(a, db)
+
+
+if __name__ == "__main__":
+    main()
