@@ -3,6 +3,7 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject var session: Session
     @AppStorage("debugMode") private var debugMode = false
+    @AppStorage("checkCopy") private var checkCopy = false
 
     private var version: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?" }
 
@@ -21,6 +22,17 @@ struct SettingsView: View {
                 } footer: {
                     Text("Debug mode shows the patcher's output while it runs and the full error when a step fails. "
                          + "Every run is logged in Documents/Zircon/Logs, whether or not debug mode is on.")
+                }
+
+                Section {
+                    Toggle(isOn: $checkCopy) {
+                        Label("Check copy after patching", systemImage: "checkmark.shield")
+                    }
+                } header: {
+                    Text("Patching")
+                } footer: {
+                    Text("Re-reads the finished copy before saving it. The copy is already complete without this; "
+                         + "turn it on only to rule out a damaged file. It can take minutes on large apps.")
                 }
 
                 Section("About") {

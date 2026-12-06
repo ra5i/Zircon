@@ -104,6 +104,24 @@ class PatcherTest(unittest.TestCase):
         self.assertEqual(again.returncode, 2)
         self.assertEqual(self.zircon("patch", self.supported, "-o", out, "--replace").returncode, 0)
 
+    def test_chosen_frameworks_replace_detection_and_check_can_be_skipped(self):
+        report = json.loads(self.zircon("inspect", self.newer, "--json").stdout)
+        names = [f["name"] for f in report["available"]]
+        self.assertIn("ZirconLibcxxCompat", names)
+        out = self.tmp / "manual" / "Sample_ZIRCON.ipa"
+        r = self.zircon("patch", self.newer, "-o", out, "--json", "--no-check",
+                        "--frameworks", "ZirconLibcxxCompat")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        events = self.events(r)
+        self.assertEqual(events[-1]["mode"], "manual")
+        self.assertNotIn("Checking copy", [e["phase"] for e in events if e["event"] == "phase"])
+        with zipfile.ZipFile(out) as z:
+            self.assertIsNone(z.testzip())
+            self.assertTrue(any("ZirconLibcxxCompat.framework/" in n for n in z.namelist()))
+        bad = self.zircon("patch", self.newer, "-o", self.tmp / "bad.ipa", "--frameworks", "NoSuchCompat")
+        self.assertEqual(bad.returncode, 2)
+        self.assertFalse((self.tmp / "bad.ipa").exists())
+
     def test_unknown_build_produces_no_file(self):
         out = self.tmp / "unsupported" / "Sample_ZIRCON.ipa"
         r = self.zircon("patch", self.newer, "-o", out, "--json")
@@ -159,3 +177,17 @@ class FrameworkVersionTest(unittest.TestCase):
             self.assertTrue(version, name)
         if not found:
             self.skipTest("no built frameworks")
+
+
+class ExportTrieTest(unittest.TestCase):
+    def test_every_framework_export_list_is_read(self):
+        from importlib.machinery import SourceFileLoader
+        z = SourceFileLoader("zircon_patcher_ex", str(PATCHER)).load_module()
+        names = z.available_frameworks()
+        if not names or not shutil.which("xcrun"):
+            self.skipTest("no built frameworks")
+        for name in names:
+            binary = z.framework_dir(name) / name
+            out = subprocess.run(["xcrun", "dyld_info", "-exports", str(binary)], capture_output=True, text=True).stdout
+            expected = {line.split()[1] for line in out.splitlines() if line.strip().startswith("0x")}
+            self.assertEqual(z.export_names(binary.read_bytes()), expected, name)

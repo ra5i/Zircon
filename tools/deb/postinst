@@ -5,4 +5,8 @@ if command -v jbroot >/dev/null 2>&1; then app=$(jbroot /Applications/Zircon.app
 elif [ -d /var/jb/Applications/Zircon.app ]; then app=/var/jb/Applications/Zircon.app
 else app=/Applications/Zircon.app; fi
 uicache -p "$app" 2>/dev/null || uicache -a 2>/dev/null || true
+# Sileo, Zebra and Cydia read status lines from the descriptor named in $CYDIA. finish:restart makes them
+# offer "Restart SpringBoard" instead of "Done". On roothide a newly installed app icon (and a removed one)
+# only changes on the home screen after SpringBoard restarts.
+if [ -n "$CYDIA" ]; then eval "echo finish:restart >&${CYDIA%% *}" 2>/dev/null || true; fi
 exit 0

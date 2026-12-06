@@ -1,0 +1,8 @@
+#!/bin/sh
+# After Zircon's files are gone, ask the package manager to restart SpringBoard so the icon disappears.
+[ "$1" = remove ] || [ "$1" = purge ] || exit 0
+# Sileo, Zebra and Cydia read status lines from the descriptor named in $CYDIA. finish:restart makes them
+# offer "Restart SpringBoard" instead of "Done". On roothide a newly installed app icon (and a removed one)
+# only changes on the home screen after SpringBoard restarts.
+if [ -n "$CYDIA" ]; then eval "echo finish:restart >&${CYDIA%% *}" 2>/dev/null || true; fi
+exit 0

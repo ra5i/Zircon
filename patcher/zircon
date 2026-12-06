@@ -36,7 +36,7 @@ import traceback
 import zipfile
 from pathlib import Path
 
-VERSION = "0.0.2"
+VERSION = "0.0.3"
 HERE = Path(__file__).resolve().parent
 SEARCH = [Path(os.environ["ZIRCON_HOME"])] if os.environ.get("ZIRCON_HOME") else []
 SEARCH += [HERE, HERE.parent / "share" / "zircon", Path("/var/jb/usr/share/zircon"), Path("/usr/share/zircon"),
@@ -61,6 +61,16 @@ AUTO = [
 # The only three statuses Zircon shows. "Compatible" needs a device test that opened the build.
 COMPATIBLE, NOT_COMPATIBLE, NOT_TESTED = "Compatible", "Not compatible", "Not tested"
 AUTO_STATUS = NOT_TESTED
+# One line per framework for the picker in Zircon.app and `zircon frameworks`.
+ABOUT = {
+    "ZirconActivityKitCompat": "Live Activities calls from iOS 16.2",
+    "ZirconLibcxxCompat": "A C++ library function from iOS 16.3",
+    "ZirconiOS164Compat": "SwiftUI and UIKit calls from iOS 16.4",
+    "ZirconSwiftRuntimeCompat": "Swift runtime calls from iOS 18",
+    "ZirconSwiftAPICompat": "SwiftUI, UIKit, Charts and Foundation calls from iOS 17 and 18",
+    "ZirconSystemCompat": "Objective-C and C calls from iOS 17 and 18",
+}
+SYSTEM_PREFIXES = ("/System/", "/usr/lib/")
 
 # Exit codes are part of the interface used by Zircon.app.
 EXIT_INTERNAL = 1   # an unexpected error; the failed event carries the traceback
@@ -155,6 +165,27 @@ def framework_version(path: Path) -> str:
         return "unknown"
 
 
+def available_frameworks() -> list[str]:
+    """Names of the frameworks this install ships, AUTO first, then by name."""
+    found = set()
+    for base in SEARCH:
+        for cand in [*(base / "frameworks").glob("*.framework"),
+                     *(base / "library" / "adapters").glob("*/build/device/*.framework")]:
+            if (cand / cand.stem).is_file():
+                found.add(cand.stem)
+    auto = [f for f, _l, _s in AUTO if f in found]
+    return auto + sorted(found - set(auto))
+
+
+def framework_symbols(name: str) -> tuple[str | None, set[str]]:
+    """(library, symbols) an import must match to be pointed at this framework. AUTO frameworks use their
+    curated list and library; the others use every symbol they export, from any system library."""
+    for f, library, symbols in AUTO:
+        if f == name:
+            return library, symbols
+    return None, export_names((framework_dir(name) / name).read_bytes())
+
+
 # ---- Mach-O (thin 64-bit) --------------------------------------------------
 def macho_header(data: bytes) -> dict:
     if len(data) < 32 or struct.unpack_from("<I", data)[0] != 0xFEEDFACF:
@@ -234,6 +265,40 @@ def lc_string(head, off: int, size: int) -> str:
     return bytes(head[off + name_off: off + size]).split(b"\0", 1)[0].decode(errors="replace")
 
 
+def uleb(data, i: int) -> tuple[int, int]:
+    value = shift = 0
+    while True:
+        b = data[i]; i += 1
+        value |= (b & 0x7F) << shift; shift += 7
+        if b < 0x80:
+            return value, i
+
+
+def export_names(data: bytes) -> set[str]:
+    """Every symbol name in a thin 64-bit Mach-O's LC_DYLD_EXPORTS_TRIE."""
+    if not macho_header(data):
+        return set()
+    trie = next((struct.unpack_from("<II", data, off + 8) for off, cmd, _ in load_commands(data)
+                 if cmd == 0x80000033), None)
+    if not trie:
+        return set()
+    start, size = trie
+    blob, names, stack = data[start:start + size], set(), [(0, b"")]
+    while stack:
+        node, prefix = stack.pop()
+        info, i = uleb(blob, node)
+        if info:
+            names.add(prefix.decode(errors="replace"))
+        i += info
+        count = blob[i]; i += 1
+        for _ in range(count):
+            end = blob.index(b"\0", i)
+            edge = blob[i:end]
+            child, i = uleb(blob, end + 1)
+            stack.append((child, prefix + edge))
+    return names
+
+
 def chained_imports(blob, base: int = 0):
     """Yield (offset, width, ordinal, name) for each import of an LC_DYLD_CHAINED_FIXUPS blob."""
     _, _, imp_off, sym_off, count, fmt, sym_fmt = struct.unpack_from("<7I", blob, base)
@@ -252,11 +317,12 @@ def chained_imports(blob, base: int = 0):
         yield e, width, ordinal, bytes(blob[start:blob.find(b"\0", start)]).decode(errors="replace")
 
 
-def auto_frameworks(read) -> list[str]:
-    """Frameworks from AUTO this executable needs. read(offset, size) returns bytes, called in ascending order."""
+def read_imports(read) -> tuple[list[str], list[tuple[int, str]]]:
+    """(linked libraries, [(ordinal, symbol)]) of an executable. read(offset, size) returns bytes,
+    called in ascending order."""
     head = read(0, 1 << 20)
     if not macho_header(head):
-        return []
+        return [], []
     libs, fixups = [], None
     for off, cmd, size in load_commands(head):
         if cmd in DYLIB_CMDS:
@@ -264,10 +330,38 @@ def auto_frameworks(read) -> list[str]:
         elif cmd == 0x80000034:                 # LC_DYLD_CHAINED_FIXUPS
             fixups = struct.unpack_from("<II", head, off + 8)
     if not fixups:
-        return []
-    blob = read(*fixups)
+        return libs, []
+    return libs, [(ordinal, name) for _e, _w, ordinal, name in chained_imports(read(*fixups))]
+
+
+def matcher(frameworks: list[str], libs: list[str]):
+    """A function (ordinal, symbol) -> index in frameworks of the one that replaces that import, or None."""
+    plans = [framework_symbols(f) for f in frameworks]
+
+    def match(ordinal: int, name: str):
+        if not 0 < ordinal <= len(libs):
+            return None
+        lib = libs[ordinal - 1]
+        for k, (library, symbols) in enumerate(plans):
+            if name in symbols and (lib == library if library else lib.startswith(SYSTEM_PREFIXES)):
+                return k
+        return None
+    return match
+
+
+def import_matches(libs: list[str], imports: list[tuple[int, str]], frameworks: list[str]) -> dict[str, int]:
+    """How many imports each framework would replace on its own."""
+    counts = {}
+    for f in frameworks:
+        match = matcher([f], libs)
+        counts[f] = sum(1 for ordinal, name in imports if match(ordinal, name) is not None)
+    return counts
+
+
+def auto_frameworks(libs: list[str], imports: list[tuple[int, str]]) -> list[str]:
+    """Frameworks from AUTO this executable needs."""
     needed = set()
-    for _e, _w, ordinal, name in chained_imports(blob):
+    for ordinal, name in imports:
         for framework, library, symbols in AUTO:
             if name in symbols and 0 < ordinal <= len(libs) and libs[ordinal - 1] == library:
                 needed.add(framework)
@@ -294,9 +388,9 @@ def apply_auto(path: Path, frameworks: list[str], rel: str) -> None:
                     size_, foff = struct.unpack_from("<Q", m, s + 40)[0], struct.unpack_from("<I", m, s + 48)[0]
                     if foff and size_:
                         first_section = foff if first_section is None else min(first_section, foff)
-        retarget = {}                           # old ordinal -> (new ordinal, symbols)
+        match = matcher(frameworks, list(libs))
+        new_ordinals = []
         for framework in frameworks:
-            library, symbols = next((l, s) for f, l, s in AUTO if f == framework)
             install = f"@rpath/{framework}.framework/{framework}".encode() + b"\0"
             cmdsize = (24 + len(install) + 7) & ~7
             ncmds, sizeofcmds = struct.unpack_from("<II", m, 16)
@@ -307,25 +401,30 @@ def apply_auto(path: Path, frameworks: list[str], rel: str) -> None:
             m[end:end + cmdsize] = lc + b"\0" * (cmdsize - len(lc))
             struct.pack_into("<II", m, 16, ncmds + 1, sizeofcmds + cmdsize)
             libs.append(install[:-1].decode())
-            retarget[libs.index(library) + 1] = (len(libs), symbols)
+            new_ordinals.append(len(libs))
+        moved = {}                              # old ordinal -> new ordinal, for the nlist pass
         for e, width, ordinal, name in chained_imports(m, fixups):
-            if ordinal in retarget and name in retarget[ordinal][1]:
-                new = retarget[ordinal][0]
-                if width == 16:
-                    struct.pack_into("<H", m, e, new)
-                elif new < 0xF0:
-                    m[e] = new
-                else:
-                    raise Stop(EXIT_UNSUPPORTED, f"{rel} links too many libraries for its import format.")
-        if symtab:                              # keep nlist two-level ordinals in step
+            k = match(ordinal, name)
+            if k is None:
+                continue
+            new = new_ordinals[k]
+            moved[(ordinal, name)] = new
+            if width == 16:
+                struct.pack_into("<H", m, e, new)
+            elif new < 0xF0:
+                m[e] = new
+            else:
+                raise Stop(EXIT_UNSUPPORTED, f"{rel} links too many libraries for its import format.")
+        if symtab and moved:                    # keep nlist two-level ordinals in step
             symoff, nsyms, stroff, _ = symtab
             for i in range(nsyms):
                 e = symoff + 16 * i
-                if m[e + 4] & 0x0F == 0x01 and m[e + 7] in retarget:    # N_UNDF | N_EXT
+                if m[e + 4] & 0x0F == 0x01 and m[e + 7]:    # N_UNDF | N_EXT
                     strx = struct.unpack_from("<I", m, e)[0]
                     name = bytes(m[stroff + strx:m.find(b"\0", stroff + strx)]).decode(errors="replace")
-                    if name in retarget[m[e + 7]][1]:
-                        m[e + 7] = retarget[m[e + 7]][0]
+                    if (m[e + 7], name) in moved:
+                        m[e + 7] = moved[(m[e + 7], name)]
+        OUT.debug(f"{rel}: {len(moved)} imports pointed at {', '.join(frameworks)}")
         m.flush()
 
 
@@ -391,14 +490,15 @@ def read_app_info(z: zipfile.ZipFile) -> dict:
         f, read = member_reader(z, f"{root}/{executable}")
         with f:
             header = macho_header(read(0, 1 << 20))
-            frameworks = auto_frameworks(read) if header and not header["cryptid"] else []
+            libs, imports = read_imports(read) if header and not header["cryptid"] else ([], [])
     except (KeyError, plistlib.InvalidFileException, zipfile.BadZipFile, struct.error) as e:
         raise Stop(EXIT_UNREADABLE, "Zircon couldn't read the app's Info.plist or executable.", cause=str(e)) from e
     return {"root": root, "name": info.get("CFBundleDisplayName") or info.get("CFBundleName") or executable,
             "bundle_id": info.get("CFBundleIdentifier"), "version": info.get("CFBundleShortVersionString"),
             "build": info.get("CFBundleVersion"), "minimum_ios": info.get("MinimumOSVersion"),
             "executable": executable, "encrypted": bool(header.get("cryptid")), "binary_ok": bool(header),
-            "codesig": header.get("codesig"), "auto": frameworks}
+            "codesig": header.get("codesig"), "auto": auto_frameworks(libs, imports),
+            "libs": libs, "imports": imports}
 
 
 def binary_sha256(z: zipfile.ZipFile, app: dict) -> str | None:
@@ -500,6 +600,12 @@ def describe(app: dict, z: zipfile.ZipFile) -> dict:
         report.update(supported=True, mode="auto", status=AUTO_STATUS, components=app["auto"])
     else:
         report.update(supported=False, reason="This build uses nothing Zircon replaces.")
+    names = available_frameworks()
+    counts = import_matches(app["libs"], app["imports"], names) if app["imports"] else {}
+    chosen = set(report.get("components", []))
+    report["available"] = [{"name": n, "about": ABOUT.get(n, ""), "matches": counts.get(n, 0),
+                            "selected": n in chosen} for n in names]
+    report["can_choose"] = bool(not app["encrypted"] and app["binary_ok"] and any(counts.values()))
     report["summary"] = summary(report)
     return report
 
@@ -532,6 +638,27 @@ def cmd_list(a, out: Reporter) -> None:
     print("Other builds are patched automatically when they use a symbol Zircon provides.")
 
 
+def cmd_frameworks(a, out: Reporter) -> None:
+    names = available_frameworks()
+    if a.json:
+        print(json.dumps([{"name": n, "about": ABOUT.get(n, ""), "version": framework_version(framework_dir(n)),
+                           "auto": any(f == n for f, _l, _s in AUTO)} for n in names], indent=1))
+        return
+    for n in names:
+        print(f"{n:<26} {framework_version(framework_dir(n)):<7} {ABOUT.get(n, '')}")
+
+
+def chosen_frameworks(text: str) -> list[str]:
+    names = [n.strip() for n in text.split(",") if n.strip()]
+    known = available_frameworks()
+    unknown = [n for n in names if n not in known]
+    if unknown:
+        raise Stop(EXIT_USAGE, f"Unknown framework: {', '.join(unknown)}. See `zircon frameworks`.")
+    if not names:
+        raise Stop(EXIT_USAGE, "Choose at least one framework.")
+    return [n for n in known if n in names]
+
+
 def cmd_inspect(a, out: Reporter) -> None:
     with open_ipa(Path(a.ipa)) as z:
         report = describe(read_app_info(z), z)
@@ -561,6 +688,10 @@ def cmd_patch(a, out: Reporter) -> None:
     with open_ipa(ipa) as z:
         app = read_app_info(z)
         report = describe(app, z)
+        if a.frameworks is not None and not app["encrypted"] and app["binary_ok"]:
+            # The user's choice replaces both the profile and automatic detection.
+            report.update(supported=True, mode="manual", status=AUTO_STATUS,
+                          components=chosen_frameworks(a.frameworks))
         if not report["supported"]:
             raise Stop(EXIT_UNSUPPORTED, report["reason"], report=report)
         profile = find_profile(app["bundle_id"], app["version"]) if report["mode"] == "profile" else None
@@ -631,9 +762,12 @@ def cmd_patch(a, out: Reporter) -> None:
                     out.progress("Writing copy", done / total)
                 for name, src in components:
                     add_tree(dst, src, f"{root}/Frameworks/{name}.framework")
-            out.phase("Checking copy")
-            check_copy(partial, app["executable"], [n for n in dst.namelist() if n.startswith(replaced)],
-                       {name: path.stat().st_size for name, path in changed.items()}, out)
+            if a.check:
+                out.phase("Checking copy")
+                check_copy(partial, app["executable"], [n for n in dst.namelist() if n.startswith(replaced)],
+                           {name: path.stat().st_size for name, path in changed.items()}, out)
+            else:
+                out.debug("copy check skipped (--no-check)")
             os.replace(partial, dest)
         finally:
             shutil.rmtree(work, ignore_errors=True)
@@ -666,7 +800,13 @@ def main() -> None:
     p.add_argument("-o", "--output")
     p.add_argument("--replace", action="store_true", help="overwrite an existing output file")
     p.add_argument("--json", action="store_true", help="one JSON event per line, for Zircon.app")
+    p.add_argument("--frameworks", metavar="A,B", help="add exactly these frameworks (see `zircon frameworks`) "
+                   "instead of the profile or automatic choice")
+    p.add_argument("--no-check", dest="check", action="store_false", help="skip re-reading the finished copy")
     p.set_defaults(run=cmd_patch)
+    p = sub.add_parser("frameworks", help="show the frameworks Zircon can add")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(run=cmd_frameworks)
     for p in sub.choices.values():
         p.add_argument("-v", "--verbose", action="store_true", help="print debug lines to stderr")
     a = ap.parse_args()

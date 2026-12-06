@@ -22,7 +22,7 @@ done
 for fw in library/adapters/*/build/device/*.framework; do ditto $fw $P/usr/share/zircon/frameworks/${fw:t}; done
 mkdir -p $P/Applications
 zsh app/build.sh device ${ST:A}/app >/dev/null; ditto $ST/app/Zircon.app $P/Applications/Zircon.app; rm -rf $ST/app
-for s in postinst prerm; do cp tools/deb/$s $ST/DEBIAN/$s; chmod 755 $ST/DEBIAN/$s; done
+for s in postinst prerm postrm; do cp tools/deb/$s $ST/DEBIAN/$s; chmod 755 $ST/DEBIAN/$s; done
 cat > $ST/DEBIAN/control <<C
 Package: $PKG
 Name: Zircon

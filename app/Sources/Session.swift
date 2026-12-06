@@ -18,7 +18,21 @@ struct Report: Decodable {
     let status: String?
     let record: Record?
     let components: [String]?
+    let available: [Framework]?
+    let can_choose: Bool?
     let summary: String
+
+    /// A framework Zircon can add, and how many of this app's imports it would replace.
+    struct Framework: Decodable, Identifiable {
+        let name: String
+        let about: String?
+        let matches: Int?
+        var id: String { name }
+        var shortName: String {
+            let short = name.replacingOccurrences(of: "Zircon", with: "").replacingOccurrences(of: "Compat", with: "")
+            return short == "iOS164" ? "iOS 16.4" : short
+        }
+    }
 }
 
 /// One JSON line from `zircon --json`. Decoding is lenient on purpose: a missing or null field in one
@@ -127,7 +141,43 @@ final class Session: ObservableObject {
     @Published private(set) var steps: [Step] = []
     @Published private(set) var console: [String] = []
     @Published var conflict: URL?
+    /// The frameworks the next patch adds. Starts as Zircon's choice, or the user's last choice for this app.
+    @Published private(set) var chosen: [String] = []
     private var match: Report?
+
+    /// Zircon's own choice for the app on screen: the profile's or the automatic one.
+    var detected: [String] { match?.components ?? [] }
+    var isCustom: Bool { Set(chosen) != Set(detected) }
+    var checksCopy: Bool { UserDefaults.standard.bool(forKey: "checkCopy") }
+
+    func toggle(_ name: String) {
+        guard let available = match?.available else { return }
+        var set = Set(chosen)
+        if set.contains(name) { set.remove(name) } else { set.insert(name) }
+        chosen = available.map(\.name).filter(set.contains)
+        remember()
+    }
+
+    func resetFrameworks() {
+        chosen = detected
+        remember()
+    }
+
+    private func remember() {
+        guard let id = match?.bundle_id else { return }
+        UserDefaults.standard.set(isCustom ? chosen : nil, forKey: "frameworks." + id)
+    }
+
+    private func recalled(for report: Report) -> [String] {
+        // A profile build keeps the profile's frameworks; a choice saved for another build doesn't replace its edits.
+        if report.mode == "profile" { return report.components ?? [] }
+        let names = (report.available ?? []).map(\.name)
+        if let id = report.bundle_id, let saved = UserDefaults.standard.stringArray(forKey: "frameworks." + id) {
+            let kept = names.filter(saved.contains)
+            if !kept.isEmpty { return kept }
+        }
+        return report.components ?? []
+    }
 
     let engine = Engine.installed
     private var job: Job?
@@ -166,8 +216,11 @@ final class Session: ObservableObject {
             guard let self else { return }
             let text = lines.joined(separator: "\n")
             if let report = try? JSONDecoder().decode(Report.self, from: Data(text.utf8)) {
-                self.match = report.supported ? report : nil
-                self.state = report.supported ? .ready(report) : .unsupported(report)
+                // Nothing detected, but some framework matches: let the user choose instead of refusing.
+                let usable = report.supported || report.can_choose == true
+                self.match = usable ? report : nil
+                self.chosen = usable ? self.recalled(for: report) : []
+                self.state = usable ? .ready(report) : .unsupported(report)
             } else {
                 self.state = .failed(Self.failure(lines: lines, code: code, log: log, verb: "read this file"))
             }
@@ -176,7 +229,7 @@ final class Session: ObservableObject {
 
     /// Starts a patch unless the output exists; then `conflict` asks the user first.
     func requestPatch() {
-        guard let file, !isBusy else { return }
+        guard let file, !isBusy, !chosen.isEmpty else { return }
         let output = defaultOutput(for: file)
         if FileManager.default.fileExists(atPath: output.path) {
             conflict = output
@@ -199,7 +252,8 @@ final class Session: ObservableObject {
     func patch(to output: URL, replace: Bool) {
         guard let file, !isBusy else { return }
         conflict = nil
-        steps = Self.phases.map { Step(title: $0, status: .waiting) }
+        let check = checksCopy
+        steps = Self.phases.filter { check || $0 != "Checking copy" }.map { Step(title: $0, status: .waiting) }
         console = []
         state = .patching
         let awake = KeepAwake()
@@ -207,6 +261,8 @@ final class Session: ObservableObject {
         var lines: [String] = []
         var args = ["patch", file.path, "-o", output.path, "--json"]
         if replace { args.append("--replace") }
+        if isCustom { args += ["--frameworks", chosen.joined(separator: ",")] }
+        if !check { args.append("--no-check") }
         start(args, name: "patch", onLine: { [weak self] line in
             lines.append(line)
             let event = Event.decode(line)
@@ -245,7 +301,7 @@ final class Session: ObservableObject {
     private func fallbackFinished(output: URL) -> Finished? {
         guard FileManager.default.fileExists(atPath: output.path) else { return nil }
         return Finished(output: output, status: match?.status ?? "",
-                        components: (match?.components ?? []).map { Event.Component(name: $0, version: nil) })
+                        components: chosen.map { Event.Component(name: $0, version: nil) })
     }
 
     private func report(_ value: Double, for phase: String) {

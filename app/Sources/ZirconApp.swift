@@ -24,6 +24,7 @@ struct PatcherView: View {
     @EnvironmentObject var session: Session
     @AppStorage("debugMode") private var debugMode = false
     @State private var picking = false
+    @State private var choosingFrameworks = false
 
     var body: some View {
         NavigationView {
@@ -106,9 +107,14 @@ struct PatcherView: View {
             }
         case .ready(let report):
             Card {
-                AppTitle(report: report)
-                Facts(report: report)
-                PrimaryButton("Patch") { session.requestPatch() }
+                AppTitle(report: report, status: session.isCustom ? "Not tested" : report.status)
+                Facts(report: report, adds: session.chosen, custom: session.isCustom) { choosingFrameworks = true }
+                PrimaryButton(session.chosen.isEmpty ? "Choose a framework" : "Patch") {
+                    if session.chosen.isEmpty { choosingFrameworks = true } else { session.requestPatch() }
+                }
+            }
+            .sheet(isPresented: $choosingFrameworks) {
+                FrameworkPicker(report: report).environmentObject(session)
             }
         case .unsupported(let report):
             UnsupportedCard(report: report) { picking = true }
@@ -230,6 +236,8 @@ struct FileRow: View {
 
 struct AppTitle: View {
     let report: Report
+    var status: String?
+    init(report: Report, status: String? = nil) { self.report = report; self.status = status ?? report.status }
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 3) {
@@ -237,23 +245,29 @@ struct AppTitle: View {
                 Text(report.version ?? "").font(.subheadline.monospacedDigit()).foregroundColor(Palette.secondary)
             }
             Spacer()
-            if let status = report.status { StatusChip(text: status) }
+            if let status { StatusChip(text: status) }
         }
         .accessibilityElement(children: .combine)
     }
 }
 
-/// What Zircon will do to this build, as label–value rows.
+/// What Zircon will do to this build, as label–value rows. The last row opens the framework picker.
 struct Facts: View {
     let report: Report
+    let adds: [String]
+    let custom: Bool
+    let choose: () -> Void
     private var rows: [(String, String)] {
         var out: [(String, String)] = []
         if let id = report.bundle_id { out.append(("Bundle ID", id)) }
         if let min = report.minimum_ios { out.append(("Needs", "iOS \(min)")) }
-        out.append(("Mode", report.mode == "profile" ? "Profile \(report.profile_id ?? "")" : "Automatic"))
-        let components = report.components ?? []
-        out.append(("Adds", components.isEmpty ? "Nothing" : components.map { $0.replacingOccurrences(of: "Zircon", with: "") }.joined(separator: ", ")))
+        let mode = custom ? "Your choice" : report.mode == "profile" ? "Profile \(report.profile_id ?? "")" : "Automatic"
+        out.append(("Mode", mode))
         return out
+    }
+    private var addsText: String {
+        adds.isEmpty ? "None chosen" : adds.map { Report.Framework(name: $0, about: nil, matches: nil).shortName }
+            .joined(separator: ", ")
     }
     var body: some View {
         VStack(spacing: 0) {
@@ -267,7 +281,94 @@ struct Facts: View {
                 .padding(.vertical, 10)
                 .accessibilityElement(children: .combine)
             }
+            Rule()
+            Button(action: choose) {
+                HStack(alignment: .firstTextBaseline, spacing: 16) {
+                    Text("Adds").font(.subheadline).foregroundColor(Palette.secondary)
+                    Spacer(minLength: 8)
+                    Text(addsText).font(.subheadline).multilineTextAlignment(.trailing).foregroundColor(Palette.ink)
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundColor(Palette.secondary)
+                }
+                .padding(.vertical, 10)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle())
+            .accessibilityHint("Choose the frameworks to add")
         }
+    }
+}
+
+/// Every framework this install ships, with how many of the app's imports it replaces.
+struct FrameworkPicker: View {
+    let report: Report
+    @EnvironmentObject var session: Session
+    @Environment(\.dismiss) private var dismiss
+
+    private var footer: String {
+        var text = "Zircon picks frameworks by what the app imports. Add more only when a copy crashes on a missing "
+        text += "symbol: each framework you add replaces the system code for the imports it matches. "
+        text += "Your choice is kept for \(report.bundle_id ?? "this app")."
+        if report.mode == "profile" {
+            text += " This build has a profile: a different choice patches it automatically instead, without the profile's edits."
+        }
+        return text
+    }
+
+    var body: some View {
+        NavigationView {
+            List {
+                Section {
+                    ForEach(report.available ?? []) { fw in
+                        Button { session.toggle(fw.name) } label: { row(fw) }
+                            .buttonStyle(.plain)
+                    }
+                } footer: {
+                    Text(footer)
+                }
+                if session.isCustom, !session.detected.isEmpty {
+                    Section {
+                        Button("Use Zircon's choice") { withAnimation { session.resetFrameworks() } }
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .navigationTitle("Frameworks")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+        }
+    }
+
+    private func row(_ fw: Report.Framework) -> some View {
+        let on = session.chosen.contains(fw.name)
+        let matches = fw.matches ?? 0
+        return HStack(alignment: .top, spacing: 12) {
+            Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                .font(.title3)
+                .foregroundColor(on ? Palette.ink : Palette.secondary)
+                .padding(.top, 1)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(fw.shortName).font(.body.weight(.semibold))
+                    if session.detected.contains(fw.name) {
+                        Text("Detected").font(.caption2.weight(.semibold)).padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(Capsule().fill(Palette.ink.opacity(0.08)))
+                    }
+                }
+                if let about = fw.about, !about.isEmpty {
+                    Text(about).font(.footnote).foregroundColor(Palette.secondary)
+                }
+                Text(matches == 0 ? "No matching imports" : "Replaces \(matches) import\(matches == 1 ? "" : "s")")
+                    .font(.caption.monospacedDigit())
+                    .foregroundColor(matches == 0 ? Palette.secondary : Palette.ink)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 }
 

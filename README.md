@@ -64,7 +64,7 @@ The package manager also installs `python3`, `ldid` and `uikittools`. You also n
 ## Use
 
 1. Open **Zircon** and tap **Select IPA**. Pick a decrypted IPA of an app you own.
-2. Check what Zircon will do (mode and added frameworks), then tap **Patch**. Each step is ticked off as it finishes, with a percentage on the longer ones. The screen stays on while it runs.
+2. Check what Zircon will do (mode and added frameworks), then tap **Patch**. Tap **Adds** to choose the frameworks yourself; Zircon remembers the choice for that app. Each step is ticked off as it finishes, with a percentage on the longer ones. The screen stays on while it runs.
 3. Tap **Install with TrollStore** and choose TrollStore in the share sheet. If the share sheet misbehaves (some theming tweaks break it), tap **Show in Files** and open the copy in TrollStore from there.
 
 Copies are saved in `/var/mobile/Documents/Zircon`. The original IPA is never changed. Encrypted App Store IPAs are refused.
@@ -96,6 +96,7 @@ Newer app builds link symbols that iOS 16.1 doesn't have, so they crash before t
 |---|---|---|
 | **Profile** | The build has a profile in `profiles/<app>/` | Checks the executable's hash, then applies the exact byte edits in the profile. |
 | **Automatic** | Any other build | Reads the executable's imports. If it uses a symbol one of Zircon's frameworks provides, Zircon adds a load command for that framework and redirects those imports to it. Such copies are marked "Not tested". |
+| **Your choice** | You picked the frameworks under **Adds** | Adds exactly those frameworks and redirects every import each one provides. Also marked "Not tested". |
 
 In both modes Zircon re-signs the changed executable with ldid, keeping its entitlements. It adds the frameworks to `Frameworks/` and copies every other file unchanged. TrollStore signs the rest when it installs the copy.
 
@@ -103,6 +104,12 @@ In both modes Zircon re-signs the changed executable with ldid, keeping its enti
 |---|---|
 | `ZirconActivityKitCompat` | The nine ActivityKit entry points added in iOS 16.2 |
 | `ZirconLibcxxCompat` | `std::__libcpp_verbose_abort`, added to libc++ in iOS 16.3 |
+| `ZirconiOS164Compat` | SwiftUI and UIKit calls from iOS 16.4 |
+| `ZirconSwiftRuntimeCompat` | Swift runtime entry points from iOS 18 |
+| `ZirconSwiftAPICompat` | SwiftUI, UIKit, Charts and Foundation calls from iOS 17 and 18 |
+| `ZirconSystemCompat` | Objective-C and C calls from iOS 17 and 18 |
+
+Zircon adds only the first two on its own. The others replace more of the system, so choose them under **Adds** only when a copy crashes on a missing symbol.
 
 A build that uses other missing symbols can still crash. Please report it with the crash log.
 
@@ -128,6 +135,9 @@ zircon list                       # builds with a profile
 zircon inspect App.ipa            # what Zircon would do, without writing anything
 zircon patch App.ipa              # writes App_ZIRCON.ipa next to the original
 zircon patch App.ipa -v           # the same, with debug lines on stderr
+zircon frameworks                 # the frameworks Zircon can add
+zircon patch App.ipa --frameworks ZirconActivityKitCompat,ZirconSystemCompat
+zircon patch App.ipa --no-check   # skip re-reading the finished copy
 ```
 
 ## Build from source
