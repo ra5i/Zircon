@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Zircon 0.0.1</title>
+<title>Zircon 0.0.2</title>
 <style>
   :root { --text: #111214; --text-2: #55585d; --line: #d8dadd; --page: #f7f7f5; color-scheme: light dark; }
   @media (prefers-color-scheme: dark) { :root { --text: #f2f2ef; --text-2: #a9acb1; --line: #303236; --page: #111214; } }
@@ -26,8 +26,8 @@
 <ul><li class="app"><h3 translate="no">Claude</h3><ul class="builds"><li><span class="v">1.261123.51</span><span class="chip bad">Not compatible</span></li></ul></li><li class="app"><h3 translate="no">Instagram</h3><ul class="builds"><li><span class="v">457.0.0, 412.0.0</span><span class="chip ok">Compatible</span></li><li><span class="v other">Other versions</span><span class="chip plain">Not tested</span></li></ul></li></ul>
 <h2>Requirements</h2>
 <p>Rootless, rootful or roothide jailbreak, and TrollStore.</p>
-<h2>Changes in 0.0.1</h2>
-<ul><li>Patch a decrypted IPA on the phone. Each step is shown as it completes.</li><li>Builds with a profile get exact byte edits; other builds are patched automatically when they use a symbol Zircon provides.</li><li>Every run is logged. Debug mode shows the full output and any error.</li><li>Packages for rootless, rootful and roothide jailbreaks.</li></ul>
+<h2>Changes in 0.0.2</h2>
+<ul><li>Fixed a crash when exporting logs on phones with theming tweaks. Logs are now saved with the Files exporter, and the share sheet (used only for TrollStore) leaves out AirDrop.</li><li>Show in Files opens the patched copy in the Files app.</li><li>Much smoother: the background is drawn once, and the spinners run as system animations.</li><li>From 0.0.1: patch on the phone with live steps, profile and automatic modes, logs and debug mode, rootless, rootful and roothide packages.</li></ul>
 <p><a href="https://github.com/ra5i/Zircon/issues/new">Report a problem</a> · <a href="https://github.com/ra5i/Zircon">Source</a></p>
 </body>
 </html>
