@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 200" role="img" aria-label="Your IPA, then analyse, then patch, then install with TrollStore">
+  <defs><linearGradient id="a" x1="0" x2="1"><stop offset="0" stop-color="#7cf3ff"/><stop offset="1" stop-color="#c06bff"/></linearGradient>
+  <marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 10,5 0,10z" fill="#8a95c9"/></marker></defs>
+  <rect width="1000" height="200" rx="22" fill="#0f1430"/>
+  <g font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif" text-anchor="middle">
+    <g fill="none" stroke="url(#a)" stroke-width="2.5">
+      <rect x="30" y="55" width="190" height="90" rx="16"/><rect x="275" y="55" width="190" height="90" rx="16"/>
+      <rect x="520" y="55" width="190" height="90" rx="16"/><rect x="765" y="55" width="205" height="90" rx="16"/>
+    </g>
+    <g stroke="#8a95c9" stroke-width="2.5" marker-end="url(#m)"><line x1="222" y1="100" x2="270" y2="100"/><line x1="467" y1="100" x2="515" y2="100"/><line x1="712" y1="100" x2="760" y2="100"/></g>
+    <g fill="#eef1ff" font-size="22" font-weight="700"><text x="125" y="97">📦 Your IPA</text><text x="370" y="97">🔍 Analyse</text><text x="615" y="97">💎 Patch</text><text x="867" y="97">📲 Install</text></g>
+    <g fill="#8a95c9" font-size="14"><text x="125" y="122">decrypted, your own copy</text><text x="370" y="122">missing APIs &amp; symbols</text><text x="615" y="122">compat frameworks</text><text x="867" y="122">TrollStore, iOS 16</text></g>
+  </g>
+</svg>
