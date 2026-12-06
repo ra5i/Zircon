@@ -140,7 +140,6 @@ final class Session: ObservableObject {
         didSet {
             switch state {
             case .finished:
-                newCopies += 1
                 // Lands with the check mark drawing in SuccessBadge, not before it.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { Feedback.success() }
             case .failed: Feedback.failure()
@@ -152,8 +151,8 @@ final class Session: ObservableObject {
     @Published private(set) var steps: [Step] = []
     @Published private(set) var console: [String] = []
     @Published var conflict: URL?
-    /// Copies finished since the Copies tab was last opened; shown as its badge.
-    @Published var newCopies = 0
+    /// Stop was requested and the engine hasn't exited yet.
+    @Published private(set) var stopping = false
     /// The frameworks the next patch adds. Starts as Zircon's choice, or the user's last choice for this app.
     @Published private(set) var chosen: [String] = []
     private var match: Report?
@@ -274,6 +273,7 @@ final class Session: ObservableObject {
         let check = checksCopy
         steps = Self.phases.filter { check || $0 != "Checking copy" }.map { Step(title: $0, status: .waiting) }
         console = []
+        stopping = false
         state = .patching
         let awake = KeepAwake()
         var finished: Finished?
@@ -301,6 +301,7 @@ final class Session: ObservableObject {
         }) { [weak self] code, log in
             defer { awake.end() }
             guard let self else { return }
+            defer { self.stopping = false }
             await self.drained()
             // Exit 0 with the copy on disk is a finished patch, even if the last event was lost or unreadable.
             // Exit 0 means the patcher wrote the copy. Find it whichever form its path was printed in.
@@ -364,7 +365,11 @@ final class Session: ObservableObject {
         }
     }
 
-    func cancel() { job?.cancel() }
+    func cancel() {
+        guard case .patching = state, !stopping, let job else { return }
+        stopping = true
+        job.cancel()
+    }
 
     func reset() {
         guard !isBusy else { return }

@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// Page background: paper, two soft lights and a registration grid that fades out down the page,
-/// as on the banner. Drawn once and kept still: an animated backdrop under frosted glass made the
-/// material re-blur every frame, which dropped the app to about 10 fps on an iPhone 12 Pro Max.
+/// Page background: the theme's paper with two faint lights that give each theme its colour.
+/// Drawn once and kept still, so the materials above it never have to re-blur.
 struct Backdrop: View {
     var body: some View {
         Canvas { g, size in
@@ -12,45 +11,34 @@ struct Backdrop: View {
                 let c = CGPoint(x: size.width * l.x, y: size.height * l.y)
                 let r = max(size.width, 320) * 0.85
                 g.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)),
-                       with: .radialGradient(Gradient(colors: [l.color, l.color.opacity(0)]),
+                       with: .radialGradient(Gradient(colors: [l.color.opacity(0.6), l.color.opacity(0)]),
                                              center: c, startRadius: 0, endRadius: r))
             }
-            let step: CGFloat = 28, depth = size.height * 0.5
-            var grid = Path()
-            for x in stride(from: (size.width.truncatingRemainder(dividingBy: step)) / 2, through: size.width, by: step) {
-                grid.move(to: CGPoint(x: x, y: 0)); grid.addLine(to: CGPoint(x: x, y: depth))
-            }
-            for y in stride(from: 0, through: depth, by: step) {
-                grid.move(to: CGPoint(x: 0, y: y)); grid.addLine(to: CGPoint(x: size.width, y: y))
-            }
-            g.stroke(grid, with: .linearGradient(Gradient(colors: [Palette.gridLine, Palette.gridLine.opacity(0)]),
-                                                 startPoint: .zero, endPoint: CGPoint(x: 0, y: depth)),
-                     lineWidth: 0.5)
         }
-        .drawingGroup()   // rasterise once on the GPU
+        .drawingGroup()
         .ignoresSafeArea()
         .accessibilityHidden(true)
     }
 }
 
-/// A frosted panel: material over the backdrop, a hairline edge and a faint highlight along the top.
+/// A content surface: the theme's surface colour over a thin material and a hairline edge. No shadow
+/// or rim light: surfaces sit on the page, they don't float over it. Opaque with Reduce Transparency.
 struct Glass: ViewModifier {
-    var radius: CGFloat = 22
+    var radius: CGFloat = 20
+    @Environment(\.accessibilityReduceTransparency) private var opaque
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         content
-            .background(shape.fill(.ultraThinMaterial)
-                .overlay(shape.fill(Palette.surface.opacity(0.62)))
-                .shadow(color: Palette.shadow, radius: 12, y: 6))
-            .overlay(shape.strokeBorder(Palette.rule, lineWidth: 0.75))
-            .overlay(shape.inset(by: 0.75).strokeBorder(
-                LinearGradient(colors: [Palette.highlight, Palette.highlight.opacity(0)], startPoint: .top, endPoint: .center),
-                lineWidth: 0.75))
+            .background(Group {
+                if opaque { shape.fill(Palette.surface) }
+                else { shape.fill(.ultraThinMaterial).overlay(shape.fill(Palette.surface.opacity(0.82))) }
+            })
+            .overlay(shape.strokeBorder(Palette.rule, lineWidth: 0.5))
     }
 }
 
 extension View {
-    func glass(radius: CGFloat = 22) -> some View { modifier(Glass(radius: radius)) }
+    func glass(radius: CGFloat = 20) -> some View { modifier(Glass(radius: radius)) }
 }
 
 struct Card<Content: View>: View {
@@ -63,13 +51,13 @@ struct Card<Content: View>: View {
     }
 }
 
-/// Buttons shrink a little under the finger.
+/// Pressed controls dim and give a little under the finger.
 struct PressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .opacity(configuration.isPressed ? 0.85 : 1)
-            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .opacity(configuration.isPressed ? 0.75 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 
@@ -93,9 +81,6 @@ struct PrimaryButton: View {
             .frame(maxWidth: .infinity, minHeight: 50)
             .foregroundColor(Palette.onAccent)
             .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.accent))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).inset(by: 0.5)
-                .strokeBorder(LinearGradient(colors: [.white.opacity(0.22), .clear], startPoint: .top, endPoint: .center),
-                              lineWidth: 0.75))
         }
         .buttonStyle(PressStyle())
     }
@@ -118,6 +103,8 @@ struct SecondaryButton: View {
 
 struct StatusChip: View {
     let text: String
+    /// "Not tested" from the engine means nobody has run this build on a phone yet.
+    private var label: String { text == "Not tested" ? "Runtime not tested" : text }
     private var color: Color {
         switch text {
         case "Compatible": return Palette.ok
@@ -128,7 +115,7 @@ struct StatusChip: View {
     var body: some View {
         HStack(spacing: 6) {
             Circle().fill(color).frame(width: 6, height: 6)
-            Text(text).font(.caption.weight(.semibold))
+            Text(label).font(.caption.weight(.semibold))
         }
         .foregroundColor(color)
         .padding(.horizontal, 10).padding(.vertical, 4)
@@ -138,31 +125,46 @@ struct StatusChip: View {
 
 // MARK: - Step list
 
-/// The steps of a run: an empty circle while waiting, a turning arc while active,
-/// and a filled circle that draws its checkmark once done.
+/// The steps of a run. While it runs, the current stage leads and the full list is one tap away.
 struct StepList: View {
     let steps: [Step]
+    var expanded: Bool = false
+    @State private var showAll = false
     private var doneCount: Int { steps.filter { $0.status == .done }.count }
+    private var current: Step? { steps.first { $0.status == .failed } ?? steps.first { $0.status == .active } }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text(title).font(.headline)
-                    Spacer()
-                    Text("\(doneCount) of \(steps.count)").font(.footnote.monospacedDigit()).foregroundColor(Palette.secondary)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                if let current { StepCircle(status: current.status, progress: current.progress) }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(current?.title ?? title).font(.headline)
+                    Text("Stage \(min(doneCount + 1, steps.count)) of \(steps.count)")
+                        .font(.footnote.monospacedDigit()).foregroundColor(Palette.secondary)
                 }
-                ProgressBar(value: steps.isEmpty ? 0 : Double(doneCount) / Double(steps.count),
-                            failed: steps.contains { $0.status == .failed })
+                Spacer(minLength: 8)
+                if let p = current?.progress, current?.status == .active {
+                    Text("\(Int(p * 100))%").font(.footnote.monospacedDigit()).foregroundColor(Palette.secondary)
+                }
             }
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(steps.enumerated()), id: \.element.id) { index, step in
-                    StepRow(step: step)
-                        .reveal(Double(index) * 0.05)
-                    if index < steps.count - 1 {
-                        Connector(filled: step.status == .done)
-                    }
+            .accessibilityElement(children: .combine)
+            ProgressBar(value: steps.isEmpty ? 0 : Double(doneCount) / Double(steps.count),
+                        failed: steps.contains { $0.status == .failed })
+            if expanded || showAll { rows } else {
+                Button { withAnimation(.easeOut(duration: 0.22)) { showAll = true } } label: {
+                    Text("Show all stages").font(.footnote.weight(.semibold)).foregroundColor(Palette.secondary)
+                        .frame(minHeight: 32)
                 }
+                .buttonStyle(PressStyle())
+            }
+        }
+    }
+
+    var rows: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(steps.enumerated()), id: \.element.id) { index, step in
+                StepRow(step: step)
+                if index < steps.count - 1 { Connector(filled: step.status == .done) }
             }
         }
         .accessibilityElement(children: .contain)
@@ -171,7 +173,30 @@ struct StepList: View {
     private var title: String {
         if steps.contains(where: { $0.status == .failed }) { return "Patching failed" }
         if !steps.isEmpty && doneCount == steps.count { return "Done" }
-        return "Patching"
+        return "Starting"
+    }
+}
+
+/// The finished stages, collapsed under one line.
+struct StageHistory: View {
+    let steps: [Step]
+    @State private var open = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button { withAnimation(.easeOut(duration: 0.22)) { open.toggle() } } label: {
+                HStack {
+                    Text("\(steps.filter { $0.status == .done }.count) stages completed")
+                        .font(.footnote).foregroundColor(Palette.secondary)
+                    Spacer()
+                    Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundColor(Palette.secondary)
+                        .rotationEffect(.degrees(open ? 180 : 0))
+                }
+                .frame(minHeight: 32).contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle())
+            .accessibilityLabel(open ? "Hide stages" : "Show stages")
+            if open { StepList(steps: steps, expanded: true).rows.transition(.opacity) }
+        }
     }
 }
 
@@ -189,7 +214,7 @@ struct StepRow: View {
                     .transition(.opacity)
             }
         }
-        .frame(minHeight: 30)
+        .frame(minHeight: 26)
         .animation(.easeOut(duration: 0.25), value: step.status)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(step.title), \(label)")
@@ -210,10 +235,10 @@ struct Connector: View {
     var body: some View {
         ZStack(alignment: .top) {
             Capsule().fill(Palette.rule)
-            Capsule().fill(Palette.accent).frame(height: filled ? 14 : 0)
+            Capsule().fill(Palette.accent).frame(height: filled ? 10 : 0)
         }
-        .frame(width: 2, height: 14)
-        .padding(.leading, 12)
+        .frame(width: 2, height: 10)
+        .padding(.leading, 10)
         .animation(.easeInOut(duration: 0.35), value: filled)
     }
 }
@@ -245,8 +270,8 @@ struct StepCircle: View {
                 Image(systemName: "xmark").font(.system(size: 11, weight: .heavy)).foregroundColor(.white)
             }
         }
-        .frame(width: 26, height: 26)
-        .transition(.scale(scale: 0.6).combined(with: .opacity))
+        .frame(width: 22, height: 22)
+        .transition(.opacity)
     }
 }
 
@@ -272,7 +297,7 @@ struct DoneCircle: View {
             Circle().fill(Palette.accent).scaleEffect(drawn ? 1 : 0.55)
             Checkmark().trim(from: 0, to: drawn ? 1 : 0)
                 .stroke(Palette.onAccent, style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
-                .padding(7.5)
+                .padding(6.5)
         }
         .onAppear {
             withAnimation(.spring(response: 0.35, dampingFraction: 0.6)) { drawn = true }
@@ -307,30 +332,21 @@ struct ProgressBar: View {
     }
 }
 
-/// Big checkmark shown when a copy is ready.
+/// The one completion mark: a green disc that draws its check.
 struct SuccessBadge: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var drawn = false
-    @State private var ring = false
     var body: some View {
         ZStack {
-            Circle().stroke(Palette.ok.opacity(ring ? 0 : 0.5), lineWidth: 2).scaleEffect(ring ? 1.6 : 1)
-            // A burst of sparks leaving the badge as it lands.
-            ForEach(0..<10, id: \.self) { i in
-                Circle().fill(i.isMultiple(of: 2) ? Palette.ok : Palette.accent)
-                    .frame(width: 5, height: 5)
-                    .offset(y: ring ? -38 : -14)
-                    .rotationEffect(.degrees(Double(i) * 36 + 18))
-                    .opacity(ring ? 0 : 0.9)
-                    .scaleEffect(ring ? 0.4 : 1)
-            }
-            Circle().fill(Palette.ok).scaleEffect(drawn ? 1 : 0.4)
+            Circle().fill(Palette.ok).scaleEffect(drawn ? 1 : 0.7)
             Checkmark().trim(from: 0, to: drawn ? 1 : 0)
-                .stroke(Color.white, style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
-                .padding(13)
+                .stroke(Color.white, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                .padding(12)
         }
         .onAppear {
-            withAnimation(.spring(response: 0.45, dampingFraction: 0.55).delay(0.1)) { drawn = true }
-            withAnimation(.easeOut(duration: 0.9).delay(0.25)) { ring = true }
+            if reduceMotion { drawn = true } else {
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.8).delay(0.08)) { drawn = true }
+            }
         }
         .accessibilityHidden(true)
     }
@@ -339,6 +355,8 @@ struct SuccessBadge: View {
 /// Live patcher output, shown in debug mode.
 struct Console: View {
     let lines: [String]
+    /// Follows new output until the user scrolls it; "Latest" resumes.
+    @State private var follow = true
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -353,12 +371,20 @@ struct Console: View {
                 .padding(10)
                 .textSelection(.enabled)
             }
-            .frame(maxHeight: 200)
+            .simultaneousGesture(DragGesture(minimumDistance: 4).onChanged { _ in follow = false })
+            .frame(height: 200)
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.surface2.opacity(0.7)))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.rule, lineWidth: 0.5))
-            .onChange(of: lines.count) { count in
-                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(count - 1, anchor: .bottom) }
+            .overlay(alignment: .bottomTrailing) {
+                if !follow {
+                    Button("Latest") { follow = true; proxy.scrollTo(lines.count - 1, anchor: .bottom) }
+                        .font(.caption.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(Capsule().fill(Palette.surface)).padding(8)
+                }
             }
+            .onChange(of: lines.count) { count in
+                if follow { proxy.scrollTo(count - 1, anchor: .bottom) }
+            }
+            .onAppear { proxy.scrollTo(lines.count - 1, anchor: .bottom) }
         }
     }
 }

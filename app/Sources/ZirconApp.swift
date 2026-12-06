@@ -22,11 +22,10 @@ struct RootView: View {
         let _ = Theme.select(themeID)
         TabView(selection: $tab) {
             PatcherView()
-                .tabItem { Label("Patcher", systemImage: "hammer") }
+                .tabItem { Label("Patcher", systemImage: "wrench.and.screwdriver") }
                 .tag(Tab.patcher)
             CopiesView { tab = .patcher }
-                .tabItem { Label("Copies", systemImage: "doc.zipper") }
-                .badge(session.newCopies)
+                .tabItem { Label("Copies", systemImage: "tray.full") }
                 .tag(Tab.copies)
             SettingsView()
                 .tabItem { Label("Settings", systemImage: "gearshape") }
@@ -36,10 +35,7 @@ struct RootView: View {
         .id(themeID)
         .transition(.opacity)
         .onAppear { Theme.applyStyle() }
-        .onChange(of: tab) { new in
-            Feedback.tap()
-            if new == .copies { session.newCopies = 0 }
-        }
+        .onChange(of: tab) { _ in Feedback.tap() }
     }
 }
 
@@ -53,22 +49,22 @@ struct PatcherView: View {
         NavigationView {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    header.reveal(0).padding(.bottom, 10)
+                    header.padding(.bottom, 8)
                     if let file = session.file {
                         FileRow(file: file, canChange: !session.isBusy) { picking = true }
                             .transition(.move(edge: .top).combined(with: .opacity))
                     }
                     content
                         .id(session.state.key)
-                        .transition(.asymmetric(insertion: .offset(y: 18).combined(with: .opacity),
+                        .transition(.asymmetric(insertion: .offset(y: 8).combined(with: .opacity),
                                                 removal: .opacity))
                 }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 14)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
                 .frame(maxWidth: 620)
                 .frame(maxWidth: .infinity)
-                .animation(.spring(response: 0.5, dampingFraction: 0.88), value: session.state.key)
-                .animation(.spring(response: 0.5, dampingFraction: 0.88), value: session.file)
+                .animation(.easeOut(duration: 0.24), value: session.state.key)
+                .animation(.easeOut(duration: 0.24), value: session.file)
             }
             .background(Backdrop())
             .navigationBarHidden(true)
@@ -94,17 +90,14 @@ struct PatcherView: View {
         "\(session.conflict?.lastPathComponent ?? "This copy") exists"
     }
 
-    private var version: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "" }
-
     private var header: some View {
         HStack(alignment: .center, spacing: 12) {
-            Mark(busy: session.isBusy).frame(width: 30, height: 30)
+            Mark(busy: session.isBusy).frame(width: 28, height: 28)
             VStack(alignment: .leading, spacing: 1) {
-                Text("Zircon").font(.system(size: 26, weight: .bold)).tracking(-0.6)
+                Text("Zircon").font(.title2.weight(.bold)).tracking(-0.4)
                 Text("Newer apps on iOS 16").font(.footnote).foregroundColor(Palette.secondary)
             }
             Spacer()
-            Text(version).font(.caption.monospacedDigit()).foregroundColor(Palette.secondary)
         }
         .padding(.top, 6)
         .accessibilityElement(children: .combine)
@@ -120,17 +113,21 @@ struct PatcherView: View {
         case .reading:
             Card {
                 HStack(spacing: 12) {
-                    StepCircle(status: .active)
+                    Spinner().frame(width: 22, height: 22)
                     Text("Reading app").font(.body.weight(.semibold))
                 }
                 .frame(minHeight: 44)
+                .accessibilityElement(children: .combine)
             }
         case .ready(let report):
             Card {
                 AppTitle(report: report, status: session.isCustom ? "Not tested" : report.status)
                 Facts(report: report, adds: session.chosen, custom: session.isCustom) { choosingFrameworks = true }
-                PrimaryButton(session.chosen.isEmpty ? "Choose a framework" : "Patch") {
-                    if session.chosen.isEmpty { choosingFrameworks = true } else { session.requestPatch() }
+                if session.chosen.isEmpty {
+                    PrimaryButton("Choose components") { choosingFrameworks = true }
+                    Text("Select at least one component to patch.").font(.footnote).foregroundColor(Palette.secondary)
+                } else {
+                    PrimaryButton("Patch IPA") { session.requestPatch() }
                 }
             }
             .sheet(isPresented: $choosingFrameworks) {
@@ -141,39 +138,49 @@ struct PatcherView: View {
         case .patching:
             Card {
                 StepList(steps: session.steps)
-                if debugMode { Console(lines: session.console) }
-                SecondaryButton("Stop") { session.cancel() }
+                if debugMode { LogDisclosure(lines: session.console) }
+                if session.stopping {
+                    HStack(spacing: 10) {
+                        Spinner().frame(width: 18, height: 18)
+                        Text("Stopping…").font(.body.weight(.medium)).foregroundColor(Palette.secondary)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 46)
+                } else {
+                    SecondaryButton("Stop") { session.cancel() }
+                }
             }
         case .finished(let done):
             Card {
-                StepList(steps: session.steps)
-                Rule()
                 HStack(spacing: 14) {
                     SuccessBadge().frame(width: 44, height: 44)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Copy ready").font(.headline)
+                        Text("Copy ready").font(.title3.weight(.semibold))
                         Text(done.output.lastPathComponent).font(.system(.footnote, design: .monospaced))
-                            .foregroundColor(Palette.secondary).textSelection(.enabled).lineLimit(2)
+                            .foregroundColor(Palette.secondary).textSelection(.enabled).lineLimit(2).truncationMode(.middle)
                     }
                 }
-                if !done.status.isEmpty {
-                    HStack(spacing: 8) {
-                        StatusChip(text: done.status)
+                .accessibilityElement(children: .combine)
+                VStack(alignment: .leading, spacing: 6) {
+                    if session.steps.contains(where: { $0.title == "Checking copy" && $0.status == .done }) {
+                        Fact(icon: "checkmark", text: "Archive check passed")
                     }
+                    if !done.status.isEmpty { StatusChip(text: done.status) }
                 }
                 PrimaryButton("Install with TrollStore", icon: "square.and.arrow.up") {
                     Share.present([done.output])
                 }
                 SecondaryButton("Show in Files") { Share.openInFiles(done.output.deletingLastPathComponent()) }
                 Button("Patch another IPA") { picking = true }
-                    .font(.subheadline.weight(.semibold)).foregroundColor(Palette.ink)
-                    .frame(maxWidth: .infinity, minHeight: 40)
+                    .font(.subheadline.weight(.medium)).foregroundColor(Palette.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                Rule()
+                StageHistory(steps: session.steps)
             }
         case .stopped(let report):
             Card {
                 AppTitle(report: report)
                 Text("Stopped. No copy was saved.").foregroundColor(Palette.secondary)
-                PrimaryButton("Patch") { session.requestPatch() }
+                PrimaryButton("Patch IPA") { session.requestPatch() }
             }
         case .failed(let failure):
             FailureCard(failure: failure, steps: session.steps, debugMode: debugMode,
@@ -187,37 +194,54 @@ struct Rule: View {
     var body: some View { Rectangle().fill(Palette.rule).frame(height: 0.75) }
 }
 
-/// The empty state: one large target to choose a file.
+/// The empty state: one target to choose a file.
 struct DropZone: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var pulse = false
     var body: some View {
-        VStack(spacing: 14) {
-            ZStack {
-                // A ring that keeps leaving the button: the one thing on the empty screen that moves.
-                // The repeating animation is attached to this ring alone. Started with withAnimation it
-                // also caught the card's own layout, and the whole card floated up and down forever.
-                Circle().stroke(Palette.accent.opacity(0.45), lineWidth: 1.5).frame(width: 52, height: 52)
-                    .scaleEffect(pulse ? 1.75 : 1).opacity(pulse ? 0 : 1)
-                    .animation(reduceMotion ? nil : .easeOut(duration: 2.2).repeatForever(autoreverses: false),
-                               value: pulse)
-                Circle().fill(Palette.accent).frame(width: 52, height: 52)
-                Image(systemName: "plus").font(.system(size: 20, weight: .semibold)).foregroundColor(Palette.onAccent)
-            }
-            VStack(spacing: 4) {
+        HStack(spacing: 16) {
+            Image(systemName: "doc.badge.plus").font(.system(size: 26, weight: .regular))
+                .foregroundColor(Palette.accent).frame(width: 36)
+            VStack(alignment: .leading, spacing: 3) {
                 Text("Select IPA").font(.headline).foregroundColor(Palette.ink)
-                Text("Decrypted .ipa")
-                    .font(.subheadline).foregroundColor(Palette.secondary).multilineTextAlignment(.center)
+                Text("Choose a decrypted .ipa file").font(.subheadline).foregroundColor(Palette.secondary)
             }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundColor(Palette.secondary)
         }
+        .padding(.horizontal, 20).padding(.vertical, 22)
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 34)
-        .onAppear {
-            guard !reduceMotion else { return }
-            DispatchQueue.main.async { pulse = true }
-        }
         .glass()
         .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// A short verified fact with a symbol, so it doesn't rely on colour.
+struct Fact: View {
+    let icon: String
+    let text: String
+    var body: some View {
+        Label(text, systemImage: icon).font(.footnote.weight(.medium)).foregroundColor(Palette.secondary)
+    }
+}
+
+/// The live log, collapsed until asked for.
+struct LogDisclosure: View {
+    let lines: [String]
+    @State private var open = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button { withAnimation(.easeOut(duration: 0.22)) { open.toggle() } } label: {
+                HStack {
+                    Text(open ? "Hide log" : "Show log").font(.footnote.weight(.semibold)).foregroundColor(Palette.secondary)
+                    Spacer()
+                    Text("\(lines.count) lines").font(.caption.monospacedDigit()).foregroundColor(Palette.secondary)
+                }
+                .frame(minHeight: 32).contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle())
+            if open { Console(lines: lines) }
+        }
     }
 }
 
@@ -235,8 +259,8 @@ struct FileRow: View {
                     .frame(minHeight: 32)
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 8)
-        .glass(radius: 14)
+        .padding(.horizontal, 4)
+        .frame(minHeight: 36)
     }
 }
 
@@ -266,15 +290,12 @@ struct Facts: View {
     private var rows: [(String, String)] {
         var out: [(String, String)] = []
         if let id = report.bundle_id { out.append(("Bundle ID", id)) }
-        if let min = report.minimum_ios { out.append(("Needs", "iOS \(min)")) }
-        let mode = custom ? "Your choice" : report.mode == "profile" ? "Profile \(report.profile_id ?? "")" : "Automatic"
-        out.append(("Mode", mode))
+        if let min = report.minimum_ios { out.append(("Original requirement", "iOS \(min)")) }
+        let selection = custom ? "Custom" : report.mode == "profile" ? "Profile" : "Recommended"
+        out.append(("Selection", selection))
         return out
     }
-    private var addsText: String {
-        adds.isEmpty ? "None chosen" : adds.map { Report.Framework(name: $0, about: nil, matches: nil).shortName }
-            .joined(separator: ", ")
-    }
+    private var addsText: String { adds.isEmpty ? "None" : "\(adds.count) selected" }
     var body: some View {
         VStack(spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
@@ -283,6 +304,8 @@ struct Facts: View {
                     Text(row.0).font(.subheadline).foregroundColor(Palette.secondary)
                     Spacer(minLength: 8)
                     Text(row.1).font(.subheadline.monospacedDigit()).multilineTextAlignment(.trailing)
+                        .lineLimit(2).truncationMode(.middle)
+                        .contextMenu { Button { UIPasteboard.general.string = row.1 } label: { Label("Copy", systemImage: "doc.on.doc") } }
                 }
                 .padding(.vertical, 10)
                 .accessibilityElement(children: .combine)
@@ -290,7 +313,7 @@ struct Facts: View {
             Rule()
             Button(action: choose) {
                 HStack(alignment: .firstTextBaseline, spacing: 16) {
-                    Text("Adds").font(.subheadline).foregroundColor(Palette.secondary)
+                    Text("Components").font(.subheadline).foregroundColor(Palette.secondary)
                     Spacer(minLength: 8)
                     Text(addsText).font(.subheadline).multilineTextAlignment(.trailing).foregroundColor(Palette.ink)
                     Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundColor(Palette.secondary)
@@ -299,7 +322,7 @@ struct Facts: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressStyle())
-            .accessibilityHint("Choose the frameworks to add")
+            .accessibilityHint("Choose the compatibility components to add")
         }
     }
 }
@@ -311,7 +334,8 @@ struct FrameworkPicker: View {
     @Environment(\.dismiss) private var dismiss
 
     private var footer: String {
-        report.mode == "profile" ? "Changing this skips the app's profile." : "Saved for this app."
+        report.mode == "profile" ? "Changes apply to the next patch and replace this app's profile."
+            : "Changes apply at once and are remembered for this app."
     }
 
     var body: some View {
@@ -328,14 +352,14 @@ struct FrameworkPicker: View {
                 .themedRow()
                 if session.isCustom, !session.detected.isEmpty {
                     Section {
-                        Button("Use Zircon's choice") { withAnimation { session.resetFrameworks() } }
+                        Button("Use recommended selection") { withAnimation { session.resetFrameworks() } }
                     }
                     .themedRow()
                 }
             }
             .listStyle(.insetGrouped)
             .themedList()
-            .navigationTitle("Frameworks")
+            .navigationTitle("Components")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
@@ -355,7 +379,7 @@ struct FrameworkPicker: View {
                 HStack(spacing: 6) {
                     Text(fw.shortName).font(.body.weight(.semibold))
                     if session.detected.contains(fw.name) {
-                        Text("Detected").font(.caption2.weight(.semibold)).padding(.horizontal, 6).padding(.vertical, 2)
+                        Text("Recommended").font(.caption2.weight(.semibold)).padding(.horizontal, 6).padding(.vertical, 2)
                             .foregroundColor(Palette.accent)
                             .background(Capsule().fill(Palette.accent.opacity(0.12)))
                     }

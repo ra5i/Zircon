@@ -218,10 +218,12 @@ def depiction_json() -> dict:
 
 def release_note() -> str:
     return (f"**{VERSION}**\n\n"
-            "- Fixed: screens no longer float up and down while idle or patching.\n"
-            "- New sound when the copy is ready.\n"
-            "- Twelve themes (Forest and Slate added).\n"
-            "- Website: 3D mark, copy animation.\n"
+            "- Calmer screens: no grid, lighter cards, version moved to Settings.\n"
+            "- Compact progress (Stage x of y) with the full list and log behind a tap; Stop shows Stopping.\n"
+            "- Compact result; clearer labels (Original requirement, Components, Runtime not tested).\n"
+            "- Theme and Paths have their own screens; logs are titled by operation and result.\n"
+            "- Copies asks before deleting; motion respects Reduce Motion and Reduce Transparency.\n"
+            "- From 0.0.7: no floating screens, Copy ready sound, Forest and Slate themes.\n"
             "- From 0.0.6: new step sounds, theme crossfade, simpler screens.\n"
             "- From 0.0.5: Copies tab, sounds and haptics, Try again on a failed run.\n"
             "- From 0.0.4: roothide no longer reports \"the copy wasn't found\" after a successful patch.\n"

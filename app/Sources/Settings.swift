@@ -13,7 +13,13 @@ struct SettingsView: View {
         NavigationView {
             Form {
                 Section {
-                    ThemePicker()
+                    NavigationLink(destination: AppearanceView()) {
+                        HStack {
+                            Label("Theme", systemImage: "paintpalette")
+                            Spacer()
+                            Text(Theme.current.name).foregroundColor(Palette.secondary)
+                        }
+                    }
                 } header: {
                     Text("Appearance")
                 }
@@ -51,6 +57,8 @@ struct SettingsView: View {
                     }
                 } header: {
                     Text("Patching")
+                } footer: {
+                    Text("Checks the archive's structure after writing. It doesn't run the app.")
                 }
                 .themedRow()
 
@@ -58,9 +66,7 @@ struct SettingsView: View {
                     Row(title: "Version", value: version)
                     Row(title: "Jailbreak", value: session.engine.flavor)
                     Row(title: "Device", value: "\(Device.model), iOS \(UIDevice.current.systemVersion)")
-                    Row(title: "Patcher", value: session.engine.script, mono: true)
-                    Row(title: "Python", value: session.engine.python, mono: true)
-                    Row(title: "Copies", value: session.outputFolder.path, mono: true)
+                    NavigationLink("Paths") { PathsView() }
                 }
                 .themedRow()
 
@@ -82,7 +88,7 @@ struct SettingsView: View {
     }
 }
 
-private struct Row: View {
+struct Row: View {
     let title: String
     let value: String
     var mono = false
@@ -109,7 +115,7 @@ struct LogsView: View {
     var body: some View {
         List {
             if files.isEmpty {
-                Text("No logs")
+                Text("No logs yet")
                     .foregroundColor(Palette.secondary)
             }
             ForEach(files, id: \.self) { url in
@@ -171,25 +177,32 @@ struct LogsView: View {
 
 private struct LogRow: View {
     let url: URL
-    private var parts: (date: String, title: String) {
+    private var parts: (date: String, verb: String, app: String) {
         let name = url.deletingPathExtension().lastPathComponent
-        let pieces = name.split(separator: " ", maxSplits: 2).map(String.init)
-        guard pieces.count == 3 else { return ("", name) }
-        return ("\(pieces[0]) \(pieces[1].replacingOccurrences(of: ".", with: ":"))", pieces[2])
+        let pieces = name.split(separator: " ", maxSplits: 3).map(String.init)
+        guard pieces.count >= 3 else { return ("", "", name) }
+        let time = pieces[1].replacingOccurrences(of: ".", with: ":")
+        return ("\(pieces[0]) \(time)", pieces[2], pieces.count > 3 ? pieces[3] : "")
     }
     private var failed: Bool {
         guard let text = try? String(contentsOf: url, encoding: .utf8) else { return false }
         return !text.contains("Exit code 0 ")
     }
+    private var title: String {
+        let op = parts.verb == "patch" ? "Patch" : parts.verb == "inspect" ? "Inspection" : parts.verb.capitalized
+        return "\(op) \(failed ? "failed" : "completed")"
+    }
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: failed ? "xmark.circle.fill" : "checkmark.circle.fill")
-                .foregroundColor(failed ? Palette.bad : Palette.ok)
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: failed ? "xmark" : "checkmark").font(.caption.weight(.bold))
+                .foregroundColor(failed ? Palette.bad : Palette.secondary)
             VStack(alignment: .leading, spacing: 2) {
-                Text(parts.title).lineLimit(1)
-                Text(parts.date).font(.caption.monospacedDigit()).foregroundColor(Palette.secondary)
+                Text(title).foregroundColor(failed ? Palette.bad : Palette.ink)
+                Text(parts.app.isEmpty ? parts.date : "\(parts.app) · \(parts.date)")
+                    .font(.caption.monospacedDigit()).foregroundColor(Palette.secondary).lineLimit(1).truncationMode(.middle)
             }
         }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -222,5 +235,50 @@ struct LogView: View {
             }
         }
         .onAppear { text = (try? String(contentsOf: url, encoding: .utf8)) ?? "Couldn't read \(url.path)." }
+    }
+}
+
+/// The full theme gallery.
+struct AppearanceView: View {
+    var body: some View {
+        List {
+            Section { ThemePicker() }.themedRow()
+        }
+        .themedList()
+        .navigationTitle("Theme")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Where Zircon's parts live on this phone. Tap a path to copy it.
+struct PathsView: View {
+    @EnvironmentObject var session: Session
+    @State private var copied: String?
+    var body: some View {
+        List {
+            ForEach([("Patcher", session.engine.script), ("Python", session.engine.python),
+                     ("Copies", session.outputFolder.path), ("Logs", session.logFolder.path)], id: \.0) { item in
+                Button {
+                    UIPasteboard.general.string = item.1
+                    withAnimation(.easeOut(duration: 0.2)) { copied = item.0 }
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text(item.0).foregroundColor(Palette.ink)
+                            Spacer()
+                            if copied == item.0 { Label("Copied", systemImage: "checkmark").font(.caption.weight(.semibold)).foregroundColor(Palette.ok) }
+                        }
+                        Text(item.1).font(.system(.footnote, design: .monospaced)).foregroundColor(Palette.secondary)
+                            .textSelection(.enabled)
+                    }
+                    .padding(.vertical, 2)
+                }
+                .accessibilityHint("Copies the path")
+            }
+            .themedRow()
+        }
+        .themedList()
+        .navigationTitle("Paths")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

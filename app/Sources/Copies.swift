@@ -102,7 +102,7 @@ struct CopiesView: View {
                             Button { Feedback.tap(); Share.present([copy.url]) } label: { CopyRow(copy: copy) }
                                 .buttonStyle(.plain)
                                 .swipeActions(edge: .trailing) {
-                                    Button(role: .destructive) { delete([copy]) } label: { Label("Delete", systemImage: "trash") }
+                                    Button(role: .destructive) { pending = copy } label: { Label("Delete", systemImage: "trash") }
                                     Button { Share.saveToFiles([copy.url]) } label: { Label("Save", systemImage: "folder") }
                                         .tint(.blue)
                                 }
@@ -137,12 +137,12 @@ struct CopiesView: View {
             .confirmationDialog("Delete all \(copies.count) copies?", isPresented: $confirmDeleteAll,
                                 titleVisibility: .visible) {
                 Button("Delete \(Storage.size(total))", role: .destructive) { delete(copies) }
-            }
+            } message: { Text("This can't be undone.") }
             .confirmationDialog("Delete \(pending?.url.lastPathComponent ?? "copy")?",
                                 isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
                                 titleVisibility: .visible) {
                 Button("Delete", role: .destructive) { if let pending { delete([pending]) } }
-            }
+            } message: { Text("This can't be undone.") }
             .overlay(alignment: .bottom) {
                 if let toast {
                     Text(toast).font(.subheadline.weight(.semibold))
@@ -160,26 +160,18 @@ struct CopiesView: View {
     }
 
     private var summary: some View {
-        HStack(spacing: 0) {
-            Stat(value: "\(copies.count)", label: copies.count == 1 ? "Copy" : "Copies")
-            Rectangle().fill(Palette.rule).frame(width: 0.75, height: 34)
-            Stat(value: Storage.size(total), label: "Used")
-            Rectangle().fill(Palette.rule).frame(width: 0.75, height: 34)
-            Button { clearCache() } label: { Stat(value: Storage.size(cache), label: "Cache", action: cache > 0) }
-                .buttonStyle(PressStyle())
-                .disabled(cache == 0 || session.isBusy)
-                .accessibilityHint("Clears the cache")
-        }
-        .padding(.vertical, 14)
-        // Flat, not .glass(): a list row clips the glass shadow into a visible box.
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Palette.surface.opacity(0.75)))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Palette.rule, lineWidth: 0.75))
+        Text(copies.isEmpty ? "" : "\(copies.count) \(copies.count == 1 ? "copy" : "copies") · \(Storage.size(total))")
+            .font(.subheadline.monospacedDigit()).foregroundColor(Palette.secondary)
+            .numericTransition()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 4)
     }
 
     private var empty: some View {
         VStack(spacing: 12) {
-            Image(systemName: "doc.zipper").font(.system(size: 34, weight: .light)).foregroundColor(Palette.secondary)
+            Image(systemName: "tray").font(.system(size: 30, weight: .light)).foregroundColor(Palette.secondary)
             Text("No copies yet").font(.headline)
+            Text("Patched IPAs appear here.").font(.subheadline).foregroundColor(Palette.secondary)
             Button("Patch an IPA", action: openPatcher)
                 .font(.subheadline.weight(.semibold)).foregroundColor(Palette.accent).frame(minHeight: 40)
         }
@@ -240,25 +232,6 @@ struct CopiesView: View {
     }
 }
 
-private struct Stat: View {
-    let value: String
-    let label: String
-    var action = false
-    var body: some View {
-        VStack(spacing: 3) {
-            Text(value).font(.headline.monospacedDigit()).foregroundColor(Palette.ink).lineLimit(1).minimumScaleFactor(0.7)
-                .numericTransition()
-            HStack(spacing: 3) {
-                Text(label)
-                if action { Image(systemName: "sparkles").imageScale(.small) }
-            }
-            .font(.caption).foregroundColor(action ? Palette.accent : Palette.secondary)
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
-    }
-}
-
 private struct CopyRow: View {
     let copy: Copy
     private static let relative: RelativeDateTimeFormatter = {
@@ -283,13 +256,12 @@ private struct CopyRow: View {
                 Text("\(Storage.size(copy.size)) · \(Self.relative.localizedString(for: copy.date, relativeTo: Date()))")
                     .font(.caption.monospacedDigit()).foregroundColor(Palette.secondary)
             }
-            Spacer(minLength: 8)
-            Image(systemName: "square.and.arrow.up").font(.footnote.weight(.semibold)).foregroundColor(Palette.secondary)
+            Spacer(minLength: 0)
         }
         .padding(.vertical, 4)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityHint("Shares the copy")
+        .accessibilityHint("Opens the share sheet to install with TrollStore")
     }
 }
 
