@@ -24,7 +24,7 @@
     {
      "class": "DepictionTableTextView",
      "title": "Version",
-     "text": "0.0.2"
+     "text": "0.0.3"
     },
     {
      "class": "DepictionTableTextView",
@@ -54,7 +54,7 @@
    "views": [
     {
      "class": "DepictionMarkdownView",
-     "markdown": "**0.0.2**\n\n- Fixed a crash when exporting logs on phones with theming tweaks. Logs are now saved with the Files exporter, and the share sheet (used only for TrollStore) leaves out AirDrop.\n- Show in Files opens the patched copy in the Files app.\n- Much smoother: the background is drawn once, and the spinners run as system animations.\n- From 0.0.1: patch on the phone with live steps, profile and automatic modes, logs and debug mode, rootless, rootful and roothide packages."
+     "markdown": "**0.0.3**\n\n- Choose the frameworks yourself: tap Adds on the ready screen. Each one shows how many of the app's imports it replaces, and your choice is remembered for that app.\n- Checking copy is now off by default (Settings, Check copy after patching).\n- Sileo and Zebra offer Restart SpringBoard after installing or removing Zircon, so the icon appears on roothide.\n- From 0.0.2: no crash when exporting logs, Show in Files, smoother screens.\n- From 0.0.1: patch on the phone with live steps, profile and automatic modes, logs and debug mode, rootless, rootful and roothide packages."
     }
    ]
   }
