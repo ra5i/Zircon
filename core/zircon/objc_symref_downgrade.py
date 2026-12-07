@@ -164,6 +164,26 @@ def _relative_targets(img: Image, lo: int, hi: int) -> np.ndarray:
     return np.unique(np.concatenate(found)) if found else np.array([], dtype=np.int64)
 
 
+def remaining(path: Path) -> list[str]:
+    """Referenced names in `path` that still hold an Objective-C protocol symbolic reference."""
+    img = Image(path)
+    typeref = img.section("__TEXT", "__swift5_typeref")
+    protorefs = img.section("__DATA_CONST", "__objc_protorefs") or img.section("__DATA", "__objc_protorefs")
+    if not typeref or not protorefs:
+        return []
+    end = typeref[0] + typeref[1]
+    positions = _objc_refs(img, typeref, protorefs)
+    starts = _relative_targets(img, typeref[0], end) if positions else np.array([], dtype=np.int64)
+    bad = []
+    for p in positions:
+        idx = int(np.searchsorted(starts, p, side="right"))
+        for s0 in starts[max(0, idx - 256):idx].tolist():
+            parsed = _parse_one(img, s0, end)
+            if parsed and p in parsed[2]:
+                bad.append(hex(s0))
+    return bad
+
+
 def downgrade(src: Path, dst: Path) -> dict:
     img = Image(src)
     typeref = img.section("__TEXT", "__swift5_typeref")
@@ -174,17 +194,20 @@ def downgrade(src: Path, dst: Path) -> dict:
     positions = _objc_refs(img, typeref, protorefs)
     starts = _relative_targets(img, typeref[0], end) if positions else np.array([], dtype=np.int64)
 
-    # The name holding each reference: the nearest referenced start at or before
-    # it whose parse passes through that reference.
+    # Every name holding each reference: each referenced start at or before it
+    # whose parse passes through that reference. The linker merges a name into
+    # the tail of a longer one, so one reference can belong to several names
+    # (e.g. "y<ref>_pG" inside "<ref>y<ref>_pG"); each needs its own rewrite.
     names, unreferenced = {}, []
     for p in positions:
         idx = int(np.searchsorted(starts, p, side="right"))
+        found = False
         for s0 in reversed(starts[max(0, idx - 256):idx].tolist()):
             parsed = _parse_one(img, s0, end)
             if parsed and p in parsed[2]:
                 names[s0] = parsed[:2]
-                break
-        else:
+                found = True
+        if not found:
             # No metadata relative pointer leads to it (code may still load it
             # directly): left unchanged and reported.
             unreferenced.append(hex(p))
@@ -308,6 +331,9 @@ def downgrade(src: Path, dst: Path) -> dict:
             edits.append({"abs_ref": hex(seg.virtual_address + 8 * k), "old": hex(t), "new": hex(new_t),
                           "before": f"{w:#018x}", "after": f"{nw:#018x}"})
     dst.write_bytes(img.raw)
+    left = remaining(dst)
+    if left:
+        raise DowngradeError(f"{len(left)} referenced names still hold an Objective-C protocol reference: {left[:5]}")
     return {"rewritten": len(placed), "unreferenced": unreferenced, "segment_added": segment_added, "bytes_used": cur - free_va, "free_bytes": free_end - free_va,
             "references": len(edits), "edits": edits,
             "names": [{"old": hex(o), "new": hex(n), "old_len": ol, "new_len": nl} for o, (n, ol, nl) in placed.items()],
