@@ -134,7 +134,7 @@ def replace_block(text: str, block: str, path: Path) -> str:
 
 
 def docs(check: bool) -> None:
-    targets = {REPO / "README.md": readme_block()}
+    targets = {}
     for slug in sorted({p["slug"] for p in profiles()}):
         targets[REPO / "docs" / "apps" / f"{slug}-ios16.md"] = app_page_block(slug)
     stale = []
