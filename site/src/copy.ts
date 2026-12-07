@@ -1,5 +1,5 @@
 // Copy the source address; the button label changes to "Copied" for a moment.
-export function setupCopy(_reduced: boolean): void {
+export function setupCopy(): void {
   const button = document.getElementById("copy-source") as HTMLButtonElement | null;
   const field = document.getElementById("source-url");
   const status = document.getElementById("copy-status");

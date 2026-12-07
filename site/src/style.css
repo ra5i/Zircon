@@ -10,7 +10,6 @@
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
-  --face: #111214; --shine: #4b4f58; --side-near: #26282c; --side-far: #73767c;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -18,7 +17,6 @@
     --page: #101112; --text: #ededea; --text-2: #9a9da3;
     --rule: rgba(255, 255, 255, 0.12); --fill: rgba(255, 255, 255, 0.07); --fill-2: rgba(255, 255, 255, 0.11);
     --ok: #4cc47f; --bad: #ff6b61;
-    --face: #e6e6e2; --shine: #ffffff; --side-near: #a3a49f; --side-far: #4a4b4a;
   }
 }
 
@@ -43,28 +41,31 @@ a { color: inherit; text-underline-offset: 0.2em; text-decoration-thickness: 1px
 .top a:hover { color: var(--text); }
 
 .hero { padding: 2.75rem 0 3rem; }
-/* The 3D mark (mark3d.ts): stacked layers in a perspective scene, grounded by a soft shadow. */
+/* The 3D mark (mark3d.ts). The flat SVG is the fallback: it appears after a moment if WebGL hasn't
+   drawn yet, and is removed once it has, so a refresh never shows both or a blank gap. */
 .mark3d {
-  position: relative; width: 7.5rem; aspect-ratio: 20 / 18; margin: 0 0 2.5rem 0.25rem;
-  perspective: 600px; touch-action: pan-y; -webkit-user-select: none; user-select: none;
+  position: relative; width: 9rem; aspect-ratio: 1; margin: -0.75rem 0 1.5rem -0.75rem;
+  touch-action: pan-y; -webkit-user-select: none; user-select: none;
 }
-.mark3d::after {
-  content: ""; position: absolute; left: 8%; right: 8%; bottom: -26%; height: 16%; z-index: -1;
-  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.22), transparent); filter: blur(3px);
+.mark3d .mark {
+  position: absolute; inset: 22%; width: 56%; height: 56%; fill: var(--text);
+  transform: perspective(600px) rotateX(-11deg) rotateY(-22deg);
 }
-.mark3d .mark { width: 100%; height: 100%; fill: var(--face); transform: rotateX(12deg) rotateY(-22deg); }
-.m3-obj, .m3-piece { position: absolute; inset: 0; transform-style: preserve-3d; }
-.m3-obj { will-change: transform; }
-.m3-piece { will-change: transform, opacity; }
-/* With scripts on, the flat placeholder stays hidden until the 3D mark replaces it. */
-.js .mark3d .mark { visibility: hidden; }
-.m3-defs { position: absolute; width: 0; height: 0; }
-.m3-defs .s0 { stop-color: var(--face); }
-.m3-defs .s1 { stop-color: var(--shine); }
-.m3-obj svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.m3-obj svg.face path { fill: url(#m3-sheen); }
+.js .mark3d .mark { animation: fallback 0.4s 1.2s both var(--ease); }
+.mark3d.ready .mark { display: none; }
+.mark3d.flat .mark { animation: none; }
+.m3-canvas { position: absolute; inset: -40%; width: 180%; height: 180%; pointer-events: none; animation: appear 0.35s both; }
+@keyframes fallback { from { opacity: 0; } }
+@keyframes appear { from { opacity: 0; } }
+
+/* Hero text rises in once, behind the mark. */
+.hero h1, .hero .lede, .hero .get, .hero .source { animation: rise 0.7s both var(--ease); }
+.hero .lede { animation-delay: 0.08s; }
+.hero .get { animation-delay: 0.16s; }
+.hero .source { animation-delay: 0.22s; }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+
 h1 { margin: 0; font-size: clamp(2.75rem, 12.5vw, 4rem); line-height: 0.98; font-weight: 700; letter-spacing: -0.05em; }
-h1 .line { display: block; overflow: hidden; padding-bottom: 0.1em; margin-bottom: -0.1em; }
 
 .lede { margin: 1.25rem 0 0; max-width: 26rem; color: var(--text-2); font-size: 1.15rem; line-height: 1.45; }
 .lede a { color: var(--text); }
@@ -96,9 +97,6 @@ h1 .line { display: block; overflow: hidden; padding-bottom: 0.1em; margin-botto
 .copy.done { color: var(--ok); background: color-mix(in oklab, var(--ok) 14%, transparent); }
 .copy.done .roll > span:first-child { transform: translateY(-110%); opacity: 0; }
 .copy.done .roll > span + span { transform: none; opacity: 1; }
-.meta { margin: 0.5rem 0 0; font-size: 0.88rem; color: var(--text-2); }
-
-.legend { margin: 0.8rem 0 0; font-size: 0.85rem; color: var(--text-2); }
 
 footer { margin-top: 3.5rem; font-size: 0.88rem; color: var(--text-2); }
 footer nav { display: flex; flex-wrap: wrap; column-gap: 1.25rem; }
@@ -111,7 +109,7 @@ footer p { margin: 0.25rem 0 0; }
 }
 @media (min-width: 720px) {
   .hero { padding: 5rem 0 4rem; }
-  .mark3d { width: 9rem; }
+  .mark3d { width: 11rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

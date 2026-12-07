@@ -201,10 +201,10 @@ def depiction_json() -> dict:
     views = [
         {"class": "DepictionMarkdownView", "markdown":
             "Patch unsupported apps for your older iOS device. Open Zircon, select a decrypted IPA, tap Patch IPA, "
-            "then install the copy with TrollStore. TrollStore is required."},
+            "then install the copy with TrollStore or TrollStore Lite."},
         {"class": "DepictionTableTextView", "title": "Version", "text": VERSION},
         {"class": "DepictionTableTextView", "title": "Jailbreak", "text": "Rootless, rootful or roothide"},
-        {"class": "DepictionTableTextView", "title": "Also needs", "text": "TrollStore"},
+        {"class": "DepictionTableTextView", "title": "Also needs", "text": "TrollStore or TrollStore Lite"},
         {"class": "DepictionTableButtonView", "title": "Report a problem", "action": f"{GITHUB}/issues/new"},
         {"class": "DepictionTableButtonView", "title": "Source code", "action": GITHUB},
     ]

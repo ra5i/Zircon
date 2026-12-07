@@ -1,123 +1,197 @@
-// The Zircon mark as a solid object. Each of the four pieces is a stack of thin layers spaced along
-// Z, so it reads as extruded when the object turns (plain CSS 3D, no WebGL). On load the pieces fly
-// in from depth and lock together; then the object sways, leans toward the mouse, can be dragged with
-// a finger, and springs back.
+// The Zircon mark as a lit WebGL object. The four pieces fly in and lock together, then the object
+// sways, leans toward the mouse and can be turned with a finger. The flat SVG in the page stays as the
+// fallback when WebGL is missing; it is hidden once the first frame is on screen.
+import {
+  ACESFilmicToneMapping,
+  CanvasTexture,
+  Color,
+  ExtrudeGeometry,
+  Group,
+  Mesh,
+  MeshBasicMaterial,
+  MeshPhysicalMaterial,
+  PerspectiveCamera,
+  PlaneGeometry,
+  PMREMGenerator,
+  Scene,
+  Shape,
+  SRGBColorSpace,
+  Vector2,
+  WebGLRenderer,
+} from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 
-const NS = "http://www.w3.org/2000/svg";
-const PATHS = [
-  "M2.5 5.5H13.4L11.65 12.4H2.5Z",
-  "M2.5 14.4H11.15L9.6 20.5H2.5Z",
-  "M15.4 3.5H21.5V9.4H13.9Z",
-  "M13.4 11.4H21.5V18.5H11.6Z",
+// The same quads as assets/brand/mark.svg, in its 24-unit space (y down).
+const QUADS = [
+  [[2.5, 5.5], [13.4, 5.5], [11.65, 12.4], [2.5, 12.4]],
+  [[2.5, 14.4], [11.15, 14.4], [9.6, 20.5], [2.5, 20.5]],
+  [[15.4, 3.5], [21.5, 3.5], [21.5, 9.4], [13.9, 9.4]],
+  [[13.4, 11.4], [21.5, 11.4], [21.5, 18.5], [11.6, 18.5]],
 ];
-const LAYERS = 14;
-const STEP = 1.1; // px between layers
+const DEPTH = 2.2;
+// The canvas is BLEED times the mark's box on each axis (see .m3-canvas), so the entrance and the
+// shadow are never cut off at its edge. The camera backs off by the same factor to keep the size.
+const BLEED = 1.8;
+const REST = { x: 0.2, y: -0.38 }; // radians: turned enough to show the depth
+const FROM = [[-7, 5], [-8, -6], [8, 7], [7, -5]]; // where each piece starts its entrance
 
-let pieces: HTMLElement[] = [];
+const palette = () => {
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  return { face: new Color(dark ? "#e8e8e4" : "#16171a"), shadow: dark ? 0.55 : 0.28 };
+};
+
+function piece(quad: number[][]): Mesh<ExtrudeGeometry, MeshPhysicalMaterial> {
+  const shape = new Shape(quad.map(([x, y]) => new Vector2(x - 12, 12 - y)));
+  const geometry = new ExtrudeGeometry(shape, {
+    depth: DEPTH, bevelEnabled: true, bevelThickness: 0.18, bevelSize: 0.14, bevelSegments: 3, curveSegments: 1,
+  });
+  geometry.translate(0, 0, -DEPTH / 2);
+  const material = new MeshPhysicalMaterial({ roughness: 0.32, metalness: 0.15, clearcoat: 0.6, clearcoatRoughness: 0.25 });
+  return new Mesh(geometry, material);
+}
+
+/** A soft round shadow, drawn once into a small texture: cheaper and steadier than a CSS blur. */
+function shadowTexture(): CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const g = c.getContext("2d")!;
+  const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, "rgba(0,0,0,1)");
+  r.addColorStop(0.45, "rgba(0,0,0,0.45)");
+  r.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = r;
+  g.fillRect(0, 0, 128, 128);
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  return t;
+}
+
+const spring = (t: number) => 1 - Math.exp(-6.5 * t) * Math.cos(7.5 * t); // settles with a small overshoot
 
 export function mountMark(host: HTMLElement, reduced: boolean): void {
-  // Everything is built off-page and swapped in at once, so the page never lays out a half-built mark.
-  const obj = document.createElement("div");
-  obj.className = "m3-obj";
-
-  // One shared gradient lights every front face; its highlight slides as the object turns.
-  const defs = document.createElementNS(NS, "svg");
-  defs.setAttribute("class", "m3-defs");
-  defs.innerHTML =
-    '<defs><linearGradient id="m3-sheen" gradientUnits="userSpaceOnUse" x1="2" y1="3" x2="22" y2="21">' +
-    '<stop offset="0" class="s0"/><stop offset="0.45" class="s1"/><stop offset="1" class="s0"/></linearGradient></defs>';
-  const sheen = defs.querySelector("linearGradient")!;
-
-  pieces = PATHS.map((d) => {
-    const piece = document.createElement("div");
-    piece.className = "m3-piece";
-    for (let i = 0; i < LAYERS; i++) {
-      const svg = document.createElementNS(NS, "svg");
-      svg.setAttribute("viewBox", "2 3 20 18");
-      svg.style.transform = `translateZ(${(i - (LAYERS - 1)) * STEP}px)`;
-      const path = document.createElementNS(NS, "path");
-      path.setAttribute("d", d);
-      if (i === LAYERS - 1) {
-        svg.classList.add("face");
-      } else {
-        const t = Math.round((i / (LAYERS - 2)) * 100);
-        path.style.fill = `color-mix(in oklab, var(--side-near) ${t}%, var(--side-far))`;
-      }
-      svg.append(path);
-      piece.append(svg);
-    }
-    obj.append(piece);
-    return piece;
-  });
-
-  // Resting pose, turned enough to show the depth.
-  const rest = { x: 12, y: -22 };
-  obj.style.transform = `rotateX(${rest.x}deg) rotateY(${rest.y}deg)`;
-  if (reduced) {
-    host.replaceChildren(obj, defs);
-    return;
+  let renderer: WebGLRenderer;
+  try {
+    renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
+  } catch {
+    return; // no WebGL: the flat mark shows
   }
-  pieces.forEach((piece) => { piece.style.opacity = "0"; });
-  host.replaceChildren(obj, defs);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.toneMapping = ACESFilmicToneMapping;
+  renderer.outputColorSpace = SRGBColorSpace;
+  const canvas = renderer.domElement;
+  canvas.className = "m3-canvas";
 
-  // Entrance: each piece comes from a different direction out of depth, slightly overshooting.
-  const from = [[-40, -30], [-50, 40], [50, -40], [40, 30]];
-  requestAnimationFrame(() => requestAnimationFrame(() => pieces.forEach((piece, i) => {
-    piece.style.opacity = "";
-    piece.animate(
-      [
-        { transform: `translate3d(${from[i][0]}px, ${from[i][1]}px, 220px) rotateZ(${i % 2 ? 25 : -25}deg)`, opacity: 0 },
-        { transform: "none", opacity: 1 },
-      ],
-      { duration: 1150, delay: 60 + i * 95, easing: "cubic-bezier(0.2, 1.2, 0.3, 1)", fill: "backwards" },
-    );
-  })));
+  const scene = new Scene();
+  const pmrem = new PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  pmrem.dispose();
 
-  // Pose: idle sway + mouse lean + finger drag + a little turn as the page scrolls, eased each frame.
-  const cur = { x: 34, y: -58 };
+  const camera = new PerspectiveCamera(26, 1, 1, 200);
+  camera.position.set(0, 0, 58 * BLEED);
+
+  const obj = new Group();
+  const pieces = QUADS.map(piece);
+  pieces.forEach((p) => obj.add(p));
+  scene.add(obj);
+
+  const shadow = new Mesh(
+    new PlaneGeometry(26, 7),
+    new MeshBasicMaterial({ map: shadowTexture(), transparent: true, depthWrite: false }),
+  );
+  shadow.position.set(0, -14.5, -4);
+  scene.add(shadow);
+
+  const applyPalette = () => {
+    const { face, shadow: dark } = palette();
+    pieces.forEach((p) => p.material.color.copy(face));
+    shadow.material.opacity = dark;
+  };
+  applyPalette();
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { applyPalette(); draw(); });
+
+  const resize = () => {
+    const { width, height } = canvas.getBoundingClientRect();
+    if (!width || !height) return;
+    renderer.setSize(width, height, false);
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+  };
+  
+
+  // Pose: idle sway + mouse lean + finger drag, eased each frame.
+  const cur = { x: REST.x, y: REST.y };
   const lean = { x: 0, y: 0 };
   let drag = 0;
   let dragStart = -1;
-  const t0 = performance.now();
+  if (!reduced) {
+    addEventListener("pointermove", (e) => {
+      if (e.pointerType !== "mouse") return;
+      lean.y = (e.clientX / innerWidth - 0.5) * 0.6;
+      lean.x = (e.clientY / innerHeight - 0.5) * 0.38;
+    }, { passive: true });
+    host.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "mouse") return;
+      dragStart = e.clientX - drag / 0.008;
+    });
+    addEventListener("pointermove", (e) => {
+      if (dragStart < 0) return;
+      drag = Math.max(-0.9, Math.min(0.9, (e.clientX - dragStart) * 0.008));
+    }, { passive: true });
+    const release = () => { dragStart = -1; drag = 0; };
+    addEventListener("pointerup", release);
+    addEventListener("pointercancel", release);
+  }
 
-  addEventListener("pointermove", (e) => {
-    if (e.pointerType !== "mouse") return;
-    lean.y = (e.clientX / innerWidth - 0.5) * 34;
-    lean.x = (e.clientY / innerHeight - 0.5) * -22;
-  }, { passive: true });
-  host.addEventListener("pointerdown", (e) => {
-    if (e.pointerType === "mouse") return;
-    dragStart = e.clientX - drag / 0.45;
-  });
-  addEventListener("pointermove", (e) => {
-    if (dragStart < 0) return;
-    drag = Math.max(-50, Math.min(50, (e.clientX - dragStart) * 0.45));
-  }, { passive: true });
-  const release = () => { dragStart = -1; drag = 0; };
-  addEventListener("pointerup", release);
-  addEventListener("pointercancel", release);
-
-  let visible = true;
-  let lastShift = NaN;
-  let frame = 0;
-  const tick = (now: number) => {
-    const s = (now - t0) / 1000;
-    const scroll = Math.min(scrollY, 400) * 0.05;
-    const tx = rest.x + Math.sin(s / 3.7) * 4 + lean.x + scroll;
-    const ty = rest.y + Math.sin(s / 2.6) * 9 + lean.y + drag;
-    const k = dragStart >= 0 ? 0.35 : 0.07;
+  const pose = (s: number) => {
+    const tx = REST.x + Math.sin(s / 3.7) * 0.07 + lean.x;
+    const ty = REST.y + Math.sin(s / 2.6) * 0.16 + lean.y + drag;
+    const k = dragStart >= 0 ? 0.3 : 0.06;
     cur.x += (tx - cur.x) * k;
     cur.y += (ty - cur.y) * k;
-    obj.style.transform = `rotateX(${cur.x.toFixed(2)}deg) rotateY(${cur.y.toFixed(2)}deg)`;
-    const shift = (cur.y + 22) * 0.35 - (cur.x - 12) * 0.2;
-    if (Math.abs(shift - lastShift) > 0.08) {
-      lastShift = shift;
-      sheen.setAttribute("x1", (2 + shift).toFixed(2));
-      sheen.setAttribute("x2", (22 + shift).toFixed(2));
+    obj.rotation.set(cur.x, cur.y, 0);
+    obj.position.y = Math.sin(s / 1.9) * 0.35;
+    // The shadow tightens and darkens as the object comes down toward it.
+    const lift = 1 - obj.position.y * 0.08;
+    shadow.scale.set(lift, lift, 1);
+  };
+
+  let entrance = reduced ? 1 : 0;
+  const assemble = (s: number) => {
+    pieces.forEach((p, i) => {
+      const t = Math.min(1, Math.max(0, (s - 0.06 - i * 0.09) / 1.15));
+      const k = spring(t);
+      const [fx, fy] = FROM[i];
+      p.position.set(fx * (1 - k), fy * (1 - k), 22 * (1 - k));
+      p.rotation.z = (i % 2 ? 0.45 : -0.45) * (1 - k);
+      p.material.opacity = Math.min(1, t * 3);
+      p.material.transparent = t < 0.34;
+    });
+    entrance = Math.min(1, (s - 0.06 - 3 * 0.09) / 1.15);
+  };
+
+  const draw = () => renderer.render(scene, camera);
+
+  const t0 = performance.now();
+  let shown = false;
+  let frame = 0;
+  let visible = true;
+  const tick = (now: number) => {
+    const s = (now - t0) / 1000;
+    if (entrance < 1) assemble(s);
+    pose(s);
+    draw();
+    if (!shown) {
+      shown = true;
+      host.classList.add("ready");
     }
-    frame = visible && !document.hidden ? requestAnimationFrame(tick) : 0;
+    frame = !reduced && visible && !document.hidden ? requestAnimationFrame(tick) : 0;
   };
   const start = () => { if (!frame && visible && !document.hidden) frame = requestAnimationFrame(tick); };
+
+  if (reduced) assemble(10);
+  host.prepend(canvas);
+  new ResizeObserver(() => { resize(); draw(); }).observe(canvas);
+  resize();
   // Nothing runs while the mark is off screen or the tab is hidden.
   new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; start(); }).observe(host);
   document.addEventListener("visibilitychange", start);

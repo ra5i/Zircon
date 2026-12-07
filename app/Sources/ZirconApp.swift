@@ -99,7 +99,7 @@ struct PatcherView: View {
             Mark(busy: session.isBusy).frame(width: 28, height: 28)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Zircon").font(.title2.weight(.bold)).tracking(-0.4)
-                Text("Newer apps on iOS 16").font(.footnote).foregroundColor(Palette.secondary)
+                Text("Newer apps on older iOS").font(.footnote).foregroundColor(Palette.secondary)
             }
             Spacer()
         }
