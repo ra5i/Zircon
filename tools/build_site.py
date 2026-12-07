@@ -216,8 +216,9 @@ def depiction_json() -> dict:
 
 def release_note() -> str:
     return (f"**{VERSION}**\n\n"
-            "- Every stage shows its own percentage; the large ring above the list is gone.\n"
-            "- The current stage number sits beside its name, and Copy ready appears below the list.")
+            "- First release: patch a decrypted IPA on the phone and install the copy with TrollStore.\n"
+            "- Live stages with per-stage progress, a debug log, Copies with a storage bar, themes, sounds and haptics.\n"
+            "- Rootless, rootful and roothide packages.")
 
 
 def build_page() -> Path:
@@ -260,5 +261,7 @@ if __name__ == "__main__":
         docs(check="--check" in args)
     elif args[:1] == ["pages"] and len(args) == 2:
         pages(Path(args[1]))
+    elif args == ["note"]:
+        print(release_note())
     else:
         sys.exit(__doc__)
