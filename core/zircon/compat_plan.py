@@ -4,6 +4,8 @@ For every strong import that the target OS does not provide:
   1. if the symbol exists on the target OS in another library (Swift overlay
      relocations, given as JSON [[library, symbol, target_library], ...]),
      the import is retargeted there;
+     or, failing that, exactly one target-OS library exports it (a Swift overlay
+     that later moved into its framework, such as libswiftUIKit -> UIKit in 16.4);
   2. otherwise, if one of the given ZIRCON frameworks exports it, the import is
      retargeted to that framework's install name;
   3. otherwise the plan fails (nothing is written).
@@ -45,6 +47,11 @@ def plan(binary: Path, tbd: Path, absent: set[str], reexports: Path, relocations
     visible = resolver(exports, rx)
     ours = dict(exports_of(p) for p in frameworks)
     reloc = {(lib, sym): tgt for lib, sym, tgt in relocations}
+    os_owner = defaultdict(set)                     # symbol -> target-OS libraries exporting it directly
+    for inst, names in exports.items():
+        if inst not in absent:
+            for n in names:
+                os_owner[n].add(inst)
     dylibs, imports = image_imports(binary)
     by_short = {}
     for d in dylibs:
@@ -67,6 +74,10 @@ def plan(binary: Path, tbd: Path, absent: set[str], reexports: Path, relocations
             continue
         if (path, sym) in reloc:
             groups[(path, reloc[(path, sym)])].append(sym)
+            continue
+        moved = os_owner.get(sym, set()) - {path}
+        if len(moved) == 1:
+            groups[(path, next(iter(moved)))].append(sym)
             continue
         owner = [inst for inst, names in ours.items() if sym in names]
         if owner:
