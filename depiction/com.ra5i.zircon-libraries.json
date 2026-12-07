@@ -1,0 +1,37 @@
+{
+ "minVersion": "0.1",
+ "class": "DepictionTabView",
+ "headerImage": "",
+ "tintColor": "#111214",
+ "tabs": [
+  {
+   "tabname": "Details",
+   "class": "DepictionStackView",
+   "views": [
+    {
+     "class": "DepictionMarkdownView",
+     "markdown": "Zircon Libraries holds the frameworks and patch profiles the Zircon tweak uses to run newer apps on iOS 16: replacements for APIs Apple added in iOS 16.2 to 18 (ActivityKit, SwiftUI, UIKit, Swift runtime, C++ and more). It is updated whenever new missing APIs are covered."
+    },
+    {
+     "class": "DepictionTableTextView",
+     "title": "Version",
+     "text": "0.0.1"
+    },
+    {
+     "class": "DepictionMarkdownView",
+     "markdown": "**Frameworks**\n\n- **ZirconActivityKitCompat** 0.1.0: Live Activities calls from iOS 16.2\n- **ZirconLibcxxCompat** 0.1.0: A C++ library function from iOS 16.3\n- **ZirconSwiftAPICompat** 0.1.0: SwiftUI, UIKit, Charts and Foundation calls from iOS 17 and 18\n- **ZirconSwiftRuntimeCompat** 0.1.0: Swift runtime calls from iOS 18\n- **ZirconSystemCompat** 0.1.0: Objective-C and C calls from iOS 17 and 18\n- **ZirconiOS164Compat** 0.1.0: SwiftUI and UIKit calls from iOS 16.4"
+    },
+    {
+     "class": "DepictionTableButtonView",
+     "title": "Report a problem",
+     "action": "https://github.com/ra5i/Zircon/issues/new"
+    },
+    {
+     "class": "DepictionTableButtonView",
+     "title": "Source code",
+     "action": "https://github.com/ra5i/Zircon"
+    }
+   ]
+  }
+ ]
+}
