@@ -15,7 +15,7 @@
     {
      "class": "DepictionTableTextView",
      "title": "Version",
-     "text": "0.0.1"
+     "text": "0.0.2"
     },
     {
      "class": "DepictionMarkdownView",
@@ -30,6 +30,16 @@
      "class": "DepictionTableButtonView",
      "title": "Source code",
      "action": "https://github.com/ra5i/Zircon"
+    }
+   ]
+  },
+  {
+   "tabname": "Changes",
+   "class": "DepictionStackView",
+   "views": [
+    {
+     "class": "DepictionMarkdownView",
+     "markdown": "**0.0.2**\n\n- Gemini: fixed the crash when signing in or signing up on iOS 16 (a Swift type name the iOS 16 runtime could not read).\n- UIKit: trait subscripts for Bool, CGFloat and RawRepresentable traits, trait overrides on window scenes, and contains/remove on trait overrides.\n- SwiftUI: real spring math (value, velocity, settling time), ScrollPosition, list section spacing, form/page/fitted presentation sizing, the highlight hover effect, scroll-view coordinate spaces and representable animations, instead of stops.\n- Swift: RangeSet union, subtraction and subset checks; AsyncThrowingStream.makeStream now matches the throwing form apps use.\n- 934 Swift API symbols now run real code; the rest stay as safe stops.\n- New coverage database (library/coverage) listing, for 13 popular apps, every symbol iOS 16.1 still lacks, so new app support can be planned."
     }
    ]
   }
