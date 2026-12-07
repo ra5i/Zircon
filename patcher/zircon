@@ -36,7 +36,7 @@ import traceback
 import zipfile
 from pathlib import Path
 
-VERSION = "0.0.2"
+VERSION = "0.0.3"
 HERE = Path(__file__).resolve().parent
 SEARCH = [Path(os.environ["ZIRCON_HOME"])] if os.environ.get("ZIRCON_HOME") else []
 SEARCH += [HERE, HERE.parent / "share" / "zircon", Path("/var/jb/usr/share/zircon"), Path("/usr/share/zircon"),
@@ -690,7 +690,9 @@ def cmd_patch(a, out: Reporter) -> None:
     out.phase("Reading app")
     with open_ipa(ipa) as z:
         app = read_app_info(z)
+        out.progress("Reading app", 0.5)
         report = describe(app, z)
+        out.progress("Reading app", 1)
         if a.frameworks is not None and not app["encrypted"] and app["binary_ok"]:
             # The user's choice replaces both the profile and automatic detection.
             report.update(supported=True, mode="manual", status=AUTO_STATUS,
@@ -705,6 +707,7 @@ def cmd_patch(a, out: Reporter) -> None:
 
         out.phase("Checking components")
         components = [(name, framework_dir(name)) for name in report["components"]]
+        out.progress("Checking components", 0.5)
         dest.parent.mkdir(parents=True, exist_ok=True)
         need = ipa.stat().st_size + sum(z.getinfo(f"{root}/{rel}").file_size for rel in binaries) + (64 << 20)
         free = shutil.disk_usage(dest.parent).free
@@ -712,6 +715,7 @@ def cmd_patch(a, out: Reporter) -> None:
         if free < need:
             raise Stop(EXIT_NO_SPACE, f"Not enough free space: Zircon needs about {need >> 20} MB "
                        f"and {free >> 20} MB is free. The original IPA is untouched.")
+        out.progress("Checking components", 1)
 
         # Work beside the destination so the final rename stays on one volume.
         work = Path(tempfile.mkdtemp(prefix=".zircon-work-", dir=dest.parent))
@@ -726,17 +730,21 @@ def cmd_patch(a, out: Reporter) -> None:
                     shutil.copyfileobj(src, dst, 1 << 22)
                 os.chmod(target, 0o755)
                 changed[f"{root}/{rel}"] = target
-            entitlements = {p: subprocess.run([ldid, "-e", str(p)], capture_output=True).stdout
-                            for p in changed.values()}
+                out.progress("Unpacking", (i + 1) / (2 * len(binaries)))
+            entitlements = {}
+            for i, p in enumerate(changed.values()):
+                entitlements[p] = subprocess.run([ldid, "-e", str(p)], capture_output=True).stdout
+                out.progress("Unpacking", (len(binaries) + i + 1) / (2 * len(binaries)))
             for p, path in zip(binaries, changed.values()):
                 out.debug(f"unpacked {p}: {path.stat().st_size} bytes, entitlements {len(entitlements[path])} bytes")
 
             out.phase("Patching binaries")
-            for (name, path), rel in zip(changed.items(), binaries):
+            for i, ((name, path), rel) in enumerate(zip(changed.items(), binaries)):
                 if profile:
                     patch_binary(path, profile["binaries"][rel], rel)
                 else:
                     apply_auto(path, report["components"], rel)
+                out.progress("Patching binaries", (i + 1) / len(binaries))
             if profile and profile.get("set_minimum_os"):
                 info = plistlib.loads(z.read(f"{root}/Info.plist"))
                 info["MinimumOSVersion"] = profile["set_minimum_os"]
@@ -745,8 +753,9 @@ def cmd_patch(a, out: Reporter) -> None:
                 changed[f"{root}/Info.plist"] = plist
 
             out.phase("Signing")
-            for (name, path), rel in zip(list(changed.items()), binaries):
+            for i, ((name, path), rel) in enumerate(zip(list(changed.items()), binaries)):
                 sign(path, rel, ldid, entitlements[path])
+                out.progress("Signing", (i + 1) / len(binaries))
 
             out.phase("Writing copy")
             replaced = tuple(f"{root}/Frameworks/{n}.framework/" for n, _ in components)
@@ -769,6 +778,7 @@ def cmd_patch(a, out: Reporter) -> None:
                 out.phase("Checking copy")
                 check_copy(partial, app["executable"], [n for n in dst.namelist() if n.startswith(replaced)],
                            {name: path.stat().st_size for name, path in changed.items()}, out)
+                out.progress("Checking copy", 1)
             else:
                 out.debug("copy check skipped (--no-check)")
             os.replace(partial, dest)

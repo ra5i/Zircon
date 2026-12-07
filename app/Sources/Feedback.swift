@@ -8,7 +8,6 @@ enum Feedback {
     static var soundsOn: Bool { UserDefaults.standard.object(forKey: "sounds") as? Bool ?? true }
     static var hapticsOn: Bool { UserDefaults.standard.object(forKey: "haptics") as? Bool ?? true }
 
-    /// A button press.
     static func tap() {
         guard hapticsOn else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -20,19 +19,16 @@ enum Feedback {
         play(.tick)
     }
 
-    /// The copy is ready.
     static func success() {
         if hapticsOn { UINotificationFeedbackGenerator().notificationOccurred(.success) }
         play(.ready)
     }
 
-    /// A run failed.
     static func failure() {
         if hapticsOn { UINotificationFeedbackGenerator().notificationOccurred(.error) }
         play(.failed)
     }
 
-    /// Something was deleted.
     static func removed() {
         if hapticsOn { UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.7) }
         play(.removed)
@@ -40,8 +36,6 @@ enum Feedback {
 
     /// Plays a sound regardless of the setting, for the preview in Settings.
     static func preview() { play(.ready, force: true) }
-
-    // MARK: - Sounds
 
     /// Bundled WAVs in Zircon.app/Sounds, made by tools/make_sounds.py.
     enum Sound: CaseIterable {

@@ -239,13 +239,13 @@ final class Session: ObservableObject {
         }
     }
 
-    /// Starts a patch unless the output exists; then `conflict` asks the user first.
     /// Runs the failed step again: the patch if the app was read, otherwise the read.
     func retry() {
         guard !isBusy else { return }
         if match != nil, !chosen.isEmpty { requestPatch() } else { inspect() }
     }
 
+    /// Starts a patch unless the output exists; then `conflict` asks the user first.
     func requestPatch() {
         guard let file, !isBusy, !chosen.isEmpty else { return }
         let output = defaultOutput(for: file)
@@ -271,6 +271,7 @@ final class Session: ObservableObject {
         guard let file, !isBusy else { return }
         conflict = nil
         let check = checksCopy
+        reported = [:]
         steps = Self.phases.filter { check || $0 != "Checking copy" }.map { Step(title: $0, status: .waiting) }
         console = []
         stopping = false
@@ -304,7 +305,7 @@ final class Session: ObservableObject {
             defer { self.stopping = false }
             await self.drained()
             // Exit 0 with the copy on disk is a finished patch, even if the last event was lost or unreadable.
-            // Exit 0 means the patcher wrote the copy. Find it whichever form its path was printed in.
+            // The path may be printed relative to the jailbreak root, so look it up in each form.
             var result = finished ?? self.fallbackFinished(output: output)
             if let found = result, let path = self.engine.locate([found.output.path, output.path]) {
                 result = Finished(output: URL(fileURLWithPath: path), status: found.status, components: found.components)
@@ -329,12 +330,16 @@ final class Session: ObservableObject {
     }
 
     private func report(_ value: Double, for phase: String) {
+        let value = min(max(value, 0), 1)
+        reported[phase] = value
+        // A fast phase can report before the queue makes it active; advance(to:) picks the value up.
         guard let i = steps.firstIndex(where: { $0.title == phase }), steps[i].status == .active else { return }
-        steps[i].progress = min(max(value, 0), 1)
+        steps[i].progress = value
     }
 
     // Phases can arrive faster than the eye can follow; show each for at least `stepTime`.
     private var queue: [String] = []
+    private var reported: [String: Double] = [:]
     private var draining = false
     private static let stepTime: UInt64 = 280_000_000
 
@@ -361,7 +366,7 @@ final class Session: ObservableObject {
         if steps[..<index].contains(where: { $0.status != .done }) { Feedback.step() }
         for i in steps.indices {
             steps[i].status = i < index ? .done : i == index ? .active : .waiting
-            if i != index { steps[i].progress = nil }
+            steps[i].progress = i == index ? reported[phase] ?? 0 : nil
         }
     }
 

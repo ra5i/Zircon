@@ -155,6 +155,7 @@ struct PatcherView: View {
             }
         case .finished(let done):
             Card {
+                StepList(steps: session.steps)
                 HStack(spacing: 14) {
                     SuccessBadge().frame(width: 44, height: 44)
                     VStack(alignment: .leading, spacing: 3) {
@@ -164,7 +165,6 @@ struct PatcherView: View {
                     }
                 }
                 .accessibilityElement(children: .combine)
-                StepList(steps: session.steps).rows
                 PrimaryButton("Install with TrollStore", icon: "square.and.arrow.up") {
                     Share.present([done.output])
                 }

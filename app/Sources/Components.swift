@@ -124,64 +124,47 @@ struct StatusChip: View {
 
 // MARK: - Step list
 
-/// The steps of a run. While it runs, the current stage leads and the full list is one tap away.
 struct StepList: View {
     let steps: [Step]
-    private var doneCount: Int { steps.filter { $0.status == .done }.count }
-    private var current: Step? { steps.first { $0.status == .failed } ?? steps.first { $0.status == .active } }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                if let current { StepCircle(status: current.status, progress: current.progress, size: 40) }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(current?.title ?? title).font(.headline)
-                    Text("Stage \(min(doneCount + 1, steps.count)) of \(steps.count)")
-                        .font(.footnote.monospacedDigit()).foregroundColor(Palette.secondary)
-                }
-                Spacer(minLength: 8)
-            }
-            .accessibilityElement(children: .combine)
-            rows
-        }
-    }
-
-    var rows: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(steps.enumerated()), id: \.element.id) { index, step in
-                StepRow(step: step)
+                StepRow(step: step, number: index + 1, count: steps.count)
                 if index < steps.count - 1 { Connector(filled: step.status == .done) }
             }
         }
         .accessibilityElement(children: .contain)
     }
-
-    private var title: String {
-        if steps.contains(where: { $0.status == .failed }) { return "Patching failed" }
-        if !steps.isEmpty && doneCount == steps.count { return "Done" }
-        return "Starting"
-    }
 }
 
 struct StepRow: View {
     let step: Step
+    let number: Int
+    let count: Int
+
     var body: some View {
         HStack(spacing: 12) {
             StepCircle(status: step.status, progress: step.progress)
             Text(step.title)
                 .font(.body.weight(step.status == .active ? .semibold : .regular))
                 .foregroundColor(step.status == .waiting ? Palette.secondary : step.status == .failed ? Palette.bad : Palette.ink)
-            Spacer()
+            Spacer(minLength: 8)
+            Text("\(number)/\(count)")
+                .font(.footnote.monospacedDigit())
+                .foregroundColor(Palette.secondary)
+                .opacity(step.status == .active || step.status == .failed ? 1 : 0)
         }
         .frame(minHeight: 30)
         .animation(.easeOut(duration: 0.25), value: step.status)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(step.title), \(label)")
+        .accessibilityLabel("Stage \(number) of \(count), \(step.title), \(label)")
     }
+
     private var label: String {
         switch step.status {
         case .waiting: return "waiting"
-        case .active: return "in progress"
+        case .active: return "\(Int((step.progress ?? 0) * 100)) percent"
         case .done: return "done"
         case .failed: return "failed"
         }
@@ -205,30 +188,15 @@ struct Connector: View {
 struct StepCircle: View {
     let status: Step.Status
     var progress: Double? = nil
-    var size: CGFloat = 30
+
     var body: some View {
         ZStack {
             switch status {
             case .waiting:
                 Circle().stroke(Palette.rule, lineWidth: 2)
             case .active:
-                if let progress {
-                    ZStack {
-                        Circle().stroke(Palette.rule, lineWidth: 2)
-                        Circle().trim(from: 0, to: max(0.04, progress))
-                            .stroke(Palette.accent, style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
-                            .animation(.easeOut(duration: 0.25), value: progress)
-                        // The percentage sits inside the ring.
-                        Text("\(Int(progress * 100))")
-                            .font(.system(size: size * 0.32, weight: .semibold, design: .rounded).monospacedDigit())
-                            .minimumScaleFactor(0.6).lineLimit(1)
-                            .foregroundColor(Palette.ink)
-                    }
-                    .accessibilityLabel("\(Int(progress * 100)) percent")
-                } else {
-                    Spinner()
-                }
+                ProgressRing(value: progress ?? 0)
+                    .animation(.easeOut(duration: 0.35), value: progress ?? 0)
             case .done:
                 DoneCircle()
             case .failed:
@@ -236,8 +204,30 @@ struct StepCircle: View {
                 Image(systemName: "xmark").font(.system(size: 11, weight: .heavy)).foregroundColor(.white)
             }
         }
-        .frame(width: size, height: size)
+        .frame(width: 30, height: 30)
         .transition(.opacity)
+    }
+}
+
+/// Arc and percentage share one animated value, so the number counts up with the arc.
+private struct ProgressRing: View, Animatable {
+    var value: Double
+    var animatableData: Double {
+        get { value }
+        set { value = newValue }
+    }
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(Palette.rule, lineWidth: 2)
+            Circle().trim(from: 0, to: max(0.02, value))
+                .stroke(Palette.accent, style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            Text("\(Int(value * 100))")
+                .font(.system(size: 10, weight: .semibold, design: .rounded).monospacedDigit())
+                .minimumScaleFactor(0.6).lineLimit(1)
+                .foregroundColor(Palette.ink)
+        }
     }
 }
 

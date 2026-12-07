@@ -216,8 +216,8 @@ def depiction_json() -> dict:
 
 def release_note() -> str:
     return (f"**{VERSION}**\n\n"
-            "- Copies shows a storage bar: free space, other data and what copies take.\n"
-            "- Patching stages show their percentage inside each ring; the progress bar is gone.")
+            "- Every stage shows its own percentage; the large ring above the list is gone.\n"
+            "- The current stage number sits beside its name, and Copy ready appears below the list.")
 
 
 def build_page() -> Path:
