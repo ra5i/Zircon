@@ -80,7 +80,6 @@ struct CopiesView: View {
     let openPatcher: () -> Void
 
     @State private var copies: [Copy] = []
-    @State private var cache: Int64 = 0
     @State private var confirmDeleteAll = false
     @State private var pending: Copy?
     @State private var toast: String?
@@ -118,13 +117,10 @@ struct CopiesView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Menu {
-                        Button { clearCache() } label: {
-                            Label("Clear cache (\(Storage.size(cache)))", systemImage: "sparkles")
-                        }
-                        .disabled(cache == 0 || session.isBusy)
-                        Button { Share.openInFiles(session.outputFolder) } label: {
-                            Label("Show in Files", systemImage: "folder")
-                        }
+                        Button {
+                            UIPasteboard.general.string = session.outputFolder.path
+                            show("Path copied")
+                        } label: { Label("Copy folder path", systemImage: "doc.on.doc") }
                         Divider()
                         Button(role: .destructive) { confirmDeleteAll = true } label: {
                             Label("Delete all copies", systemImage: "trash")
@@ -182,8 +178,8 @@ struct CopiesView: View {
     @ViewBuilder private func menu(for copy: Copy) -> some View {
         Button { Share.present([copy.url]) } label: { Label("Install with TrollStore", systemImage: "square.and.arrow.up") }
         Button { Share.saveToFiles([copy.url]) } label: { Label("Save to Files", systemImage: "folder") }
-        Button { UIPasteboard.general.string = copy.url.lastPathComponent; show("Name copied") } label: {
-            Label("Copy name", systemImage: "doc.on.doc")
+        Button { UIPasteboard.general.string = copy.url.path; show("Path copied") } label: {
+            Label("Copy path", systemImage: "doc.on.doc")
         }
         Divider()
         Button(role: .destructive) { pending = copy } label: { Label("Delete", systemImage: "trash") }
@@ -192,10 +188,6 @@ struct CopiesView: View {
     private func load() {
         let folder = session.outputFolder
         withAnimation { copies = Storage.copies(in: folder) }
-        Task.detached(priority: .utility) {
-            let bytes = Storage.cacheItems(output: folder).reduce(Int64(0)) { $0 + Storage.allocated($1) }
-            await MainActor.run { withAnimation { cache = bytes } }
-        }
     }
 
     private func delete(_ items: [Copy]) {
@@ -204,24 +196,6 @@ struct CopiesView: View {
         Feedback.removed()
         load()
         show(items.count == 1 ? "Deleted · \(Storage.size(freed))" : "Deleted \(items.count) copies · \(Storage.size(freed))")
-    }
-
-    private func clearCache() {
-        guard !session.isBusy else { return }
-        let folder = session.outputFolder
-        Task.detached(priority: .userInitiated) {
-            var freed: Int64 = 0
-            for item in Storage.cacheItems(output: folder) {
-                let bytes = Storage.allocated(item)
-                if (try? FileManager.default.removeItem(at: item)) != nil { freed += bytes }
-            }
-            let cleared = freed
-            await MainActor.run {
-                Feedback.removed()
-                load()
-                show(cleared > 0 ? "Cleared \(Storage.size(cleared))" : "Cache is empty")
-            }
-        }
     }
 
     private func show(_ text: String) {

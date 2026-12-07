@@ -13,8 +13,9 @@ struct RootView: View {
     @EnvironmentObject var session: Session
     @AppStorage("theme") private var themeID = Theme.paper.id
     @State private var tab = Tab.patcher
-    // Held here, outside the tree that is rebuilt on a theme change, so the Theme screen stays open.
-    @State private var settingsPath: [SettingsRoute] = []
+    // The theme gallery is a sheet attached outside the `.id` below, so rebuilding the tabs for new
+    // colours never closes it.
+    @State private var choosingTheme = false
 
     enum Tab: Hashable { case patcher, copies, settings }
 
@@ -29,13 +30,14 @@ struct RootView: View {
             CopiesView { tab = .patcher }
                 .tabItem { Label("Copies", systemImage: "tray.full") }
                 .tag(Tab.copies)
-            SettingsView(path: $settingsPath)
+            SettingsView { choosingTheme = true }
                 .tabItem { Label("Settings", systemImage: "gearshape") }
                 .tag(Tab.settings)
         }
         .tint(Palette.accent)
         .id(themeID)
         .transition(.opacity)
+        .sheet(isPresented: $choosingTheme) { ThemeSheet() }
         .onAppear { Theme.applyStyle() }
         .onChange(of: tab) { _ in Feedback.tap() }
     }

@@ -7,37 +7,25 @@ struct SettingsView: View {
     @AppStorage("sounds") private var sounds = true
     @AppStorage("haptics") private var haptics = true
 
-    @Binding var path: [SettingsRoute]
+    let chooseTheme: () -> Void
 
     private var version: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?" }
 
     var body: some View {
-        if #available(iOS 16, *) {
-            NavigationStack(path: $path) {
-                form.navigationDestination(for: SettingsRoute.self) { _ in AppearanceView() }
-            }
-        } else {
-            NavigationView { form }.navigationViewStyle(.stack)
-        }
+        NavigationView { form }.navigationViewStyle(.stack)
     }
 
     private var themeLabel: some View {
         HStack {
-            Label("Theme", systemImage: "paintpalette")
+            Label("Theme", systemImage: "paintpalette").foregroundColor(Palette.ink)
             Spacer()
             Text(Theme.current.name).foregroundColor(Palette.secondary)
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundColor(Palette.secondary.opacity(0.6))
         }
     }
 
-    @ViewBuilder private var themeLink: some View {
-        if #available(iOS 16, *) {
-            NavigationLink(value: SettingsRoute.theme) { themeLabel }
-        } else {
-            NavigationLink(isActive: Binding(get: { path.contains(.theme) },
-                                             set: { path = $0 ? [.theme] : [] })) {
-                AppearanceView()
-            } label: { themeLabel }
-        }
+    private var themeLink: some View {
+        Button(action: chooseTheme) { themeLabel }
     }
 
     private var form: some View {
@@ -110,7 +98,6 @@ struct SettingsView: View {
     }
 }
 
-enum SettingsRoute: Hashable { case theme }
 
 struct Row: View {
     let title: String
@@ -262,15 +249,30 @@ struct LogView: View {
     }
 }
 
-/// The full theme gallery.
-struct AppearanceView: View {
+/// The full theme gallery, shown as a sheet. Only the list inside is rebuilt when the theme
+/// changes, so the sheet stays open while you try themes.
+struct ThemeSheet: View {
+    @AppStorage("theme") private var themeID = Theme.paper.id
+    @Environment(\.dismiss) private var dismiss
     var body: some View {
-        List {
-            Section { ThemePicker() }.themedRow()
+        let _ = Theme.select(themeID)
+        NavigationView {
+            List {
+                Section { ThemePicker() }.themedRow()
+            }
+            .themedList()
+            .id(themeID)
+            .transition(.opacity)
+            .navigationTitle("Theme")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }.font(.body.weight(.semibold)).foregroundColor(Palette.accent)
+                }
+            }
         }
-        .themedList()
-        .navigationTitle("Theme")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationViewStyle(.stack)
+        .tint(Palette.accent)
     }
 }
 
