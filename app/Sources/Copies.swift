@@ -81,7 +81,6 @@ struct CopiesView: View {
 
     @State private var copies: [Copy] = []
     @State private var confirmDeleteAll = false
-    @State private var pending: Copy?
     @State private var toast: String?
 
     private var total: Int64 { copies.reduce(0) { $0 + $1.size } }
@@ -104,7 +103,8 @@ struct CopiesView: View {
                             Button { Feedback.tap(); Share.present([copy.url]) } label: { CopyRow(copy: copy) }
                                 .buttonStyle(.plain)
                                 .swipeActions(edge: .trailing) {
-                                    Button(role: .destructive) { pending = copy } label: { Label("Delete", systemImage: "trash") }
+                                    Button(role: .destructive) { withAnimation { delete([copy]) } } label: { Label("Delete", systemImage: "trash") }
+                                        .tint(.red)
                                     Button { Share.saveToFiles([copy.url]) } label: { Label("Save", systemImage: "folder") }
                                         .tint(.blue)
                                 }
@@ -136,11 +136,6 @@ struct CopiesView: View {
             .confirmationDialog("Delete all \(copies.count) copies?", isPresented: $confirmDeleteAll,
                                 titleVisibility: .visible) {
                 Button("Delete \(Storage.size(total))", role: .destructive) { delete(copies) }
-            } message: { Text("This can't be undone.") }
-            .confirmationDialog("Delete \(pending?.url.lastPathComponent ?? "copy")?",
-                                isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
-                                titleVisibility: .visible) {
-                Button("Delete", role: .destructive) { if let pending { delete([pending]) } }
             } message: { Text("This can't be undone.") }
             .overlay(alignment: .bottom) {
                 if let toast {
@@ -185,7 +180,8 @@ struct CopiesView: View {
             Label("Copy path", systemImage: "doc.on.doc")
         }
         Divider()
-        Button(role: .destructive) { pending = copy } label: { Label("Delete", systemImage: "trash") }
+        Button(role: .destructive) { withAnimation { delete([copy]) } } label: { Label("Delete", systemImage: "trash") }
+                                        .tint(.red)
     }
 
     private func load() {
