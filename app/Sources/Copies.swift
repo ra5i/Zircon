@@ -144,11 +144,15 @@ struct CopiesView: View {
                     Text(toast).font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 16).padding(.vertical, 10)
                         .glass(radius: 22)
-                        .padding(.bottom, 14)
+                        .padding(.bottom, 84)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
             .refreshable { load() }
+            .safeAreaInset(edge: .bottom) {
+                StorageBar(copies: total)
+                    .padding(.horizontal, 16).padding(.bottom, 8)
+            }
         }
         .navigationViewStyle(.stack)
         .onAppear(perform: load)
@@ -243,5 +247,64 @@ extension View {
     /// Digits roll to their new value where the system supports it (iOS 16).
     @ViewBuilder func numericTransition() -> some View {
         if #available(iOS 16.0, *) { contentTransition(.numericText()) } else { self }
+    }
+}
+
+/// Floating summary of the phone's storage: what copies take, what else is used, and what is free.
+struct StorageBar: View {
+    let copies: Int64
+    @State private var total: Int64 = 0
+    @State private var free: Int64 = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("iPhone storage").font(.subheadline.weight(.semibold))
+                Spacer()
+                Text(total > 0 ? "\(Storage.size(free)) free of \(Storage.size(total))" : "")
+                    .font(.footnote.monospacedDigit()).foregroundColor(Palette.secondary)
+            }
+            GeometryReader { geo in
+                let w = geo.size.width
+                let used = total > 0 ? CGFloat(total - free) / CGFloat(total) : 0
+                let mine = total > 0 ? max(CGFloat(copies) / CGFloat(total), copies > 0 ? 0.008 : 0) : 0
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Palette.rule)
+                    Capsule().fill(Palette.secondary.opacity(0.55)).frame(width: w * used)
+                    Capsule().fill(Palette.accent).frame(width: w * min(mine, used))
+                }
+            }
+            .frame(height: 8)
+            HStack(spacing: 14) {
+                Legend(color: Palette.accent, text: "Copies \(Storage.size(copies))")
+                Legend(color: Palette.secondary.opacity(0.55), text: "Other")
+                Legend(color: Palette.rule, text: "Free")
+            }
+        }
+        .padding(14)
+        .glass(radius: 18)
+        .onAppear(perform: measure)
+        .onChange(of: copies) { _ in measure() }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func measure() {
+        let home = URL(fileURLWithPath: NSHomeDirectory())
+        let v = try? home.resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey])
+        withAnimation(.easeOut(duration: 0.3)) {
+            total = Int64(v?.volumeTotalCapacity ?? 0)
+            free = v?.volumeAvailableCapacityForImportantUsage ?? 0
+        }
+    }
+}
+
+private struct Legend: View {
+    let color: Color
+    let text: String
+    var body: some View {
+        HStack(spacing: 5) {
+            Circle().fill(color).frame(width: 7, height: 7)
+            Text(text).font(.caption).foregroundColor(Palette.secondary)
+        }
     }
 }

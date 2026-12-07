@@ -133,20 +133,15 @@ struct StepList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
-                if let current { StepCircle(status: current.status, progress: current.progress) }
+                if let current { StepCircle(status: current.status, progress: current.progress, size: 40) }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(current?.title ?? title).font(.headline)
                     Text("Stage \(min(doneCount + 1, steps.count)) of \(steps.count)")
                         .font(.footnote.monospacedDigit()).foregroundColor(Palette.secondary)
                 }
                 Spacer(minLength: 8)
-                if let p = current?.progress, current?.status == .active {
-                    Text("\(Int(p * 100))%").font(.footnote.monospacedDigit()).foregroundColor(Palette.secondary)
-                }
             }
             .accessibilityElement(children: .combine)
-            ProgressBar(value: steps.isEmpty ? 0 : Double(doneCount) / Double(steps.count),
-                        failed: steps.contains { $0.status == .failed })
             rows
         }
     }
@@ -177,12 +172,8 @@ struct StepRow: View {
                 .font(.body.weight(step.status == .active ? .semibold : .regular))
                 .foregroundColor(step.status == .waiting ? Palette.secondary : step.status == .failed ? Palette.bad : Palette.ink)
             Spacer()
-            if step.status == .active, let p = step.progress {
-                Text("\(Int(p * 100))%").font(.footnote.monospacedDigit()).foregroundColor(Palette.secondary)
-                    .transition(.opacity)
-            }
         }
-        .frame(minHeight: 26)
+        .frame(minHeight: 30)
         .animation(.easeOut(duration: 0.25), value: step.status)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(step.title), \(label)")
@@ -206,7 +197,7 @@ struct Connector: View {
             Capsule().fill(Palette.accent).frame(height: filled ? 10 : 0)
         }
         .frame(width: 2, height: 10)
-        .padding(.leading, 10)
+        .padding(.leading, 14)
         .animation(.easeInOut(duration: 0.35), value: filled)
     }
 }
@@ -214,6 +205,7 @@ struct Connector: View {
 struct StepCircle: View {
     let status: Step.Status
     var progress: Double? = nil
+    var size: CGFloat = 30
     var body: some View {
         ZStack {
             switch status {
@@ -227,7 +219,13 @@ struct StepCircle: View {
                             .stroke(Palette.accent, style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
                             .rotationEffect(.degrees(-90))
                             .animation(.easeOut(duration: 0.25), value: progress)
+                        // The percentage sits inside the ring.
+                        Text("\(Int(progress * 100))")
+                            .font(.system(size: size * 0.32, weight: .semibold, design: .rounded).monospacedDigit())
+                            .minimumScaleFactor(0.6).lineLimit(1)
+                            .foregroundColor(Palette.ink)
                     }
+                    .accessibilityLabel("\(Int(progress * 100)) percent")
                 } else {
                     Spinner()
                 }
@@ -238,7 +236,7 @@ struct StepCircle: View {
                 Image(systemName: "xmark").font(.system(size: 11, weight: .heavy)).foregroundColor(.white)
             }
         }
-        .frame(width: 22, height: 22)
+        .frame(width: size, height: size)
         .transition(.opacity)
     }
 }
@@ -265,7 +263,7 @@ struct DoneCircle: View {
             Circle().fill(Palette.accent).scaleEffect(drawn ? 1 : 0.55)
             Checkmark().trim(from: 0, to: drawn ? 1 : 0)
                 .stroke(Palette.onAccent, style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
-                .padding(6.5)
+                .padding(9)
         }
         .onAppear {
             withAnimation(.spring(response: 0.35, dampingFraction: 0.6)) { drawn = true }

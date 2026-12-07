@@ -216,9 +216,8 @@ def depiction_json() -> dict:
 
 def release_note() -> str:
     return (f"**{VERSION}**\n\n"
-            "- First release: patch a decrypted IPA on the phone and install the copy with TrollStore.\n"
-            "- Live stages, a debug log, Copies, twelve themes, sounds and haptics.\n"
-            "- Rootless, rootful and roothide packages.")
+            "- Copies shows a storage bar: free space, other data and what copies take.\n"
+            "- Patching stages show their percentage inside each ring; the progress bar is gone.")
 
 
 def build_page() -> Path:
