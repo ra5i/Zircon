@@ -146,22 +146,110 @@ def _objc_refs(img: Image, typeref, protorefs) -> list[int]:
     return out
 
 
-def _relative_targets(img: Image, lo: int, hi: int) -> np.ndarray:
-    """Sorted targets in [lo, hi) of 4-byte-aligned 32-bit relative pointers
-    stored outside code sections."""
-    found = []
-    for va, size, off, seg, name in img.secs:
-        if seg not in ("__TEXT", "__DATA_CONST", "__DATA", "__AUTH_CONST") or name in CODE_SECTIONS or off == 0:
+# Sections made only of Swift metadata records whose 32-bit relative pointers to
+# mangled names sit at known places; every word there that lands on a name is a
+# reference (flags and counts are small and cannot reach __swift5_typeref).
+METADATA_SECTIONS = {"__swift5_fieldmd", "__swift5_assocty", "__swift5_capture", "__swift5_builtin",
+                     "__swift5_mpenum", "__constg_swiftt"}
+# General constant data: arbitrary bytes, so a word that happens to land on a name
+# is only a reference in a known record layout (see _structured).
+DATA_SECTIONS = {"__const", "__data"}
+
+
+class Refs:
+    """32-bit relative pointers to mangled names in [lo, hi), found by record layout
+    rather than by any word that happens to land there. Words inside strings,
+    exception tables, unwind info or other names are never references."""
+
+    def __init__(self, img: Image, lo: int, hi: int):
+        self.img, self.lo, self.hi = img, lo, hi
+        meta_t, meta_s, data_t, data_s, data_next = [], [], [], [], []
+        self.cstring = img.section("__TEXT", "__cstring")
+        self.writable = [(sg.virtual_address, sg.virtual_address + sg.virtual_size) for sg in img.b.segments
+                         if sg.name.startswith("__DATA") or sg.name == "__AUTH"]
+        for va, size, off, seg, name in img.secs:
+            if name in CODE_SECTIONS or off == 0 or not (name in METADATA_SECTIONS or name in DATA_SECTIONS):
+                continue
+            first = (va + 3) & ~3
+            n = (va + size - first) // 4
+            if n <= 0:
+                continue
+            o = off + (first - va)
+            words = np.frombuffer(bytes(img.raw[o:o + 4 * n]), dtype="<i4").astype(np.int64)
+            addrs = first + 4 * np.arange(n, dtype=np.int64)
+            t = addrs + words
+            hit = (t >= lo) & (t < hi)
+            if name in METADATA_SECTIONS:
+                meta_t.append(t[hit]); meta_s.append(addrs[hit])
+            else:
+                nxt = np.append(words[1:], 0)
+                data_t.append(t[hit]); data_s.append(addrs[hit]); data_next.append(nxt[hit])
+        cat = lambda xs: np.concatenate(xs) if xs else np.array([], dtype=np.int64)
+        self.meta_t, self.meta_s = cat(meta_t), cat(meta_s)
+        self.data_t, self.data_s, self.data_next = cat(data_t), cat(data_s), cat(data_next)
+        self.data_set = set(self.data_s.tolist())
+        self._candidates = np.unique(np.concatenate([self.meta_t, self.data_t]))
+
+    def candidates(self) -> np.ndarray:
+        """Sorted possible name starts (each must still be confirmed by sources())."""
+        return self._candidates
+
+    def _word_target(self, va: int):
+        try:
+            return va + self.img.i32(va)
+        except (DowngradeError, struct.error):
+            return None
+
+    def _keypath(self, src: int) -> bool:
+        """`src` is the root or leaf type name of a key path pattern:
+        {once cache (data), root name, leaf name, KVC string (0 or __cstring)}."""
+        for root in (src, src - 4):
+            leaf, kvc, once = root + 4, root + 8, root - 4
+            if not all(a in self.data_set for a in (root, leaf)):
+                continue
+            k = self.img.i32(kvc) if self._word_target(kvc) is not None else None
+            kvc_ok = k == 0 or (self.cstring and self.cstring[0] <= kvc + k < self.cstring[0] + self.cstring[1])
+            o = self._word_target(once)
+            once_ok = o is not None and any(a <= o < b for a, b in self.writable)
+            if kvc_ok and once_ok:
+                return True
+        return False
+
+    def sources(self, start: int, length: int) -> list[tuple[int, bool]]:
+        """(word address, has a length field after it) for each reference to the
+        name at `start` of `length` bytes."""
+        out = [(int(s), False) for s in self.meta_s[self.meta_t == start].tolist()]
+        sel = self.data_t == start
+        for s, nx in zip(self.data_s[sel].tolist(), self.data_next[sel].tolist()):
+            if nx in (length, -length):
+                out.append((s, True))                   # {relative name, length}: demangling caches
+            elif self._keypath(s):
+                out.append((s, False))
+        return out
+
+
+def _only_these_changed(before: Image, after: Image, allowed: list[tuple[int, int]]) -> None:
+    """Refuse the output if any byte of the original segments changed outside
+    the intended edits (a reference rewritten in the wrong place would corrupt
+    code, strings or another name)."""
+    ok = sorted(allowed)
+    for seg in before.b.segments:
+        if seg.name in ("__LINKEDIT", "__PAGEZERO") or seg.file_size == 0:
             continue
-        first = (va + 3) & ~3
-        n = (va + size - first) // 4
-        if n <= 0:
-            continue
-        o = off + (first - va)
-        words = np.frombuffer(bytes(img.raw[o:o + 4 * n]), dtype="<i4").astype(np.int64)
-        t = first + 4 * np.arange(n, dtype=np.int64) + words
-        found.append(t[(t >= lo) & (t < hi)])
-    return np.unique(np.concatenate(found)) if found else np.array([], dtype=np.int64)
+        a = np.frombuffer(bytes(before.raw[seg.file_offset:seg.file_offset + seg.file_size]), dtype=np.uint8)
+        o = after.off(seg.virtual_address) if seg.name != "__TEXT" else 0
+        b = np.frombuffer(bytes(after.raw[o:o + seg.file_size]), dtype=np.uint8)
+        diff = np.nonzero(a != b)[0]
+        if seg.name == "__TEXT":                      # load commands change when a segment is added
+            first_sec = min((s.offset for s in before.b.sections if s.offset), default=0)
+            diff = diff[diff >= first_sec]
+        starts = np.array([x for x, _ in ok], dtype=np.int64)
+        ends = np.array([x + n for x, n in ok], dtype=np.int64)
+        vas = seg.virtual_address + diff.astype(np.int64)
+        idx = np.searchsorted(starts, vas, side="right") - 1
+        bad = vas[(idx < 0) | (vas >= ends[np.maximum(idx, 0)])]
+        if len(bad):
+            raise DowngradeError(f"{len(bad)} bytes changed outside the intended edits in {seg.name}, first at {int(bad[0]):#x}")
 
 
 def remaining(path: Path) -> list[str]:
@@ -173,15 +261,36 @@ def remaining(path: Path) -> list[str]:
         return []
     end = typeref[0] + typeref[1]
     positions = _objc_refs(img, typeref, protorefs)
-    starts = _relative_targets(img, typeref[0], end) if positions else np.array([], dtype=np.int64)
-    bad = []
+    if not positions:
+        return []
+    refs = Refs(img, typeref[0], end)
+    return [hex(s0) for s0, _parsed in _names_holding(img, refs, positions, end)[0].items()]
+
+
+def _names_holding(img: Image, refs: Refs, positions: list[int], end: int):
+    """Referenced names whose parse passes through each 0x0c position. The linker
+    merges a name into the tail of a longer one, so one reference can belong to
+    several names; each needs its own rewrite. Returns ({start: (length, items, sources)},
+    [positions no referenced name holds])."""
+    starts = refs.candidates()
+    names, unreferenced = {}, []
     for p in positions:
         idx = int(np.searchsorted(starts, p, side="right"))
-        for s0 in starts[max(0, idx - 256):idx].tolist():
+        found = False
+        for s0 in reversed(starts[max(0, idx - 256):idx].tolist()):
+            if s0 in names:
+                found |= p in names[s0][3]
+                continue
             parsed = _parse_one(img, s0, end)
-            if parsed and p in parsed[2]:
-                bad.append(hex(s0))
-    return bad
+            if not parsed or p not in parsed[2]:
+                continue
+            src = refs.sources(s0, parsed[0])
+            if src:
+                names[s0] = (parsed[0], parsed[1], src, parsed[2])
+                found = True
+        if not found:
+            unreferenced.append(hex(p))
+    return {k: (v[0], v[1], v[2]) for k, v in names.items()}, unreferenced
 
 
 def downgrade(src: Path, dst: Path) -> dict:
@@ -192,28 +301,11 @@ def downgrade(src: Path, dst: Path) -> dict:
         raise DowngradeError("no __swift5_typeref or __objc_protorefs")
     end = typeref[0] + typeref[1]
     positions = _objc_refs(img, typeref, protorefs)
-    starts = _relative_targets(img, typeref[0], end) if positions else np.array([], dtype=np.int64)
-
-    # Every name holding each reference: each referenced start at or before it
-    # whose parse passes through that reference. The linker merges a name into
-    # the tail of a longer one, so one reference can belong to several names
-    # (e.g. "y<ref>_pG" inside "<ref>y<ref>_pG"); each needs its own rewrite.
-    names, unreferenced = {}, []
-    for p in positions:
-        idx = int(np.searchsorted(starts, p, side="right"))
-        found = False
-        for s0 in reversed(starts[max(0, idx - 256):idx].tolist()):
-            parsed = _parse_one(img, s0, end)
-            if parsed and p in parsed[2]:
-                names[s0] = parsed[:2]
-                found = True
-        if not found:
-            # No metadata relative pointer leads to it (code may still load it
-            # directly): left unchanged and reported.
-            unreferenced.append(hex(p))
+    refs = Refs(img, typeref[0], end)
+    names, unreferenced = _names_holding(img, refs, positions, end)
 
     rewrites = []                                   # (old_va, old_len, new_items)
-    for start, (length, items) in sorted(names.items()):
+    for start, (length, items, _src) in sorted(names.items()):
         # Substitution indices: the symbolic reference adds one substitution
         # (the protocol). "So<n>NameP" adds one as well (So is a standard
         # substitution), so later back-references keep their meaning. A Swift
@@ -279,32 +371,17 @@ def downgrade(src: Path, dst: Path) -> dict:
         placed[old] = (pos, old_len, len(out) - 1)
         cur += len(out)
 
-    # Redirect relative pointers (4-byte aligned words outside code sections).
-    refs = {old: [] for old in placed}
-    keys = np.array(sorted(placed), dtype=np.int64)
-    for va, size, off, seg, name in img.secs:
-        if seg not in ("__TEXT", "__DATA_CONST", "__DATA", "__AUTH_CONST") or name in CODE_SECTIONS or off == 0:
-            continue
-        first = (va + 3) & ~3
-        n = (va + size - first) // 4
-        if n <= 0:
-            continue
-        o = off + (first - va)
-        words = np.frombuffer(bytes(img.raw[o:o + 4 * n]), dtype="<i4").astype(np.int64)
-        addrs = first + 4 * np.arange(n, dtype=np.int64)
-        hit = np.isin(addrs + words, keys)
-        for w_va, t in zip(addrs[hit].tolist(), (addrs + words)[hit].tolist()):
-            refs[t].append(w_va)
+    # Redirect the references found by record layout (addresses before __LINKEDIT
+    # are unchanged by adding __ZRNAMES).
     edits = []
+    keys = np.array(sorted(placed), dtype=np.int64)
     for old, (new_va, old_len, new_len) in placed.items():
-        if not refs[old]:
-            raise DowngradeError(f"no reference to name at {old:#x}")
-        for w_va in refs[old]:
+        for w_va, has_len in names[old][2]:
             o = img.off(w_va)
             struct.pack_into("<i", img.raw, o, new_va - w_va)
             e = {"ref": hex(w_va), "old": hex(old), "new": hex(new_va)}
-            nxt = struct.unpack_from("<i", img.raw, o + 4)[0]
-            if nxt in (old_len, -old_len):
+            if has_len:
+                nxt = struct.unpack_from("<i", img.raw, o + 4)[0]
                 struct.pack_into("<i", img.raw, o + 4, new_len if nxt > 0 else -new_len)
                 e["length"] = [nxt, new_len if nxt > 0 else -new_len]
             edits.append(e)
@@ -330,6 +407,10 @@ def downgrade(src: Path, dst: Path) -> dict:
             struct.pack_into("<Q", img.raw, o + 8 * k, nw)
             edits.append({"abs_ref": hex(seg.virtual_address + 8 * k), "old": hex(t), "new": hex(new_t),
                           "before": f"{w:#018x}", "after": f"{nw:#018x}"})
+    allowed = [(int(e["ref"], 16), 8 if "length" in e else 4) for e in edits if "ref" in e]
+    allowed += [(int(e["abs_ref"], 16), 8) for e in edits if "abs_ref" in e]
+    allowed.append((free_va, cur - free_va))
+    _only_these_changed(Image(src), img, allowed)
     dst.write_bytes(img.raw)
     left = remaining(dst)
     if left:

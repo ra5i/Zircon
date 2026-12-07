@@ -31,7 +31,7 @@ What the copy gets:
 
 Open questions and known issues:
 
-- The first Gemini profile (2026-12-07) opened on an iPhone 12 Pro Max with iOS 16.1.2, then crashed on sign-in: a Swift type name still held an Objective-C protocol reference the iOS 16 runtime cannot resolve. This profile rewrites it; it has not been re-tested on a phone yet.
+- Earlier Gemini profiles (2026-12-07) crashed on an iPhone 12 Pro Max with iOS 16.1.2 right after launch or sign-in: first a Swift type name kept an Objective-C protocol reference iOS 16 cannot resolve, then the fix for it also overwrote bytes that only looked like references (79 type names and 9 exception-table entries). This profile only rewrites references found by record layout and refuses any other byte change; it has not been re-tested on a phone yet.
 - The home screen widgets (GeminiWidgets) are left out: they use iOS 17 interactive widgets, which iOS 16 cannot run.
 - Not yet run on a phone. Signed-in use is not tested.
 <!-- compat:end -->
