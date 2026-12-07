@@ -4,10 +4,10 @@ Architecture: iphoneos-arm64e
 Maintainer: ra5i
 Depends: python3, ldid, uikittools
 Filename: debs/com.ra5i.zircon_0.0.1_iphoneos-arm64e.deb
-Size: 702756
-MD5sum: de44968d80cde7ebadd4c818ca8f6fb9
-SHA1: fb622d0d5d31ed33273b23393cfaa44107424b8a
-SHA256: 099bf53b782f4a4f4af609ece2d4bbb7bec98e7eba69a0b000b8bb98341feae7
+Size: 704092
+MD5sum: a1be249cf2d040614330e0e4202d1ea8
+SHA1: 40cfcb4b7e8eb538f8b962b7975eb28d8aab3191
+SHA256: 990d6bd921c441f43f64c85e063f11e9508f15246f903f8a271fd819f4995678
 Section: Utilities
 Homepage: https://github.com/ra5i/Zircon
 Description: Patch unsupported apps for your older iOS device.
@@ -23,10 +23,10 @@ Architecture: iphoneos-arm
 Maintainer: ra5i
 Depends: python3, ldid, uikittools
 Filename: debs/com.ra5i.zircon_0.0.1_iphoneos-arm.deb
-Size: 702420
-MD5sum: 2c5b96cd5d0d9fee226591ff920fdee5
-SHA1: 2fff9c24aef9389fae62773d095d7c25c0ce9cce
-SHA256: dea87ae521c75232d5044f21236b16d1c7f8f6e5ad7da1398a7434d087bf6400
+Size: 704088
+MD5sum: 91f8e2ce2a4c417879a6743f5c6bb657
+SHA1: a0c5b77a79e1d2689b1bb216769191e1d4a2c605
+SHA256: 5f2e74c5d3014dc2b9770e2b70e21007268878b71ac1880291f48e667c52275f
 Section: Utilities
 Homepage: https://github.com/ra5i/Zircon
 Description: Patch unsupported apps for your older iOS device.
@@ -42,10 +42,10 @@ Architecture: iphoneos-arm64
 Maintainer: ra5i
 Depends: python3, ldid, uikittools
 Filename: debs/com.ra5i.zircon_0.0.1_iphoneos-arm64.deb
-Size: 702644
-MD5sum: e5458f907a62e8480923ce7389f43bcd
-SHA1: 0636df307ad39eaad7a79d0f304e9e886139acf2
-SHA256: d7e4ee3bd54bef9648fbd956498c0322c3b4f9b8418215b373738fefb075b67f
+Size: 703704
+MD5sum: 2cb92c4e0f53b5fafe85db4d100eaea4
+SHA1: 4d541dd3eb4b7d920092b0c94016f411f0385a65
+SHA256: 1ea23890e153d47c7c40c613a70ea63fcf946ebd093a10477e3b0c192f6d2f3d
 Section: Utilities
 Homepage: https://github.com/ra5i/Zircon
 Description: Patch unsupported apps for your older iOS device.

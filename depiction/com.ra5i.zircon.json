@@ -35,7 +35,7 @@
    "views": [
     {
      "class": "DepictionMarkdownView",
-     "markdown": "**0.0.1**\n\n- First release: patch a decrypted IPA on the phone and install the copy with TrollStore.\n- Live stages with per-stage progress, a debug log, Copies with a storage bar, themes, sounds and haptics.\n- Rootless, rootful and roothide packages."
+     "markdown": "**0.0.1**\n\n- First release: patch a decrypted IPA on the phone and install the copy with TrollStore.\n- Live stages with per-stage progress, a debug log, Copies with a storage bar, themes, sounds and haptics.\n- Rootless, rootful and roothide packages.\n- WhatsApp 26.47.74 and WhatsApp Business 26.48.74 profiles for iOS 16.1.2 (not yet tested on a phone).\n- Threads 458.0.0 is patched automatically with ZirconActivityKitCompat."
     }
    ]
   }
