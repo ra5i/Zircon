@@ -32,7 +32,13 @@
 
 ## Install
 
-Add the source in Sileo or Zebra and install **Zircon** (`com.ra5i.zircon`):
+<p>
+  <a href="https://ra5i.github.io/Zircon/sileo.html"><img src="assets/badges/add-sileo.png" height="52" alt="Add to Sileo"></a>
+  &nbsp;
+  <a href="https://ra5i.github.io/Zircon/zebra.html"><img src="assets/badges/add-zebra.png" height="52" alt="Add to Zebra"></a>
+</p>
+
+Or add the source in Sileo or Zebra:
 
 ```text
 https://ra5i.github.io/Zircon/
