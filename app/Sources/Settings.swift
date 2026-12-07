@@ -74,6 +74,9 @@ struct SettingsView: View {
                 }
                 .themedRow()
 
+                UpdatesSection()
+                .themedRow()
+
                 Section("About") {
                     Row(title: "Version", value: version)
                     Row(title: "Jailbreak", value: session.engine.flavor)

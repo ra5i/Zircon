@@ -4,8 +4,11 @@ import UniformTypeIdentifiers
 @main
 struct ZirconApp: App {
     @StateObject private var session = Session()
+    @StateObject private var updates = Updates()
+    @Environment(\.scenePhase) private var phase
     var body: some Scene {
-        WindowGroup { RootView().environmentObject(session) }
+        WindowGroup { RootView().environmentObject(session).environmentObject(updates) }
+            .onChange(of: phase) { p in if p == .active { updates.checkIfDue() } }
     }
 }
 
@@ -54,6 +57,7 @@ struct PatcherView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     header.padding(.bottom, 8)
+                    UpdateBanner()
                     if let file = session.file {
                         FileRow(file: file, canChange: !session.isBusy) { picking = true }
                             .transition(.move(edge: .top).combined(with: .opacity))
