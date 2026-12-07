@@ -6,12 +6,12 @@ Codename: ios
 Architectures: iphoneos-arm64 iphoneos-arm iphoneos-arm64e
 Components: main
 Description: Zircon.app and patch profiles for running newer app builds on iOS 16
-Date: Sun, 06 Dec 2026 17:36:21 UTC
+Date: Mon, 07 Dec 2026 13:57:24 UTC
 MD5Sum:
- 3ecaa1d62e058317c02c49225217a849 2194 Packages
- 88b4a94fc241c78148a50afc99c20db9 736 Packages.xz
- f60ff747e23ec4f3a286d310a16bbe94 810 Packages.bz2
+ c64ef786c93d0df7816600f1bde4d0f6 2194 Packages
+ aad6f157c123744dfb5dbdb66983dcd0 740 Packages.xz
+ 6ee99998bd373937493cf267c646bd43 814 Packages.bz2
 SHA256:
- dffa1d5e122e3fd2a057b035ab1115a676b76c13c340793440c455d0be5b9260 2194 Packages
- 42371be8998c5c02dce3849856bf241deed3d9af64e064939faf29c271767bc3 736 Packages.xz
- 037785619acc0b0081bfbd49690aa257f17d8f0e4e80842cd95bffe319f0a6c1 810 Packages.bz2
+ 59558c669e964aec52480ef55acb95b3fef4cb6a0cea47ce099b26cf8d2a138a 2194 Packages
+ 951478939c4f7a9d0cfc596fe13944bebd310d432f42288de3c568c91457b599 740 Packages.xz
+ 7142c5be46665d79a595b911940b3b6429cd243b24179075c840340b6d023e70 814 Packages.bz2
