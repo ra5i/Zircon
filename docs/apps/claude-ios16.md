@@ -19,6 +19,7 @@ Zircon has one Claude profile. A patched copy opens in the iOS 16.1 simulator an
 
 Results:
 
+- Not tested (simulator only): iOS 16.1 simulator, 2026-12-08. Opens and keeps running with the key path and extension fix; Try again reloads without a crash. Source: maintainer test.
 - Not tested (simulator only): iOS 16.1 simulator, 2026-12-03. Opened 3 of 3 launches, signed out. Source: maintainer test.
 - Not compatible: iPhone 12 Pro Max (iPhone13,4), iOS 16.1.2 (20B110), 2026-12-03. Crashes at launch every time, including after a clean reinstall. Source: owner report with crash log.
 
@@ -32,7 +33,8 @@ What the copy gets:
 
 Open questions and known issues:
 
-- Launch crash on device while building a key path for UserDataTrainingConsent; under investigation.
+- Earlier builds crashed at launch on device while building a key path for UserDataTrainingConsent: key path type references were not redirected. Fixed in this profile; not yet retested on a device.
+- The home screen widget is left out: it uses iOS 17 interactive widgets, which iOS 16 lacks.
 <!-- compat:end -->
 
 If you try this build on a phone, attach the crash log to a [new issue](https://github.com/ra5i/Zircon/issues/new) with your iPhone model and iOS version. Remove personal details from the log first.
