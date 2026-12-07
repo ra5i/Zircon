@@ -4,10 +4,10 @@ Architecture: iphoneos-arm64e
 Maintainer: ra5i
 Depends: python3, ldid, uikittools
 Filename: debs/com.ra5i.zircon_0.0.1_iphoneos-arm64e.deb
-Size: 705436
-MD5sum: 93f4643e8011ebee48b36a96bd3d09b7
-SHA1: aea3ddf12daaa40f2d7a09fa45ad831e9d2b789d
-SHA256: 34ffd513558414f9547d17a1f4b4f3554776b63de56653d1052178ed31c6b01d
+Size: 705088
+MD5sum: dc5d778176f73e41e0b768cca41237ca
+SHA1: 9bf67684fd4fa9a181f236ad0a608e5e389d0b61
+SHA256: cdf009aae2857ddeae8ce54eddc352ed4cf6a2e1739e5e7325fdcd28bee2a123
 Section: Utilities
 Homepage: https://github.com/ra5i/Zircon
 Description: Patch decrypted IPAs of newer apps for iOS 16, then install them with TrollStore.
@@ -23,10 +23,10 @@ Architecture: iphoneos-arm
 Maintainer: ra5i
 Depends: python3, ldid, uikittools
 Filename: debs/com.ra5i.zircon_0.0.1_iphoneos-arm.deb
-Size: 704996
-MD5sum: 3c4a0577367e27e1e9f970c26d628946
-SHA1: bdf04b16e2ee664c947386d10cb58c8dc3188776
-SHA256: 1328ddf4e30ab11825a13b5698e11553f8c4b2de2368aeebb99e042751d15dfc
+Size: 705264
+MD5sum: 555908e6f6e685c72d97ce21a297fc02
+SHA1: 94298440a3c811e6be6d5685c0e44956622e2aa3
+SHA256: 91a12d6774bdb70fea1ec4d27a7bca6792552550684b5c51916af89fddec7c6f
 Section: Utilities
 Homepage: https://github.com/ra5i/Zircon
 Description: Patch decrypted IPAs of newer apps for iOS 16, then install them with TrollStore.
@@ -42,10 +42,10 @@ Architecture: iphoneos-arm64
 Maintainer: ra5i
 Depends: python3, ldid, uikittools
 Filename: debs/com.ra5i.zircon_0.0.1_iphoneos-arm64.deb
-Size: 705196
-MD5sum: 66190675a2b81628bcfcd01bf2677755
-SHA1: 8481ba9e2f52f2895fe3b49173c8301856e771b5
-SHA256: b944f6b46d946f1265eaa58829ef835b31768f0a87fdc05aa3847b413a800f7f
+Size: 704764
+MD5sum: 13a597081682008a577baf711e415518
+SHA1: 8d4fabb6659d3b91b343183988305ded2be26cb9
+SHA256: 995a3562a4085b6b65cd04e42139bce2ebea6664d57cf949b399b9cf37a94750
 Section: Utilities
 Homepage: https://github.com/ra5i/Zircon
 Description: Patch decrypted IPAs of newer apps for iOS 16, then install them with TrollStore.

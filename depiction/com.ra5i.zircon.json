@@ -10,7 +10,7 @@
    "views": [
     {
      "class": "DepictionMarkdownView",
-     "markdown": "Patch unsupported apps for your older iOS device. Open Zircon, select a decrypted IPA, tap Patch IPA, then install the copy with TrollStore. TrollStore is required."
+     "markdown": "Patch unsupported apps for your older iOS device. Open Zircon, select a decrypted IPA, tap Patch IPA, then install the copy with TrollStore or TrollStore Lite."
     },
     {
      "class": "DepictionTableTextView",
@@ -25,7 +25,7 @@
     {
      "class": "DepictionTableTextView",
      "title": "Also needs",
-     "text": "TrollStore"
+     "text": "TrollStore or TrollStore Lite"
     },
     {
      "class": "DepictionTableButtonView",
