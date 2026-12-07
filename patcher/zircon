@@ -150,13 +150,22 @@ def find_profile(bundle_id: str, version: str) -> dict | None:
     return next((p for p in load_profiles() if p["bundle_id"] == bundle_id and p["version"] == version), None)
 
 
+def libraries_version() -> str:
+    """Version of the installed Zircon Libraries package (frameworks and profiles), or "missing"."""
+    for base in SEARCH:
+        for cand in (base / "LIBRARIES_VERSION", base / "library" / "VERSION"):
+            if cand.is_file():
+                return cand.read_text().strip() or "unknown"
+    return "missing"
+
+
 def framework_dir(name: str) -> Path:
     for base in SEARCH:
         for cand in (base / "frameworks" / f"{name}.framework",
                      *(base / "library" / "adapters").glob(f"*/build/device/{name}.framework")):
             if (cand / name).is_file():
                 return cand
-    raise Stop(EXIT_TOOLING, f"The component {name} is missing. Reinstall Zircon to restore it.")
+    raise Stop(EXIT_TOOLING, f"The component {name} is missing. Install or update Zircon Libraries to restore it.")
 
 
 def framework_version(path: Path) -> str:
@@ -642,7 +651,7 @@ def describe(app: dict, z: zipfile.ZipFile) -> dict:
 
 def summary(r: dict) -> str:
     """Plain text a user can paste into an issue; contains no local paths."""
-    lines = [f"Zircon {VERSION}", f"App: {r['name']} {r['version']} ({r['build']})", f"Bundle: {r['bundle_id']}",
+    lines = [f"Zircon {VERSION}", f"Zircon Libraries {libraries_version()}", f"App: {r['name']} {r['version']} ({r['build']})", f"Bundle: {r['bundle_id']}",
              f"Minimum iOS: {r['minimum_ios']}", f"Encrypted: {'yes' if r['encrypted'] else 'no'}"]
     if r.get("binary_sha256"):
         lines.append(f"Binary SHA-256: {r['binary_sha256']}")
@@ -674,6 +683,8 @@ def cmd_list(a, out: Reporter) -> None:
 
 def cmd_frameworks(a, out: Reporter) -> None:
     names = available_frameworks()
+    if not a.json:
+        print(f"Zircon Libraries {libraries_version()}")
     if a.json:
         print(json.dumps([{"name": n, "about": ABOUT.get(n, ""), "version": framework_version(framework_dir(n)),
                            "auto": any(f == n for f, _l, _s in AUTO)} for n in names], indent=1))
@@ -837,7 +848,7 @@ def interrupted(_signum, _frame):
 
 def main() -> None:
     ap = argparse.ArgumentParser(prog="zircon", description="Make a patched copy of your own decrypted IPA.")
-    ap.add_argument("--version", action="version", version=f"zircon {VERSION}")
+    ap.add_argument("--version", action="version", version=f"zircon {VERSION} (Zircon Libraries {libraries_version()})")
     sub = ap.add_subparsers(dest="command", required=True)
     p = sub.add_parser("list", help="show the app builds Zircon has profiles for")
     p.add_argument("--json", action="store_true")
@@ -864,7 +875,7 @@ def main() -> None:
 
     global OUT
     out = OUT = Reporter(getattr(a, "json", False), a.verbose, events=a.command == "patch")
-    out.debug(f"zircon {VERSION}, Python {sys.version.split()[0]} at {sys.executable}, {sys.platform}, "
+    out.debug(f"zircon {VERSION}, libraries {libraries_version()}, Python {sys.version.split()[0]} at {sys.executable}, {sys.platform}, "
               f"uid {os.getuid()}, cwd {os.getcwd()}")
     out.debug(f"command: {' '.join(sys.argv[1:])}")
     signal.signal(signal.SIGTERM, interrupted)

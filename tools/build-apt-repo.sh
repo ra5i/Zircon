@@ -13,7 +13,7 @@ import hashlib, os, time
 files = ["Packages", "Packages.xz", "Packages.bz2"]
 lines = ["Origin: Zircon", "Label: Zircon", "Suite: stable", "Version: 1.0", "Codename: ios",
          "Architectures: iphoneos-arm64 iphoneos-arm iphoneos-arm64e", "Components: main",
-         "Description: Zircon.app and patch profiles for running newer app builds on iOS 16",
+         "Description: Zircon and Zircon Libraries for running newer app builds on iOS 16",
          "Date: " + time.strftime("%a, %d %b %Y %H:%M:%S UTC", time.gmtime())]
 for algo, name in (("md5", "MD5Sum"), ("sha256", "SHA256")):
     lines.append(name + ":")

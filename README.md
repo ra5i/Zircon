@@ -44,6 +44,8 @@ https://ra5i.github.io/Zircon/
 
 Rootless, rootful and roothide packages are provided and tested.
 
+Zircon comes in two packages. **Zircon** is the app and the `zircon` command. **Zircon Libraries** (`com.ra5i.zircon-libraries`) holds the compatibility frameworks and app profiles; Zircon depends on it, so your package manager installs both. New API coverage and app profiles arrive as Zircon Libraries updates, and Zircon itself only updates for new features and design changes.
+
 ## Use
 
 1. Open Zircon, tap **Select IPA** and choose a decrypted IPA.
