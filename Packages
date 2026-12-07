@@ -4,10 +4,10 @@ Architecture: iphoneos-arm64e
 Maintainer: ra5i
 Depends: python3, ldid, uikittools, com.ra5i.zircon-libraries (>= 0.0.1)
 Filename: debs/com.ra5i.zircon_0.0.1_iphoneos-arm64e.deb
-Size: 459372
-MD5sum: 09bf8d3365da7737d27b1a0370df8c34
-SHA1: 31aef4f7886b5a7898bc44e267f99763b5566bdc
-SHA256: f079319891383bbc63338b94ce5ece20cceb464b3291e21af2ca587f87a936b0
+Size: 459980
+MD5sum: ed7bd44849a697ff382f2d058e23d9a4
+SHA1: cdd73164c42110fae63cfba40130094b8daf9fee
+SHA256: f9e336e1eed83d98ad991b08cb293b54af384417bd40c171476bf56925911c3b
 Section: Utilities
 Homepage: https://github.com/ra5i/Zircon
 Description: Patch unsupported apps for your older iOS device.
@@ -23,10 +23,10 @@ Architecture: iphoneos-arm
 Maintainer: ra5i
 Depends: python3, ldid, uikittools, com.ra5i.zircon-libraries (>= 0.0.1)
 Filename: debs/com.ra5i.zircon_0.0.1_iphoneos-arm.deb
-Size: 459176
-MD5sum: c213c184615cdc191248877c80f8817b
-SHA1: 2d82adfbe6f9016dd0ddb6b29d4f5e930dea6653
-SHA256: ead3e0c26f6f5f90aea0ddcffb6241ee6f59b1325ccd509093d531203d965423
+Size: 459372
+MD5sum: 895332f96fb3194b4826d9e79067fbd1
+SHA1: 25acc73b37d4abbe23d9b8d5318274995cc66ea5
+SHA256: a88c22a038ae21045933eb5a6eac366b7d96e6b10794b84bdf22aadbf1c66f22
 Section: Utilities
 Homepage: https://github.com/ra5i/Zircon
 Description: Patch unsupported apps for your older iOS device.
@@ -42,10 +42,10 @@ Architecture: iphoneos-arm64
 Maintainer: ra5i
 Depends: python3, ldid, uikittools, com.ra5i.zircon-libraries (>= 0.0.1)
 Filename: debs/com.ra5i.zircon_0.0.1_iphoneos-arm64.deb
-Size: 459084
-MD5sum: ab75ef5d4f247940420a386a12d8482b
-SHA1: ab91f513e208d79734ad7cee734ce387c28b4887
-SHA256: 2eb8d5b163a88a9133b3763d2cbd69c473f8ba3c3e8909b1f9a348d6f5ed6868
+Size: 459372
+MD5sum: 4ad687c65b83b241a6f3a5ed3eae2bbd
+SHA1: 1095a1ec43868ff855a25705ca74edff10860191
+SHA256: 5f33dd0c141c540b6da82991da554a1ff4d4bad6d1a7aae37a63417874e5c673
 Section: Utilities
 Homepage: https://github.com/ra5i/Zircon
 Description: Patch unsupported apps for your older iOS device.
@@ -61,10 +61,10 @@ Architecture: iphoneos-arm64
 Maintainer: ra5i
 Replaces: com.ra5i.zircon (<= 0.0.1)
 Filename: debs/com.ra5i.zircon-libraries_0.0.1_iphoneos-arm64.deb
-Size: 285004
-MD5sum: 6e963531a7fd36dd3ddfd26a57459872
-SHA1: 420f5349de0a9ef3f7198bb058cdce9652592df9
-SHA256: 48b29af4f0cecd5f150ba3221004af4c67f47944efcf10bd710b7ca5ec512599
+Size: 429128
+MD5sum: 545bffcad03703c0b0bf2d96f73b1edc
+SHA1: 5a94712bf91ff8748603c356a42293affe234bcf
+SHA256: 6e39cdc424a6b5982dcc713ab88f667c8b446707092144e1d15d081e7bd2d892
 Section: Development
 Homepage: https://github.com/ra5i/Zircon
 Description: Frameworks and patch profiles Zircon uses to run newer apps on iOS 16 (iOS 16.2 to 18 APIs).
@@ -80,10 +80,10 @@ Architecture: iphoneos-arm
 Maintainer: ra5i
 Replaces: com.ra5i.zircon (<= 0.0.1)
 Filename: debs/com.ra5i.zircon-libraries_0.0.1_iphoneos-arm.deb
-Size: 284836
-MD5sum: 5f542148cbaf671ef1555088f93b57d4
-SHA1: c96b337793f0a88803d911b4f03ea6256d536033
-SHA256: 58c1774ec2ee22dc6a3188b9b0a1d9c70c40acaa52062de286f7d3b40b306ec7
+Size: 428972
+MD5sum: b094ac87e089ee4d8fc12a8071627439
+SHA1: 6ec7d34c5e7447bbb9a40b09fe0b67ab61e75ae0
+SHA256: fa16d7660b022782eb12205d5fc93c2fe2bb1444445a256e76d36af1ccdd426d
 Section: Development
 Homepage: https://github.com/ra5i/Zircon
 Description: Frameworks and patch profiles Zircon uses to run newer apps on iOS 16 (iOS 16.2 to 18 APIs).
@@ -99,10 +99,10 @@ Architecture: iphoneos-arm64e
 Maintainer: ra5i
 Replaces: com.ra5i.zircon (<= 0.0.1)
 Filename: debs/com.ra5i.zircon-libraries_0.0.1_iphoneos-arm64e.deb
-Size: 285004
-MD5sum: 528142a48fe841a41783e62bcfb7b178
-SHA1: c0f595a9f07e9d3f442c8db08c14bc0feb0439be
-SHA256: 08e69edb2a7f94e57a4ef6fd3cc03339a0807a04808e6a058051690c9340ef56
+Size: 428960
+MD5sum: 064d26517df1971a43609e62df6f7619
+SHA1: 7672f91b058e26d0169bd82a39c3a7245db705a4
+SHA256: 619edcaca32ad924032ca3ddd07f5448b995bb1222bef9db63d3454dd7514504
 Section: Development
 Homepage: https://github.com/ra5i/Zircon
 Description: Frameworks and patch profiles Zircon uses to run newer apps on iOS 16 (iOS 16.2 to 18 APIs).
