@@ -106,7 +106,7 @@ def app_page_block(slug: str) -> str:
         rec = p["record"]
         rows = [("Build", p["build"]), ("Bundle ID", p["bundle_id"]), ("Target", f"iOS {rec['target_ios']}"),
                 ("Profile", f"{p['id']} (`profiles/{slug}/{slug}-{p['version']}.patch.json`)"),
-                ("Components", ", ".join(f"{n} {versions.get(n, '?')}" for n in p["frameworks"]))]
+                ("Components", ", ".join(f"{n} {versions.get(n, '?')}" for n in p["frameworks"]) or "None")]
         if p.get("set_minimum_os"):
             rows.append(("Minimum iOS in the copy", p["set_minimum_os"]))
         out = [f'<a id="{anchor(p)}"></a>', f"### {p['name']} {p['version']}", "",
@@ -117,7 +117,7 @@ def app_page_block(slug: str) -> str:
                 for r in rec["results"]] or ["- None recorded yet."]
         out += ["", "What the copy gets:", ""]
         out += [f"- [{n}](../../{manifests()[n]['dir']}/component.json) {versions[n]}: {manifests()[n]['purpose']}"
-                for n in p["frameworks"]]
+                for n in p["frameworks"]] or ["- Binary edits only; no Zircon component is added."]
         if rec.get("issues"):
             out += ["", "Open questions and known issues:", ""]
             out += [f"- {i['text']}" + (f" ([report]({i['link']}))" if i.get("link") else "") for i in rec["issues"]]
@@ -214,7 +214,9 @@ def release_note() -> str:
     return (f"**{VERSION}**\n\n"
             "- First release: patch a decrypted IPA on the phone and install the copy with TrollStore.\n"
             "- Live stages with per-stage progress, a debug log, Copies with a storage bar, themes, sounds and haptics.\n"
-            "- Rootless, rootful and roothide packages.")
+            "- Rootless, rootful and roothide packages.\n"
+            "- WhatsApp 26.47.74 and WhatsApp Business 26.48.74 profiles for iOS 16.1.2 (not yet tested on a phone).\n"
+            "- Threads 458.0.0 is patched automatically with ZirconActivityKitCompat.")
 
 
 def build_page() -> Path:
