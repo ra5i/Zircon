@@ -6,12 +6,12 @@ Codename: ios
 Architectures: iphoneos-arm64 iphoneos-arm iphoneos-arm64e
 Components: main
 Description: Zircon and Zircon Libraries for running newer app builds on iOS 16
-Date: Mon, 07 Dec 2026 19:57:42 UTC
+Date: Mon, 07 Dec 2026 20:16:44 UTC
 MD5Sum:
- d0c44a7517121e9889f1987c81a0bb0a 4601 Packages
- 478098e65bfd1ece95363a6697a064ea 1132 Packages.xz
- e45f60d307ee9f91ccda12141e492a80 1278 Packages.bz2
+ 26a322db95675e673beda3778a82c7c6 4601 Packages
+ c3ceba1ef808fe30076846e8b1066ae1 1136 Packages.xz
+ 9d41d141c4963ddead12603bf28b75dc 1295 Packages.bz2
 SHA256:
- 18fc8d1b5d365ea0b83b7d6768b901331e86d403cc58a815fa1df3244ee4b6cf 4601 Packages
- 13d1e63a621a00ffc5799c13ce3cc2520a066a038726cfb64430929028650899 1132 Packages.xz
- 9d4a5d504639909726c02d6b81cb75146b11f5987bd16507db5059d03de38ee2 1278 Packages.bz2
+ 4b2d646cd029b52fdbf1e0e9bb9b171258521670d1f322bf71fc7e24418e8d56 4601 Packages
+ 465446cc6adee68271cdf7d93a68355ccbd4386975cf1ed2e1c1e48db0179a03 1136 Packages.xz
+ 180689d05c9241012f8b98b2358ed1491125195eb6818ffe7094866b1ad10ee1 1295 Packages.bz2

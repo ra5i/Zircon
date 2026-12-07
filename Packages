@@ -2,12 +2,12 @@ Package: com.ra5i.zircon
 Version: 0.0.1
 Architecture: iphoneos-arm64e
 Maintainer: ra5i
-Depends: python3, ldid, uikittools, com.ra5i.zircon-libraries (>= 0.0.2)
+Depends: python3, ldid, uikittools, com.ra5i.zircon-libraries (>= 0.0.3)
 Filename: debs/com.ra5i.zircon_0.0.1_iphoneos-arm64e.deb
-Size: 485168
-MD5sum: f4dfc777b341088c99ec1cdb87c5a146
-SHA1: 07e00e3d078a960f30cb3a2fb870b002a45ce52e
-SHA256: 06da0a028ed159fa7882667a4d681893819fe7ef080e0a58c5867a9bc21d8d75
+Size: 485728
+MD5sum: 99765bd4697f44b7fc96b21edcfad500
+SHA1: caf464363d8dc1aa037c2df4f33f58732c20fc4d
+SHA256: 3280e08f469ae0b26ecccc208ba72744fc571417d684cc841e0b336a1679a77a
 Section: Utilities
 Homepage: https://github.com/ra5i/Zircon
 Description: Patch unsupported apps for your older iOS device.
@@ -21,12 +21,12 @@ Package: com.ra5i.zircon
 Version: 0.0.1
 Architecture: iphoneos-arm
 Maintainer: ra5i
-Depends: python3, ldid, uikittools, com.ra5i.zircon-libraries (>= 0.0.2)
+Depends: python3, ldid, uikittools, com.ra5i.zircon-libraries (>= 0.0.3)
 Filename: debs/com.ra5i.zircon_0.0.1_iphoneos-arm.deb
-Size: 485084
-MD5sum: 8daf3e161d92372053a113922cacfd20
-SHA1: a4325e2dba1f5eec5b7ae853b38f3c960e724cd4
-SHA256: 3a71f99d06dbb36776dfda6c8dd17753ad23f3bf90964de470b4b21f4605fde3
+Size: 485756
+MD5sum: 622ad1c842e712abeed7515bbc267e9f
+SHA1: 59fa826d61e26fa5fd37e5bd51d08a07614ff1ac
+SHA256: 608e40e61087a53033b6b0d13169fb72aeba2428c336872ab176d32d7427df6c
 Section: Utilities
 Homepage: https://github.com/ra5i/Zircon
 Description: Patch unsupported apps for your older iOS device.
@@ -40,12 +40,12 @@ Package: com.ra5i.zircon
 Version: 0.0.1
 Architecture: iphoneos-arm64
 Maintainer: ra5i
-Depends: python3, ldid, uikittools, com.ra5i.zircon-libraries (>= 0.0.2)
+Depends: python3, ldid, uikittools, com.ra5i.zircon-libraries (>= 0.0.3)
 Filename: debs/com.ra5i.zircon_0.0.1_iphoneos-arm64.deb
-Size: 485536
-MD5sum: 027aa66a272ef8b90fd0564a238522b3
-SHA1: e8714ed1b243a8e42cd1cc2700d4130618057535
-SHA256: ef6245301ce89dde429daa20b2c837c7911b6981a67a4592a395bbfe3a976db3
+Size: 485572
+MD5sum: 2868f4381a11e7e82e416c28103c5dd4
+SHA1: 3e03237f96670ae1b25226b19f29977596d63e95
+SHA256: 0b53b04aa58ef8b68d09d851646fad768bc7c0f32cfc56b1d3c9deed2c3d11ab
 Section: Utilities
 Homepage: https://github.com/ra5i/Zircon
 Description: Patch unsupported apps for your older iOS device.
@@ -56,34 +56,15 @@ Name: Zircon
 SileoDepiction: https://ra5i.github.io/Zircon/depiction/com.ra5i.zircon.json
 
 Package: com.ra5i.zircon-libraries
-Version: 0.0.2
-Architecture: iphoneos-arm64
-Maintainer: ra5i
-Replaces: com.ra5i.zircon (<= 0.0.1)
-Filename: debs/com.ra5i.zircon-libraries_0.0.2_iphoneos-arm64.deb
-Size: 439284
-MD5sum: 2632ffd5683921d4632fc721ea23ec54
-SHA1: 95a62aed6d55b304ca41481a211f21d3fec5c19e
-SHA256: 487cb40bac7350861816bd274c82fc10db7943c785d9b6abe1e2139227694e61
-Section: Development
-Homepage: https://github.com/ra5i/Zircon
-Description: Frameworks and patch profiles Zircon uses to run newer apps on iOS 16 (iOS 16.2 to 18 APIs).
-Author: ra5i
-Depiction: https://ra5i.github.io/Zircon/depiction/com.ra5i.zircon-libraries.html
-Icon: https://ra5i.github.io/Zircon/CydiaIcon.png
-Name: Zircon Libraries
-SileoDepiction: https://ra5i.github.io/Zircon/depiction/com.ra5i.zircon-libraries.json
-
-Package: com.ra5i.zircon-libraries
-Version: 0.0.2
+Version: 0.0.3
 Architecture: iphoneos-arm
 Maintainer: ra5i
 Replaces: com.ra5i.zircon (<= 0.0.1)
-Filename: debs/com.ra5i.zircon-libraries_0.0.2_iphoneos-arm.deb
-Size: 439248
-MD5sum: 07a739ffbe6db3466914d547bc11a85f
-SHA1: 06aef253bfe4840abc3c5e6bf1d29d8a10cbb38d
-SHA256: a7ca4277f23f06d0ee6baf76496500df1b667c20125c7886d4c81d21103a059a
+Filename: debs/com.ra5i.zircon-libraries_0.0.3_iphoneos-arm.deb
+Size: 431432
+MD5sum: 312f6c87d8c09f571cd0da6b94fde46c
+SHA1: b124be01ee5acea662db8c75be1d65ef3401ad0b
+SHA256: 8c1d01d364c811ec7f78cb31797adfbb4b42672a1e47a96f49a21b94d28e02d6
 Section: Development
 Homepage: https://github.com/ra5i/Zircon
 Description: Frameworks and patch profiles Zircon uses to run newer apps on iOS 16 (iOS 16.2 to 18 APIs).
@@ -94,15 +75,34 @@ Name: Zircon Libraries
 SileoDepiction: https://ra5i.github.io/Zircon/depiction/com.ra5i.zircon-libraries.json
 
 Package: com.ra5i.zircon-libraries
-Version: 0.0.2
+Version: 0.0.3
+Architecture: iphoneos-arm64
+Maintainer: ra5i
+Replaces: com.ra5i.zircon (<= 0.0.1)
+Filename: debs/com.ra5i.zircon-libraries_0.0.3_iphoneos-arm64.deb
+Size: 431620
+MD5sum: e82ef99de559c92cdda8aa8c4640bbb0
+SHA1: 39b5e82977714fcb6b518dc20c1f5fccdfc5daf6
+SHA256: bab278afc9be3485b337127d6615e63620edd278f69f863135aa6832ad178554
+Section: Development
+Homepage: https://github.com/ra5i/Zircon
+Description: Frameworks and patch profiles Zircon uses to run newer apps on iOS 16 (iOS 16.2 to 18 APIs).
+Author: ra5i
+Depiction: https://ra5i.github.io/Zircon/depiction/com.ra5i.zircon-libraries.html
+Icon: https://ra5i.github.io/Zircon/CydiaIcon.png
+Name: Zircon Libraries
+SileoDepiction: https://ra5i.github.io/Zircon/depiction/com.ra5i.zircon-libraries.json
+
+Package: com.ra5i.zircon-libraries
+Version: 0.0.3
 Architecture: iphoneos-arm64e
 Maintainer: ra5i
 Replaces: com.ra5i.zircon (<= 0.0.1)
-Filename: debs/com.ra5i.zircon-libraries_0.0.2_iphoneos-arm64e.deb
-Size: 439188
-MD5sum: 79b068c1e263a5bc2915845fa46cbcc6
-SHA1: 7376d5b9cc9d846154c07b8a3dff24d0cb43d377
-SHA256: d7cef6231734be4394eb0b996731753dbbb45964c6fa09982bed842cbe131f55
+Filename: debs/com.ra5i.zircon-libraries_0.0.3_iphoneos-arm64e.deb
+Size: 431380
+MD5sum: da0a829b82b7823145ac1be661dab479
+SHA1: ea75d1d1bad43ed4dd37f71037f8d540403ff2a3
+SHA256: aca50d51d1a8d1350a5c0038f2e0b4002994b62b9e156543b1e44817f7946191
 Section: Development
 Homepage: https://github.com/ra5i/Zircon
 Description: Frameworks and patch profiles Zircon uses to run newer apps on iOS 16 (iOS 16.2 to 18 APIs).

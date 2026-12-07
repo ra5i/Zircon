@@ -15,7 +15,7 @@
     {
      "class": "DepictionTableTextView",
      "title": "Version",
-     "text": "0.0.2"
+     "text": "0.0.3"
     },
     {
      "class": "DepictionMarkdownView",
@@ -39,7 +39,7 @@
    "views": [
     {
      "class": "DepictionMarkdownView",
-     "markdown": "**0.0.2**\n\n- Gemini: fixed the crash when signing in or signing up on iOS 16 (a Swift type name the iOS 16 runtime could not read).\n- UIKit: trait subscripts for Bool, CGFloat and RawRepresentable traits, trait overrides on window scenes, and contains/remove on trait overrides.\n- SwiftUI: real spring math (value, velocity, settling time), ScrollPosition, list section spacing, form/page/fitted presentation sizing, the highlight hover effect, scroll-view coordinate spaces and representable animations, instead of stops.\n- Swift: RangeSet union, subtraction and subset checks; AsyncThrowingStream.makeStream now matches the throwing form apps use.\n- 934 Swift API symbols now run real code; the rest stay as safe stops.\n- New coverage database (library/coverage) listing, for 13 popular apps, every symbol iOS 16.1 still lacks, so new app support can be planned."
+     "markdown": "**0.0.3**\n\n- Gemini: fixed the crash right after launch or sign-in that 0.0.2 still had. The 0.0.2 fix also changed bytes that only looked like references to the rewritten type names (79 other type names and 9 exception-table entries), so the app read a damaged name.\n- The type-name rewrite now finds references by Swift record layout only, and refuses its output if any other byte changed.\n- A test covers both cases, so this cannot come back silently."
     }
    ]
   }
