@@ -15,13 +15,11 @@
 </p>
 
 <p align="center">
-  <img src="assets/screens/patcher.png" width="200" alt="Patcher">
+  <img src="assets/screens/home.png" width="220" alt="Patcher">
   &nbsp;
-  <img src="assets/screens/ready.png" width="200" alt="Copy ready">
+  <img src="assets/screens/components.png" width="220" alt="Components">
   &nbsp;
-  <img src="assets/screens/copies.png" width="200" alt="Copies">
-  &nbsp;
-  <img src="assets/screens/settings.png" width="200" alt="Settings">
+  <img src="assets/screens/patching.png" width="220" alt="Patching">
 </p>
 
 ## Requirements
