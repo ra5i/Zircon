@@ -57,7 +57,7 @@ SCHEMA = """
 create table if not exists apps (sha text primary key, path text, bundle_id text, name text, version text,
   build text, minimum_ios text, size integer, scanned real);
 create table if not exists images (id integer primary key, sha text, path text, kind text, install_name text,
-  minimum_os text, sdk text, encrypted integer, fixups text, exports text);
+  minimum_os text, sdk text, encrypted integer, fixups text, exports text, rpaths text);
 create table if not exists imports (image integer, library text, symbol text, weak integer,
   class text, detail text);
 create index if not exists imports_image on imports(image);
@@ -165,11 +165,14 @@ def read_image(read) -> dict | None:
     if not header:
         return None
     libs, weak_libs, fixups, dyld_info, trie, install, min_os, sdk = [], set(), None, None, None, None, None, None
+    rpaths = []
     for off, cmd, size in z.load_commands(head):
         if cmd in z.DYLIB_CMDS:
             libs.append(z.lc_string(head, off, size))
             if cmd == 0x80000018:
                 weak_libs.add(len(libs))
+        elif cmd == 0x8000001C:                       # LC_RPATH
+            rpaths.append(z.lc_string(head, off, size))
         elif cmd == 0xD:                              # LC_ID_DYLIB
             install = z.lc_string(head, off, size)
         elif cmd == 0x80000034:
@@ -205,7 +208,7 @@ def read_image(read) -> dict | None:
         lib = libs[ordinal - 1] if 0 < ordinal <= len(libs) else {0: "@self", -1: "@main", -2: "@flat", -3: "@weak"}.get(ordinal, "@?")
         rows.append((lib, name, int(bool(weak) or ordinal in weak_libs or ordinal == -3)))
     return {"install_name": install, "minimum_os": min_os, "sdk": sdk, "encrypted": int(bool(header.get("cryptid"))),
-            "fixups": kind, "imports": rows, "exports": exports}
+            "fixups": kind, "imports": rows, "exports": exports, "rpaths": rpaths}
 
 
 def export_trie(blob) -> set[str]:
@@ -282,9 +285,10 @@ def scan_ipa(path: Path, db: sqlite3.Connection) -> str:
             if img is None:
                 continue
             cur = db.execute("insert into images (sha, path, kind, install_name, minimum_os, sdk, encrypted, fixups,"
-                             " exports) values (?,?,?,?,?,?,?,?,?)",
+                             " exports, rpaths) values (?,?,?,?,?,?,?,?,?,?)",
                              (digest, member[len(root) + 1:], kind, img["install_name"], img["minimum_os"],
-                              img["sdk"], img["encrypted"], img["fixups"], json.dumps(sorted(img["exports"]))))
+                              img["sdk"], img["encrypted"], img["fixups"], json.dumps(sorted(img["exports"])),
+                              json.dumps(img["rpaths"])))
             db.executemany("insert into imports values (?,?,?,?,NULL,NULL)",
                            [(cur.lastrowid, lib, sym, weak) for lib, sym, weak in img["imports"]])
     db.commit()
@@ -370,10 +374,13 @@ def zircon_exports() -> dict[str, str]:
 
 
 def classify(db: sqlite3.Connection, shas: list[str] | None = None) -> None:
+    backfill_rpaths(db)
     base, provided = Baseline(), zircon_exports()
     where = f"where sha in ({','.join('?' * len(shas))})" if shas else ""
     for sha, in db.execute(f"select sha from apps {where}", shas or []).fetchall():
         imgs = db.execute("select id, install_name, exports, path from images where sha=?", (sha,)).fetchall()
+        rpaths = dict(db.execute("select id, rpaths from images where sha=?", (sha,)).fetchall())
+        main_rpaths = json.loads(next((rpaths[i] for i, _n, _e, p in imgs if p.count("/") == 0 and rpaths[i]), "[]"))
         # dyld finds an embedded library by its file path, whatever install name the library gives itself.
         bundled = {}
         for _id, inst, exp, path in imgs:
@@ -387,9 +394,12 @@ def classify(db: sqlite3.Connection, shas: list[str] | None = None) -> None:
                 bundled[k] = names
         updates = []
         for image_id, _inst, _exp, _path in imgs:
+            # dyld tries the loading image's LC_RPATHs, then the executable's, in order.
+            search = json.loads(rpaths[image_id] or "[]") + main_rpaths
             for rowid, lib, sym, weak in db.execute(
                     "select rowid, library, symbol, weak from imports where image=?", (image_id,)).fetchall():
                 cls, detail = "ok", None
+                lib = resolve_rpath(lib, search, bundled, base)
                 if lib.startswith("@") and lib in ("@self", "@main", "@flat", "@weak", "@?"):
                     cls = "ok" if lib != "@?" else "missing"
                 elif not lib.startswith(SYSTEM):
@@ -412,6 +422,42 @@ def classify(db: sqlite3.Connection, shas: list[str] | None = None) -> None:
         db.executemany("update imports set class=?, detail=? where rowid=?", updates)
     db.commit()
     find_first_os(db)
+
+
+def resolve_rpath(lib: str, search: list[str], bundled: dict, base: "Baseline") -> str:
+    """@rpath/X as dyld finds it: the first runpath where the file exists, system or inside the app."""
+    if not lib.startswith("@rpath/"):
+        return lib
+    rest = lib[len("@rpath/"):]
+    for r in search:
+        if r.startswith(SYSTEM):
+            cand = f"{r.rstrip('/')}/{rest}"
+            if rest.startswith("libswift") and base.has_library(cand):
+                return cand
+        elif lib in bundled:
+            return lib                                # an app-relative runpath reaches the bundled copy
+    return lib
+
+
+def backfill_rpaths(db: sqlite3.Connection) -> None:
+    """Images scanned before runpaths were recorded: read their load commands again from the stored IPA."""
+    todo = db.execute("select a.path, i.id, i.path from images i join apps a on a.sha=i.sha "
+                      "where i.rpaths is null").fetchall()
+    by_ipa = defaultdict(list)
+    for ipa, image_id, member in todo:
+        by_ipa[ipa].append((image_id, member))
+    for ipa, items in by_ipa.items():
+        if not Path(ipa).exists():
+            continue
+        with zipfile.ZipFile(ipa) as zf:
+            root = z.app_root(zf.namelist())
+            for image_id, member in items:
+                f, read = z.member_reader(zf, f"{root}/{member}")
+                with f:
+                    thin = thin_reader(read)
+                    img = read_image(thin) if thin else None
+                db.execute("update images set rpaths=? where id=?", (json.dumps(img["rpaths"] if img else []), image_id))
+    db.commit()
 
 
 def find_first_os(db: sqlite3.Connection) -> None:
@@ -617,6 +663,8 @@ def main():
     sys.path.insert(0, str(REPO))
     db = sqlite3.connect(os.environ.get("ZLAB_DB", LAB / "lab.db"))
     db.executescript(SCHEMA)
+    if "rpaths" not in {r[1] for r in db.execute("pragma table_info(images)")}:
+        db.execute("alter table images add column rpaths text")      # lab.db from before runpaths were kept
     a.run(a, db)
 
 

@@ -36,6 +36,13 @@ for f in ${(f)"$(machos | grep -v "^$APP/$EXE\$" | awk '{print length, $0}' | so
   codesign -f -s - $f 2>/dev/null || echo "note: not signable on its own: ${f#$APP/}"
 done
 for fw in $APP/Frameworks/*.framework(N); do codesign -f -s - $fw; done
+# Extensions keep their own entitlements (app groups, keychain), read from the original bundle.
+for ex in $APP/PlugIns/*.appex(N) $APP/Extensions/*.appex(N); do
+  rel=${ex#$APP/}; xent=$OUT/${${rel//\//-}%.appex}-entitlements.plist
+  xexe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' $ex/Info.plist)
+  codesign -d --entitlements :- $SRC/$rel/$xexe > $xent 2>/dev/null || true
+  if [[ $MODE == device && -s $xent ]]; then codesign -f -s - --entitlements $xent $ex; else codesign -f -s - $ex; fi
+done
 if [[ $MODE == device && -s $ENT ]]; then
   codesign -f -s - --entitlements $ENT $APP
 else

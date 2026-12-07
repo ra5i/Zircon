@@ -25,6 +25,20 @@ def body(p: Path) -> bytes:
         off += size
     return d[:cs]
 
+def unsigned(d: bytes) -> bytes:
+    """The body with the fields a re-signature rewrites (LC_CODE_SIGNATURE size, __LINKEDIT sizes) zeroed."""
+    d = bytearray(d)
+    n, off = struct.unpack_from("<I", d, 16)[0], 32
+    for _ in range(n):
+        cmd, size = struct.unpack_from("<II", d, off)
+        if cmd == 0x1D:
+            struct.pack_into("<II", d, off + 8, 0, 0)
+        elif cmd == 0x19 and d[off + 8:off + 18] == b"__LINKEDIT":
+            struct.pack_into("<Q", d, off + 32, 0)              # vmsize
+            struct.pack_into("<Q", d, off + 48, 0)              # filesize
+        off += size
+    return bytes(d)
+
 def runs(a: bytes, b: bytes, gap=8, chunk=1 << 16):
     out = []
     for s in range(0, len(a), chunk):
@@ -51,8 +65,8 @@ for f in sorted(patched.rglob("*")):
     if not f.is_file() or "_CodeSignature" in rel.parts or not (orig / rel).is_file():
         continue
     a, b = body(orig / rel), body(f)
-    if not a or a == b:
-        continue
+    if not a or a == b or (len(a) == len(b) and unsigned(a) == unsigned(b)):
+        continue                                     # unchanged, or only re-signed
     if len(a) != len(b):
         sys.exit(f"{rel}: body length changed; this profile format needs in-place patches")
     prof["binaries"][str(rel)] = {"body_size": len(a), "original_sha256": hashlib.sha256(a).hexdigest(),
