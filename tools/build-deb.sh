@@ -28,7 +28,7 @@ Package: $PKG
 Name: Zircon
 Version: $V
 Architecture: $ARCH
-Description: Patch decrypted IPAs of newer apps for iOS 16, then install them with TrollStore.
+Description: Patch unsupported apps for your older iOS device.
 Maintainer: ra5i
 Author: ra5i
 Section: Utilities

@@ -7,7 +7,7 @@
 
 <h1 align="center">Zircon</h1>
 
-<p align="center">Patch unsupported apps for older iOS. Runs on the iPhone; installs with TrollStore or TrollStore Lite.</p>
+<p align="center">Patch unsupported apps for your older iOS device.</p>
 
 <p align="center">
   <a href="https://github.com/ra5i/Zircon/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/ra5i/Zircon?style=flat-square&color=111214&label=release"></a>
@@ -25,7 +25,7 @@
 ## Requirements
 
 - A jailbroken iPhone on iOS 16: rootless, rootful or roothide
-- [TrollStore](https://github.com/opa334/TrollStore) or TrollStore Lite
+- [TrollStore](https://github.com/opa334/TrollStore) or TrollStore Lite (required)
 - A decrypted IPA of an app you own
 
 ## Install
