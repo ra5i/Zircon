@@ -48,6 +48,7 @@ safari/tweak/build/
 # public docs (everything else .md stays private)
 !/README.md
 !/docs/apps/*-ios16.md
+!/library/CHANGES.md
 
 # Local scratch
 private/
