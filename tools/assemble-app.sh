@@ -26,7 +26,7 @@ if [[ $MODE == simulator ]]; then
   rm -rf $APP/PlugIns $APP/Watch $APP/_CodeSignature
   SDKV=$(xcrun --sdk iphonesimulator --show-sdk-version)
   for f in ${(f)"$(machos)"}; do
-    if xcrun vtool -show-build $f 2>/dev/null | grep -q 'platform IOS$'; then
+    if xcrun vtool -show-build $f 2>/dev/null | grep -Eq 'platform IOS$|LC_VERSION_MIN_IPHONEOS'; then
       xcrun vtool -set-build-version iossim $MINOS $SDKV -replace -output $f.sim $f && mv $f.sim $f
     fi
   done

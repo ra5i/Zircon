@@ -1,0 +1,9 @@
+# Symbols present on iOS 16.1.2 but broken there; imports are routed to the
+# ZIRCON framework that exports a working implementation.
+# Foundation URL.<component>(percentEncoded:) traps when the component is absent.
+_$s10Foundation3URLV4host14percentEncodedSSSgSb_tF
+_$s10Foundation3URLV4path14percentEncodedSSSb_tF
+_$s10Foundation3URLV5query14percentEncodedSSSgSb_tF
+_$s10Foundation3URLV8fragment14percentEncodedSSSgSb_tF
+_$s10Foundation3URLV4user14percentEncodedSSSgSb_tF
+_$s10Foundation3URLV8password14percentEncodedSSSgSb_tF

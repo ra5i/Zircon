@@ -10,7 +10,7 @@ from core.zircon import objc_symref_downgrade as d
 
 BASE = 0x100000000
 TYPEREF, CONST, FIELDMD, CSTRING = 0x4000, 0x4100, 0x4140, 0x4160
-PROTOREFS, OBJC_CONST = 0x8000, 0x8010
+PROTOREFS, OBJC_CONST, KEYPATH = 0x8000, 0x8010, 0x8040
 NAME_A, NAME_B, RECORD = 0x4000, 0x4020, 0x4080
 NOISE_IN_TYPEREF, CACHE, NOISE_IN_CONST = 0x4040, 0x4100, 0x4110
 
@@ -37,7 +37,8 @@ def build() -> bytes:
         section(b"__cstring", b"__TEXT", CSTRING, 0x20)])
     cmds += segment(b"__DATA_CONST", 0x8000, 0x4000, 0x8000, 0x4000, 3, [
         section(b"__objc_protorefs", b"__DATA_CONST", PROTOREFS, 8),
-        section(b"__objc_const", b"__DATA_CONST", OBJC_CONST, 0x20)])
+        section(b"__objc_const", b"__DATA_CONST", OBJC_CONST, 0x20),
+        section(b"__const", b"__DATA_CONST", KEYPATH, 0x40)])
     cmds += segment(b"__LINKEDIT", 0xC000, 0x4000, 0xC000, 0x10, 1, [])
     header = struct.pack("<IIIIIIII", 0xFEEDFACF, 0x0100000C, 0, 2, 4, len(cmds), 0, 0)
     f = bytearray(0xC010)
@@ -60,6 +61,19 @@ def build() -> bytes:
     # Protocol ref slot and protocol_t, as DYLD_CHAINED_PTR_64_OFFSET rebases.
     put(PROTOREFS, struct.pack("<Q", OBJC_CONST))
     put(OBJC_CONST + 8, struct.pack("<Q", CSTRING))
+    # Key path pattern {once, generic env, root, leaf, KVC, buffer header, components}. Type
+    # references point at name + 1. Root (A) and the type between the two components (A) are real;
+    # the leaf (B) has nothing to rewrite; the computed component's id also lands on A + 1 but is
+    # not a type reference and must stay.
+    kp = KEYPATH
+    put(kp, rel(kp, OBJC_CONST + 0x18))                     # once cache, in __DATA_CONST
+    put(kp + 8, rel(kp + 8, NAME_A + 1))
+    put(kp + 12, rel(kp + 12, NAME_B + 1))
+    put(kp + 20, struct.pack("<I", 20))                     # components: 20 bytes
+    put(kp + 24, struct.pack("<I", 0x02000000))             # computed, get-only, id resolved
+    put(kp + 28, rel(kp + 28, NAME_A + 1))                  # decoy: the id
+    put(kp + 36, rel(kp + 36, NAME_A + 1))                  # intermediate type
+    put(kp + 40, struct.pack("<I", 0x01000008))             # struct stored property at offset 8
     return bytes(f)
 
 
@@ -86,14 +100,21 @@ class DowngradeTest(unittest.TestCase):
             self.assertEqual(after[off:off + 4], before[off:off + 4])
         self.assertEqual(after[TYPEREF:TYPEREF + 0x100], before[TYPEREF:TYPEREF + 0x100])
         self.assertEqual(d.remaining(self.dst), [])
+        # Key path type references keep their +1 tag; the leaf and the component id are untouched.
+        for word in (KEYPATH + 8, KEYPATH + 36):
+            self.assertEqual(word + struct.unpack_from("<i", after, word)[0], o + 1)
+        for off in (KEYPATH + 12, KEYPATH + 28):
+            self.assertEqual(after[off:off + 4], before[off:off + 4])
 
     def test_change_outside_the_edits_is_refused(self):
-        img = d.Image(self.src)
-        changed = d.Image(self.src)
-        changed.raw[NAME_B] ^= 0xFF
-        with self.assertRaises(d.DowngradeError):
-            d._only_these_changed(img, changed, [(BASE + CACHE, 8)])
-        d._only_these_changed(img, d.Image(self.src), [])     # unchanged passes
+        E = d._engine()
+        changed = Path(self.tmp.name, "changed")
+        data = bytearray(build())
+        data[NAME_B] ^= 0xFF
+        changed.write_bytes(data)
+        with self.assertRaises(E.EngineError):
+            E.only_these_changed(self.src, changed, [(BASE + CACHE, 8)])
+        E.only_these_changed(self.src, self.src, [])     # unchanged passes
 
 
 if __name__ == "__main__":

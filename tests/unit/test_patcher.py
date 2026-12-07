@@ -4,6 +4,7 @@ Needs Xcode (to build the fixture) and ldid. Set ZIRCON_TEST_PYTHON to run the
 patcher under another interpreter, e.g. the Python 3.9 that Procursus ships.
 """
 import hashlib
+import importlib.util
 import json
 import os
 import shutil
@@ -37,6 +38,7 @@ class PatcherTest(unittest.TestCase):
                         str(FIXTURE / "meta.json"), str(home / "profiles/sample/sample-1.0.patch.json")],
                        check=True, capture_output=True)
         cls.env = {**os.environ, "ZIRCON_HOME": str(home)}
+        cls.no_engine = {**cls.env, "ZIRCON_NO_ENGINE": "1"}       # like Zircon Libraries before 0.0.4
         cls.supported = build / "Sample-1.0.ipa"
         cls.newer = build / "Sample-1.1.ipa"
         cls.auto = build / "Sample-1.2.ipa"
@@ -45,8 +47,8 @@ class PatcherTest(unittest.TestCase):
     def tearDownClass(cls):
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
-    def zircon(self, *args):
-        return subprocess.run([PYTHON, "-I", str(PATCHER), *map(str, args)], env=self.env,
+    def zircon(self, *args, env=None):
+        return subprocess.run([PYTHON, "-I", str(PATCHER), *map(str, args)], env=env or self.env,
                               capture_output=True, text=True)
 
     def events(self, result):
@@ -62,18 +64,18 @@ class PatcherTest(unittest.TestCase):
         self.assertNotIn(str(self.tmp), report["summary"])
 
     def test_inspect_unknown_build(self):
-        r = self.zircon("inspect", self.newer, "--json")
+        r = self.zircon("inspect", self.newer, "--json", env=self.no_engine)
         self.assertEqual(r.returncode, 4)
         report = json.loads(r.stdout)
         self.assertFalse(report["supported"])
         self.assertEqual(report["reason"], "This build uses nothing Zircon replaces.")
 
     def test_build_without_profile_is_patched_automatically(self):
-        report = json.loads(self.zircon("inspect", self.auto, "--json").stdout)
+        report = json.loads(self.zircon("inspect", self.auto, "--json", env=self.no_engine).stdout)
         self.assertTrue(report["supported"])
         self.assertEqual((report["mode"], report["components"]), ("auto", ["ZirconLibcxxCompat"]))
         out = self.tmp / "auto-out" / "Sample_ZIRCON.ipa"
-        r = self.zircon("patch", self.auto, "-o", out, "--json")
+        r = self.zircon("patch", self.auto, "-o", out, "--json", env=self.no_engine)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(self.events(r)[-1]["status"], "Not tested")
         with zipfile.ZipFile(out) as z:
@@ -82,6 +84,38 @@ class PatcherTest(unittest.TestCase):
         binary = self.tmp / "auto-x/Payload/Sample.app/Sample"
         bind = subprocess.run(["xcrun", "dyld_info", "-fixups", str(binary)], capture_output=True, text=True).stdout
         self.assertIn("ZirconLibcxxCompat/__ZNSt3__122__libcpp_verbose_abortEPKcz", bind.replace(" ", ""))
+        sig = subprocess.run(["codesign", "-dv", str(binary)], capture_output=True, text=True).stderr
+        self.assertIn("Identifier=Sample", sig)
+
+    def test_universal_engine_patches_builds_without_profile(self):
+        report = json.loads(self.zircon("inspect", self.auto, "--json").stdout)
+        self.assertTrue(report["supported"])
+        self.assertEqual(report["mode"], "universal")
+        out = self.tmp / "universal-out" / "Sample_ZIRCON.ipa"
+        r = self.zircon("patch", self.auto, "-o", out, "--json")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        done = self.events(r)[-1]
+        self.assertEqual((done["event"], done["mode"]), ("finished", "universal"))
+        self.assertEqual(done["universal"]["target_ios"], "16.1.2")
+        self.assertEqual(done["universal"]["parameter_pack_types"], [])
+        with zipfile.ZipFile(out) as z:
+            self.assertIsNone(z.testzip())
+            z.extract("Payload/Sample.app/Sample", self.tmp / "universal-x")
+            self.assertTrue(any("ZirconLibcxxCompat.framework/ZirconLibcxxCompat" in n for n in z.namelist()))
+        binary = self.tmp / "universal-x/Payload/Sample.app/Sample"
+        # dyld_info refuses a __DATA_CONST without SG_READ_ONLY (cleared for iOS 16), so read the bind
+        # with the engine's own chained-fixups reader.
+        spec = importlib.util.spec_from_file_location("zircon_engine", REPO / "library/engine/zircon_engine.py")
+        engine = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(engine)
+        m = engine.MachO(binary, write=False)
+        try:
+            libs = [l["path"] for l in m.libs]
+            imp = next(i for i in m.chained()["imports"] if i["name"] == "__ZNSt3__122__libcpp_verbose_abortEPKcz")
+            self.assertTrue(libs[imp["ordinal"] - 1].endswith("ZirconLibcxxCompat.framework/ZirconLibcxxCompat"))
+            self.assertFalse(m.segment("__DATA_CONST")["flags"] & engine.SG_READ_ONLY)
+        finally:
+            m.close()
         sig = subprocess.run(["codesign", "-dv", str(binary)], capture_output=True, text=True).stderr
         self.assertIn("Identifier=Sample", sig)
 
@@ -126,7 +160,7 @@ class PatcherTest(unittest.TestCase):
 
     def test_unknown_build_produces_no_file(self):
         out = self.tmp / "unsupported" / "Sample_ZIRCON.ipa"
-        r = self.zircon("patch", self.newer, "-o", out, "--json")
+        r = self.zircon("patch", self.newer, "-o", out, "--json", env=self.no_engine)
         self.assertEqual(r.returncode, 4)
         self.assertEqual(self.events(r)[-1]["event"], "failed")
         self.assertFalse(out.exists())

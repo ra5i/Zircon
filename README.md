@@ -58,6 +58,14 @@ Patched copies are saved in `/var/mobile/Documents/Zircon` and listed under **Co
 
 Newer app builds reference system symbols that iOS 16 lacks. Zircon adds small compatibility frameworks that provide those symbols, redirects the app's imports to them, and re-signs the executable with ldid. Known builds use exact per-build profiles in `profiles/`.
 
+Any other decrypted build is patched by the universal engine, which ships in Zircon Libraries. For every binary in the app (the executable, its frameworks and extensions) it:
+
+- checks every import, and every symbol a framework passes through from the system, against a database of what iOS 16.1.2 exports (on the iPhone, also against the running system). A symbol that iOS has elsewhere, or a Zircon framework provides, is pointed there. A symbol nothing provides is made weak: the app loads, and only that code path fails;
+- rewrites Swift type names that hold an Objective-C protocol reference the iOS 16 runtime cannot resolve, and redirects every reference to them, found by Swift record layout (metadata records, demangling caches, key path patterns, witness tables);
+- refuses its own result if any byte changed outside the edits it intended.
+
+Some newer Swift features have no iOS 16 equivalent, and Zircon says so instead of guessing: generic types with parameter packs (`each T`) need the iOS 17 Swift runtime, so the patcher warns that the app may crash where it uses one. An extension that needs a symbol nothing provides is left out of the copy.
+
 ## Command line
 
 The package also installs `zircon`, which runs on macOS with Python 3.9+ and ldid.

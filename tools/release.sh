@@ -25,6 +25,7 @@ for d in profiles/*/; do
 done
 for fw in library/adapters/*/build/device/*.framework; do ditto $fw $Z/frameworks/${fw:t}; done
 cp library/VERSION $Z/LIBRARIES_VERSION
+mkdir -p $Z/engine $Z/db; cp library/engine/zircon_engine.py $Z/engine/; cp library/db/*.zdb library/db/replace.txt $Z/db/
 (cd $D && ditto -c -k --norsrc --noextattr --noqtn --keepParent zircon-$V zircon-$V.zip && rm -rf zircon-$V)
 (cd $D && shasum -a 256 zircon-$V.zip ${DEBS:t} > SHA256SUMS)
 

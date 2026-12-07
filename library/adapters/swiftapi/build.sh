@@ -43,4 +43,9 @@ cat > $O/Info.plist <<PL
 </dict></plist>
 PL
 codesign -f -s - $O/$N 2>/dev/null
+# A ViewModifier whose body applies itself again nests without end and overflows the stack at
+# run time (0.0.2's hover effect did). Its type then appears as ModifiedContent<_ViewModifier_Content<X>, X>.
+SELF=$(nm $O/$N | awk '{print $NF}' | xcrun swift-demangle --simplified \
+  | grep -oE "ModifiedContent<_ViewModifier_Content<[A-Za-z0-9_.]+>, [A-Za-z0-9_.]+>" | awk -F'[<>, ]+' '$3==$4' | sort -u)
+if [[ -n $SELF ]]; then echo "error: view modifier applies itself in its body: $SELF" >&2; exit 1; fi
 echo "built $O"

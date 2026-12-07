@@ -23,6 +23,7 @@ ALIASES=(
   _zircon_retain_x8                                       _swift_retain_x8
   _zircon_release_x8                                      _swift_release_x8
   _zircon_willThrowTypedImpl                              _swift_willThrowTypedImpl
+  _zircon_coroFrameAlloc                                  _swift_coroFrameAlloc
   _zircon_getExtendedFunctionTypeMetadata                 _swift_getExtendedFunctionTypeMetadata
   _zircon_retain_x1                                      _swift_retain_x1
   _zircon_retain_x2                                      _swift_retain_x2
@@ -94,10 +95,11 @@ if [[ $V == host ]]; then
 fi
 xcrun clang -target $T -isysroot $S -O2 -fvisibility=hidden -c Sources/will_throw.c -o build/$V/obj/will_throw.o
 xcrun clang -target $T -isysroot $S -O2 -fvisibility=hidden -c Sources/function_metadata.c -o build/$V/obj/function_metadata.o
+xcrun clang -target $T -isysroot $S -O2 -fvisibility=hidden -c Sources/coro_alloc.c -o build/$V/obj/coro_alloc.o
 xcrun clang -target $T -isysroot $S -dynamiclib \
   -install_name @rpath/ZirconSwiftRuntimeCompat.framework/ZirconSwiftRuntimeCompat \
   -L$S/usr/lib/swift -lswiftCore "${LINK[@]}" \
-  -o $O/ZirconSwiftRuntimeCompat build/$V/obj/trampolines.o build/$V/obj/will_throw.o build/$V/obj/function_metadata.o build/$V/obj/prespecializations.o $([[ $V == host ]] && echo build/$V/obj/hostonly.o)
+  -o $O/ZirconSwiftRuntimeCompat build/$V/obj/trampolines.o build/$V/obj/will_throw.o build/$V/obj/function_metadata.o build/$V/obj/coro_alloc.o build/$V/obj/prespecializations.o $([[ $V == host ]] && echo build/$V/obj/hostonly.o)
 cat > $O/Info.plist <<PL
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

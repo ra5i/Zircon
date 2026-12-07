@@ -21,6 +21,7 @@ import argparse
 import base64
 import copy
 import hashlib
+import importlib.util
 import json
 import mmap
 import os
@@ -64,6 +65,7 @@ AUTO = [
 # The only three statuses Zircon shows. "Compatible" needs a device test that opened the build.
 COMPATIBLE, NOT_COMPATIBLE, NOT_TESTED = "Compatible", "Not compatible", "Not tested"
 AUTO_STATUS = NOT_TESTED
+TYPE_SUFFIXES = ("Mn", "Mp", "Mc", "MXX", "Ma", "N", "Wp", "WP", "Tl", "Tq")
 # One line per framework for the picker in Zircon.app and `zircon frameworks`.
 ABOUT = {
     "ZirconActivityKitCompat": "Live Activities calls from iOS 16.2",
@@ -654,6 +656,156 @@ def check_copy(out: Path, executable: str, frameworks: list[str], changed: dict[
                 raise Stop(EXIT_TOOLING, "The copy's executable has no signature.")
 
 
+# ---- universal mode (engine shipped in Zircon Libraries) -------------------
+def load_engine():
+    """The universal engine from Zircon Libraries (usr/share/zircon/engine), or None if this install has none
+    (or ZIRCON_NO_ENGINE is set, which behaves like Zircon Libraries before 0.0.4)."""
+    if os.environ.get("ZIRCON_NO_ENGINE"):
+        return None
+    for base in SEARCH:
+        for cand in (base / "engine" / "zircon_engine.py", base / "library" / "engine" / "zircon_engine.py"):
+            if cand.is_file():
+                spec = importlib.util.spec_from_file_location("zircon_engine", cand)
+                mod = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(mod)
+                return mod
+    return None
+
+
+def os_database() -> Path | None:
+    """The newest iOS symbol database Zircon Libraries ships."""
+    found = []
+    for base in SEARCH:
+        for d in (base / "db", base / "library" / "db"):
+            found += d.glob("ios-*.zdb")
+    return max(found, key=lambda p: os_tuple(p.stem[4:]), default=None)
+
+
+def app_machos(z: zipfile.ZipFile, root: str, executable: str) -> list[str]:
+    """Paths (relative to the .app) of the app's executable, its frameworks and dylibs, and its extensions'
+    executables and frameworks: every thin 64-bit Mach-O the app loads."""
+    out = [executable]
+    nested = r"(?:(?:PlugIns|Extensions)/[^/]+\.appex/)?"
+    for name in z.namelist():
+        if not name.startswith(root + "/") or name.endswith("/"):
+            continue
+        rel = name[len(root) + 1:]
+        m = re.fullmatch(nested + r"Frameworks/([^/]+)\.framework/([^/]+)", rel)
+        if (m and m.group(1) == m.group(2)) or re.fullmatch(nested + r"Frameworks/[^/]+\.dylib", rel):
+            out.append(rel)
+        elif re.fullmatch(r"(?:PlugIns|Extensions)/[^/]+\.appex/Info\.plist", rel):
+            try:
+                exe = plistlib.loads(z.read(name)).get("CFBundleExecutable")
+            except plistlib.InvalidFileException:
+                continue
+            if exe:
+                out.append(rel.rsplit("/", 1)[0] + "/" + exe)
+    thin = []
+    for rel in out:
+        try:
+            with z.open(f"{root}/{rel}") as f:
+                magic = f.read(4)
+        except KeyError:
+            continue
+        if magic == b"\xcf\xfa\xed\xfe":
+            thin.append(rel)
+        else:
+            OUT.debug(f"universal: {rel} is not a thin 64-bit Mach-O; left as it is")
+    return thin
+
+
+def extension_of(rel: str) -> str | None:
+    m = re.match(r"((?:PlugIns|Extensions)/[^/]+\.appex)/", rel)
+    return m.group(1) if m else None
+
+
+def run_universal(z, app: dict, work: Path, ldid: str, chosen: list[str] | None, out: Reporter) -> dict:
+    """Patch every Mach-O of the app with the universal engine. Returns changed members, entitlements,
+    extensions left out, frameworks used and a per-binary report."""
+    engine = load_engine()
+    db = os_database()
+    if not engine or not db:
+        raise Stop(EXIT_TOOLING, "Zircon Libraries has no universal engine. Update Zircon Libraries.")
+    root = app["root"]
+    rels = app_machos(z, root, app["executable"])
+    names = chosen if chosen is not None else available_frameworks()
+    frameworks = []
+    for n in names:
+        lib = next((l for f, l, _s in AUTO if f == n), None)
+        frameworks.append((n, lib, export_names((framework_dir(n) / n).read_bytes())))
+    replace = set()
+    for base in SEARCH:
+        for cand in (base / "db" / "replace.txt", base / "library" / "db" / "replace.txt"):
+            if cand.is_file():
+                replace |= {l.strip() for l in cand.read_text().splitlines() if l.strip() and not l.startswith("#")}
+    paths, entitlements = {}, {}
+    for i, rel in enumerate(rels):
+        target = work / f"u{i}" / Path(rel).name
+        target.parent.mkdir()
+        with z.open(f"{root}/{rel}") as src, open(target, "wb") as dst:
+            shutil.copyfileobj(src, dst, 1 << 22)
+        os.chmod(target, 0o755)
+        paths[rel] = target
+        entitlements[target] = subprocess.run([ldid, "-e", str(target)], capture_output=True).stdout
+        out.progress("Patching binaries", 0.1 * (i + 1) / len(rels))
+    live = engine.running_ios()
+    osdb = engine.OSSymbols(db, engine.wanted_symbols(list(paths.values())), live=bool(live), debug=out.debug)
+    if live:
+        engine.live_check(list(paths.values()), osdb)
+    target_os = live or osdb.os
+    out.debug(f"universal: engine {engine.ENGINE_VERSION}, database iOS {osdb.os}, target iOS {target_os}, "
+              f"{len(rels)} binaries, frameworks {', '.join(names)}")
+    gaps = engine.reexport_gaps(list(paths.values()), osdb, frameworks, replace)
+    if gaps:
+        out.debug("universal: the app's own libraries pass through symbols iOS " + target_os + " lacks: "
+                  + "; ".join(f"{k.rsplit('/', 1)[-1]}: {len(v)}" for k, v in gaps.items()))
+    reports, dropped, used, changed = {}, [], set(), {}
+    for i, rel in enumerate(rels):
+        ext = extension_of(rel)
+        if ext and ext in dropped:
+            continue
+        try:
+            r = engine.patch_file(paths[rel], osdb, frameworks, replace, debug=out.debug, app_gaps=gaps)
+        except engine.EngineError as e:
+            if ext:
+                out.debug(f"universal: leaving out {ext}: {rel}: {e}")
+                dropped.append(ext)
+                continue
+            raise Stop(EXIT_UNSUPPORTED, f"Zircon can't patch {rel}: {e}", binary=rel) from e
+        if ext and r["unresolved"]:
+            out.debug(f"universal: leaving out {ext}: {len(r['unresolved'])} imports have no provider on iOS {target_os}, "
+                      f"e.g. {r['unresolved'][0][1]}")
+            dropped.append(ext)
+            continue
+        packs = r.get("parameter_packs") or []
+        if packs and os_tuple(target_os) < (17,):
+            # Defining such a type is not using it (Claude has one and runs on iOS 16), so warn only.
+            out.emit("warning", f"{rel} defines generic types with parameter packs ({', '.join(packs[:3])}"
+                     f"{', …' if len(packs) > 3 else ''}). They need the iOS 17 Swift runtime: the app crashes "
+                     f"if it uses one.", binary=rel, types=packs)
+        reports[rel] = r
+        used |= set(r.get("frameworks", []))
+        changed[f"{root}/{rel}"] = paths[rel]
+        out.debug(f"universal: {rel}: {r['names']} type names rewritten"
+                  f"{' (segment ' + r['segment']['name'] + ')' if r['segment'] else ''}, "
+                  f"{sum(r['retargeted'].values())} imports retargeted, {len(r['unresolved'])} made weak, "
+                  f"{len(r.get('absent_libs', []))} libraries weak-linked")
+        out.progress("Patching binaries", 0.1 + 0.9 * (i + 1) / len(rels))
+    changed = {k: v for k, v in changed.items() if extension_of(k[len(root) + 1:]) not in dropped}
+    # Minimum iOS: the app and the extensions it keeps.
+    plists = {}
+    for info_name in [f"{root}/Info.plist"] + [f"{root}/{e}/Info.plist" for e in
+                                               sorted({extension_of(r) for r in rels if extension_of(r)} - set(dropped))]:
+        info = plistlib.loads(z.read(info_name))
+        if os_tuple(info.get("MinimumOSVersion", "0")) > os_tuple(target_os):
+            info["MinimumOSVersion"] = target_os
+            plist = work / f"plist{len(plists)}.plist"
+            plist.write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
+            plists[info_name] = plist
+    return {"changed": changed, "plists": plists, "entitlements": entitlements, "dropped": dropped,
+            "frameworks": [n for n in names if n in used], "reports": reports, "target_ios": target_os}
+
+
 # ---- reports ---------------------------------------------------------------
 def describe(app: dict, z: zipfile.ZipFile) -> dict:
     profile = find_profile(app["bundle_id"], app["version"]) if app["bundle_id"] else None
@@ -684,6 +836,9 @@ def describe(app: dict, z: zipfile.ZipFile) -> dict:
         report.update(supported=True, mode="profile", profile=profile["file"], profile_id=profile["id"],
                       status=status_label(profile), record=profile.get("record", {}),
                       components=profile["frameworks"], target_ios=profile.get("record", {}).get("target_ios"))
+    elif load_engine() and os_database():
+        # Any decrypted build: the universal engine decides per import while patching.
+        report.update(supported=True, mode="universal", status=AUTO_STATUS, left_out=[], components=[])
     elif app["auto"]:
         report.update(supported=True, mode="auto", status=AUTO_STATUS, components=app["auto"])
     elif app["newer_extensions"]:
@@ -692,6 +847,8 @@ def describe(app: dict, z: zipfile.ZipFile) -> dict:
         report.update(supported=False, reason="This build uses nothing Zircon replaces.")
     names = available_frameworks()
     counts = import_matches(app["libs"], app["imports"], names) if app["imports"] else {}
+    if report.get("mode") == "universal":
+        report["components"] = [n for n in names if counts.get(n)]
     chosen = set(report.get("components", []))
     report["available"] = [{"name": n, "about": ABOUT.get(n, ""), "matches": counts.get(n, 0),
                             "selected": n in chosen} for n in names]
@@ -710,6 +867,8 @@ def summary(r: dict) -> str:
         lines.append(f"Profile: {r['profile']}")
     elif r.get("mode") == "auto":
         lines.append("Mode: automatic (" + ", ".join(r["components"]) + ")")
+    elif r.get("mode") == "universal":
+        lines.append("Mode: universal (every import checked against the target iOS)")
     elif r.get("mode") == "extensions":
         lines.append("Mode: extensions only")
     else:
@@ -796,7 +955,8 @@ def cmd_patch(a, out: Reporter) -> None:
         if not report["supported"]:
             raise Stop(EXIT_UNSUPPORTED, report["reason"], report=report)
         profile = find_profile(app["bundle_id"], app["version"]) if report["mode"] == "profile" else None
-        binaries = (list(profile["binaries"]) if profile else
+        universal = report["mode"] == "universal"
+        binaries = (list(profile["binaries"]) if profile else app_machos(z, app["root"], app["executable"]) if universal else
                     [] if report["mode"] == "extensions" else [app["executable"]])
         dropped = tuple(f"{app['root']}/{e['path']}/" for e in report["left_out"])
         for e in report["left_out"]:
@@ -809,7 +969,7 @@ def cmd_patch(a, out: Reporter) -> None:
         components = [(name, framework_dir(name)) for name in report["components"]]
         out.progress("Checking components", 0.5)
         dest.parent.mkdir(parents=True, exist_ok=True)
-        need = ipa.stat().st_size + sum(z.getinfo(f"{root}/{rel}").file_size for rel in binaries) + (64 << 20)
+        need = ipa.stat().st_size + (2 if universal else 1) * sum(z.getinfo(f"{root}/{rel}").file_size for rel in binaries) + (64 << 20)
         free = shutil.disk_usage(dest.parent).free
         out.debug(f"space: need {need >> 20} MB, free {free >> 20} MB")
         if free < need:
@@ -823,7 +983,7 @@ def cmd_patch(a, out: Reporter) -> None:
         try:
             out.phase("Unpacking")
             changed = {}
-            for i, rel in enumerate(binaries):
+            for i, rel in enumerate([] if universal else binaries):
                 target = work / str(i) / Path(rel).name      # ldid takes the identifier from the file name
                 target.parent.mkdir()
                 with z.open(f"{root}/{rel}") as src, open(target, "wb") as dst:
@@ -839,7 +999,18 @@ def cmd_patch(a, out: Reporter) -> None:
                 out.debug(f"unpacked {p}: {path.stat().st_size} bytes, entitlements {len(entitlements[path])} bytes")
 
             out.phase("Patching binaries")
-            for i, ((name, path), rel) in enumerate(zip(changed.items(), binaries)):
+            engine_reports = None
+            if universal:
+                u = run_universal(z, app, work, ldid, None, out)
+                changed.update(u["changed"])
+                entitlements.update(u["entitlements"])
+                dropped += tuple(f"{root}/{e}/" for e in u["dropped"])
+                components = [(n, framework_dir(n)) for n in u["frameworks"]]
+                report["left_out"] = [{"path": e, "minimum_ios": "a newer iOS (needs symbols nothing provides)"}
+                                      for e in u["dropped"]]
+                engine_reports = u
+                changed.update(u["plists"])
+            for i, ((name, path), rel) in enumerate(zip(changed.items(), [] if universal else binaries)):
                 if profile:
                     patch_binary(path, profile["binaries"][rel], rel)
                 else:
@@ -862,9 +1033,10 @@ def cmd_patch(a, out: Reporter) -> None:
                         out.debug(f"{ext}: minimum iOS lowered to {profile['set_minimum_os']}")
 
             out.phase("Signing")
-            for i, ((name, path), rel) in enumerate(zip(list(changed.items()), binaries)):
-                sign(path, rel, ldid, entitlements[path])
-                out.progress("Signing", (i + 1) / len(binaries))
+            to_sign = [(name, path) for name, path in changed.items() if path in entitlements]
+            for i, (name, path) in enumerate(to_sign):
+                sign(path, name[len(root) + 1:], ldid, entitlements[path])
+                out.progress("Signing", (i + 1) / len(to_sign))
 
             out.phase("Writing copy")
             replaced = tuple(f"{root}/Frameworks/{n}.framework/" for n, _ in components)
@@ -896,7 +1068,22 @@ def cmd_patch(a, out: Reporter) -> None:
             if partial.exists():
                 partial.unlink()
 
-    out.emit("finished", f"Copy created: {shown}", output=shown, mode=report["mode"],
+    if engine_reports:
+        rs = engine_reports["reports"].values()
+        weak = sorted({n for r in rs for _l, n in r["unresolved"]})
+        report["universal"] = {"target_ios": engine_reports["target_ios"], "binaries": len(engine_reports["reports"]),
+                               "names_rewritten": sum(r["names"] for r in rs),
+                               "imports_retargeted": sum(sum(r["retargeted"].values()) for r in rs),
+                               "imports_without_provider": len(weak), "examples": weak[:20],
+                               # Type, protocol and conformance descriptors: a missing one crashes wherever
+                               # the type is used (a missing function only if it is called).
+                               "types_without_provider": sum(1 for n in weak if n.endswith(TYPE_SUFFIXES)),
+                               "parameter_pack_types": sorted({t for r in rs for t in r.get("parameter_packs", [])})}
+        if report["universal"]["parameter_pack_types"] and os_tuple(engine_reports["target_ios"]) < (17,):
+            report["status"] = ("May crash in places: it has Swift parameter-pack types, which need iOS 17. "
+                                + report["status"])
+        out.debug("universal: " + json.dumps(report["universal"]))
+    out.emit("finished", f"Copy created: {shown}", output=shown, mode=report["mode"], universal=report.get("universal"),
              profile=profile["file"] if profile else None, profile_id=profile["id"] if profile else None,
              status=report["status"], left_out=report["left_out"],
              components=[{"name": n, "version": framework_version(p)} for n, p in components])

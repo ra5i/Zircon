@@ -19,7 +19,7 @@ Zircon has one Gemini profile. A patched copy opens in the iOS 16.1 simulator; i
 
 Results:
 
-- Not tested (simulator only): iOS 16.1 simulator, 2026-12-07. Opens to the sign-in screen; the Google sign-in sheet opens and cancels cleanly. Signed-in use not tested. Source: maintainer test.
+- Not tested (simulator only): iOS 16.1 simulator, 2026-12-07. Opens to the sign-in screen; the Google sign-in prompt opens and cancels cleanly, and the app keeps running. Signed-in use not tested. Source: maintainer test.
 
 What the copy gets:
 
@@ -31,7 +31,7 @@ What the copy gets:
 
 Open questions and known issues:
 
-- Earlier Gemini profiles (2026-12-07) crashed on an iPhone 12 Pro Max with iOS 16.1.2 right after launch or sign-in: first a Swift type name kept an Objective-C protocol reference iOS 16 cannot resolve, then the fix for it also overwrote bytes that only looked like references (79 type names and 9 exception-table entries). This profile only rewrites references found by record layout and refuses any other byte change; it has not been re-tested on a phone yet.
+- Earlier Gemini profiles (2026-12-07) crashed on an iPhone 12 Pro Max with iOS 16.1.2: first a Swift type name kept an Objective-C protocol reference iOS 16 cannot resolve; then the fix for it overwrote bytes that only looked like references; then, after sign-in, a stack overflow in Zircon's SwiftUI hover-effect stand-in (fixed in Zircon Libraries 0.0.4). This profile also rewrites the type names key paths and witness tables refer to (16 key-path names in the app, 64 names in two extensions were missed before) and refuses any other byte change. It has not been re-tested on a phone yet.
 - The home screen widgets (GeminiWidgets) are left out: they use iOS 17 interactive widgets, which iOS 16 cannot run.
 - Not yet run on a phone. Signed-in use is not tested.
 <!-- compat:end -->

@@ -71,7 +71,9 @@ extension CustomHoverEffect where Self == AutomaticHoverEffect {
 struct ZRHoverEffectModifier: ViewModifier {
     let isEnabled: Bool
     @ViewBuilder func body(content: Content) -> some View {
-        if isEnabled { content.hoverEffect(.automatic) } else { content }
+        // HoverEffect.automatic names iOS 16's own hoverEffect(_:); a bare .automatic would resolve to
+        // this module's CustomHoverEffect overload and nest this modifier forever (stack overflow).
+        if isEnabled { content.hoverEffect(HoverEffect.automatic) } else { content }
     }
 }
 
