@@ -136,6 +136,18 @@ extension UITraitCollection {
     public subscript<T: UITraitDefinition>(trait: T.Type) -> T.Value {
         zrValue(self, trait)
     }
+    public subscript<T: UITraitDefinition>(trait: T.Type) -> T.Value where T.Value: RawRepresentable {
+        zrValue(self, trait)
+    }
+    public subscript<T: UITraitDefinition>(trait: T.Type) -> Bool where T.Value == Bool {
+        zrValue(self, trait)
+    }
+    public subscript<T: UITraitDefinition>(trait: T.Type) -> CGFloat where T.Value == CGFloat {
+        zrValue(self, trait)
+    }
+    public subscript<T: UITraitDefinition>(trait: T.Type) -> CGFloat? where T.Value == CGFloat? {
+        zrValue(self, trait)
+    }
 
     public func modifyingTraits(_ mutations: (inout UIMutableTraits) -> Void) -> UITraitCollection {
         var builder: UIMutableTraits = ZRTraitBuilder()
@@ -151,6 +163,10 @@ public protocol UIMutableTraits {
     subscript<T: UITraitDefinition>(trait: T.Type) -> T.Value
         where T.Value: RawRepresentable, T.Value.RawValue == Int { get set }
     subscript<T: UITraitDefinition>(trait: T.Type) -> T.Value { get set }
+    subscript<T: UITraitDefinition>(trait: T.Type) -> T.Value where T.Value: RawRepresentable { get set }
+    subscript<T: UITraitDefinition>(trait: T.Type) -> Bool where T.Value == Bool { get set }
+    subscript<T: UITraitDefinition>(trait: T.Type) -> CGFloat where T.Value == CGFloat { get set }
+    subscript<T: UITraitDefinition>(trait: T.Type) -> CGFloat? where T.Value == CGFloat? { get set }
 }
 
 extension UIMutableTraits {
@@ -186,6 +202,18 @@ struct ZRTraitBuilder: UIMutableTraits {
     subscript<T: UITraitDefinition>(trait: T.Type) -> T.Value {
         get { self[generic: trait] } set { self[generic: trait] = newValue }
     }
+    public subscript<T: UITraitDefinition>(trait: T.Type) -> T.Value where T.Value: RawRepresentable {
+        get { self[generic: trait] } set { self[generic: trait] = newValue }
+    }
+    public subscript<T: UITraitDefinition>(trait: T.Type) -> Bool where T.Value == Bool {
+        get { self[generic: trait] } set { self[generic: trait] = newValue }
+    }
+    public subscript<T: UITraitDefinition>(trait: T.Type) -> CGFloat where T.Value == CGFloat {
+        get { self[generic: trait] } set { self[generic: trait] = newValue }
+    }
+    public subscript<T: UITraitDefinition>(trait: T.Type) -> CGFloat? where T.Value == CGFloat? {
+        get { self[generic: trait] } set { self[generic: trait] = newValue }
+    }
     subscript<T: UITraitDefinition>(generic trait: T.Type) -> T.Value {
         get {
             let (k, c) = zrKey(trait)
@@ -208,6 +236,18 @@ public struct UITraitOverrides: UIMutableTraits {
     public subscript<T: UITraitDefinition>(trait: T.Type) -> T.Value {
         get { self[generic: trait] } nonmutating set { self[generic: trait] = newValue }
     }
+    public subscript<T: UITraitDefinition>(trait: T.Type) -> T.Value where T.Value: RawRepresentable {
+        get { self[generic: trait] } nonmutating set { self[generic: trait] = newValue }
+    }
+    public subscript<T: UITraitDefinition>(trait: T.Type) -> Bool where T.Value == Bool {
+        get { self[generic: trait] } nonmutating set { self[generic: trait] = newValue }
+    }
+    public subscript<T: UITraitDefinition>(trait: T.Type) -> CGFloat where T.Value == CGFloat {
+        get { self[generic: trait] } nonmutating set { self[generic: trait] = newValue }
+    }
+    public subscript<T: UITraitDefinition>(trait: T.Type) -> CGFloat? where T.Value == CGFloat? {
+        get { self[generic: trait] } nonmutating set { self[generic: trait] = newValue }
+    }
     subscript<T: UITraitDefinition>(generic trait: T.Type) -> T.Value {
         get {
             let (k, c) = zrKey(trait)
@@ -221,6 +261,15 @@ public struct UITraitOverrides: UIMutableTraits {
     public func remove<T: UITraitDefinition>(_ trait: T.Type) {
         let (k, c) = zrKey(trait); zrOverridesSet(storage, k as NSString, c, nil)
     }
+    // The iOS 18 SDK takes the trait as an existential.
+    public func contains(_ trait: UITraitDefinition.Type) -> Bool {
+        func open<T: UITraitDefinition>(_ t: T.Type) -> Bool { contains(t) }
+        return open(trait)
+    }
+    public func remove(_ trait: UITraitDefinition.Type) {
+        func open<T: UITraitDefinition>(_ t: T.Type) { remove(t) }
+        open(trait)
+    }
 }
 
 extension UIView {
@@ -230,6 +279,9 @@ extension UIViewController {
     public var traitOverrides: UITraitOverrides { get { UITraitOverrides(self) } set {} }
 }
 extension UIPresentationController {
+    public var traitOverrides: UITraitOverrides { get { UITraitOverrides(self) } set {} }
+}
+extension UIWindowScene {
     public var traitOverrides: UITraitOverrides { get { UITraitOverrides(self) } set {} }
 }
 

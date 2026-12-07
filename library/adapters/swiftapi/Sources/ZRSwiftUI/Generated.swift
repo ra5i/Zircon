@@ -182,7 +182,7 @@ public struct SensoryFeedback: Equatable {
 public struct AnimationContext<Value> where Value : VectorArithmetic {
     public init(_zr: ()) {}
     // usr: s:7SwiftUI16AnimationContextV5stateAA0C5StateVyxGvp
-    public var state: AnimationState<Value> { get { AnimationState(_zr: ()) } }
+    public var state: AnimationState<Value> { get { AnimationState(_zr: ()) } set { } }
 }
 
 // usr: s:7SwiftUI16ScrollAnchorRoleV
@@ -326,7 +326,7 @@ public struct AnimationCompletionCriteria: Equatable, Hashable {
 public struct AutomaticPresentationSizing {
     public init(_zr: ()) {}
     // usr: s:7SwiftUI27AutomaticPresentationSizingV12proposedSize3for7contextAA012ProposedViewG0VAA0dE4RootV_AA0dE7ContextVtF
-    public func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize { zrUnavailable("AutomaticPresentationSizing.proposedSize(for:context:)") }
+    public func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize { .unspecified }
 }
 
 // usr: s:7SwiftUI28ContainerBackgroundPlacementV
@@ -495,7 +495,6 @@ extension CoordinateSpaceProtocol {
     // usr: s:7SwiftUI23CoordinateSpaceProtocolPA2A05LocalcD0VRszrlE5localAEvpZ
     public static var local: LocalCoordinateSpace { get { zrUnavailable("CoordinateSpaceProtocol.local") } }
     // usr: s:7SwiftUI23CoordinateSpaceProtocolPA2A05NamedcD0VRszrlE10scrollViewAEvpZ
-    public static var scrollView: NamedCoordinateSpace { get { zrUnavailable("CoordinateSpaceProtocol.scrollView") } }
     // usr: s:7SwiftUI23CoordinateSpaceProtocolPA2A05NamedcD0VRszrlE5namedyAEqd__SHRd__lFZ
     public static func named(_ name: some Hashable) -> NamedCoordinateSpace { zrUnavailable("CoordinateSpaceProtocol.named(_:)") }
     // usr: s:7SwiftUI23CoordinateSpaceProtocolPA2A06GlobalcD0VRszrlE6globalAEvpZ
@@ -506,7 +505,6 @@ extension CustomHoverEffect {
     // usr: s:7SwiftUI17CustomHoverEffectPA2A09AutomaticdE0VRszrlE9automaticAEvpZ
     public static var automatic: AutomaticHoverEffect { get { zrUnavailable("CustomHoverEffect.automatic") } }
     // usr: s:7SwiftUI17CustomHoverEffectPA2A09HighlightdE0VRszrlE9highlightAEvpZ
-    public static var highlight: HighlightHoverEffect { get { HighlightHoverEffect(_zr: ()) } }
 }
 
 extension EnvironmentValues {
@@ -562,13 +560,9 @@ extension PresentationSizing {
     // usr: s:7SwiftUI18PresentationSizingP12proposedSize3for7contextAA012ProposedViewF0VAA0cD4RootV_AA0cD7ContextVtF
     public func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize { zrUnavailable("PresentationSizing.proposedSize(for:context:)") }
     // usr: s:7SwiftUI18PresentationSizingPA2A04FormcD0VRszrlE4formAEvpZ
-    public static var form: FormPresentationSizing { get { zrUnavailable("PresentationSizing.form") } }
     // usr: s:7SwiftUI18PresentationSizingPA2A04PagecD0VRszrlE4pageAEvpZ
-    public static var page: PagePresentationSizing { get { zrUnavailable("PresentationSizing.page") } }
     // usr: s:7SwiftUI18PresentationSizingPA2A06FittedcD0VRszrlE6fittedAEvpZ
-    public static var fitted: FittedPresentationSizing { get { zrUnavailable("PresentationSizing.fitted") } }
     // usr: s:7SwiftUI18PresentationSizingPA2A09AutomaticcD0VRszrlE9automaticAEvpZ
-    public static var automatic: AutomaticPresentationSizing { get { AutomaticPresentationSizing(_zr: ()) } }
     // usr: s:7SwiftUI18PresentationSizingPAAE6fitted10horizontal8verticalQrSb_SbtF
     public func fitted(horizontal: Bool, vertical: Bool) -> some PresentationSizing { self }
 }

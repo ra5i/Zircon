@@ -228,6 +228,13 @@ def framework_rows() -> list[tuple[str, str, str]]:
     return sorted(rows)
 
 
+def lib_changes() -> list[str]:
+    """Bullet lines of the newest section of library/CHANGES.md."""
+    text = (REPO / "library" / "CHANGES.md").read_text()
+    section = text.split("\n## ", 2)[1] if "\n## " in text else ""
+    return [line[2:].strip() for line in section.splitlines() if line.startswith("- ")]
+
+
 def lib_depiction_json() -> dict:
     fws = "\n".join(f"- **{n}** {v}: {a}" for n, v, a in framework_rows())
     views = [
@@ -238,7 +245,10 @@ def lib_depiction_json() -> dict:
         {"class": "DepictionTableButtonView", "title": "Source code", "action": GITHUB},
     ]
     return {"minVersion": "0.1", "class": "DepictionTabView", "headerImage": "", "tintColor": "#111214",
-            "tabs": [{"tabname": "Details", "class": "DepictionStackView", "views": views}]}
+            "tabs": [{"tabname": "Details", "class": "DepictionStackView", "views": views},
+                     {"tabname": "Changes", "class": "DepictionStackView", "views": [
+                         {"class": "DepictionMarkdownView",
+                          "markdown": f"**{LIB_VERSION}**\n\n" + "\n".join(f"- {c}" for c in lib_changes())}]}]}
 
 
 def lib_depiction_html(tweak_html: str) -> str:
@@ -246,7 +256,9 @@ def lib_depiction_html(tweak_html: str) -> str:
     fws = "".join(f'<li class="app"><h3>{e(n)}</h3><div class="builds"><span class="v">{e(v)}</span> {e(a)}</div></li>'
                   for n, v, a in framework_rows())
     start, end = tweak_html.index("<body>") + len("<body>"), tweak_html.index("<h2>Supported apps</h2>")
-    body = f"\n<p>{e(LIB_ABOUT)}</p>\n<h2>Frameworks in {e(LIB_VERSION)}</h2>\n<ul>{fws}</ul>\n"
+    changes = "".join(f"<li>{e(c)}</li>" for c in lib_changes())
+    body = (f"\n<p>{e(LIB_ABOUT)}</p>\n<h2>Changes in {e(LIB_VERSION)}</h2>\n<ul>{changes}</ul>\n"
+            f"<h2>Frameworks in {e(LIB_VERSION)}</h2>\n<ul>{fws}</ul>\n")
     return (tweak_html[:start] + body + tweak_html[end:]).replace(
         f"<title>Zircon {VERSION}</title>", f"<title>Zircon Libraries {LIB_VERSION}</title>").replace(
         f"<h2>Changes in {VERSION}</h2>", f"<h2>Zircon {VERSION} changes</h2>")

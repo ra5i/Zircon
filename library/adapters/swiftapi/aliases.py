@@ -73,6 +73,13 @@ def main():
         alt = re.sub(r"^((?:async function pointer to )?(?:static )?)(\w+)\.", r"\1(extension in \2):\2.", dm, count=1)
         if dm not in ours_dm and alt in ours_dm:
             dm = alt
+        # A member Apple declares with a `where` clause on the member itself
+        # ("M.Type.f< where B == X>(...)") is ours in a constrained extension
+        # ("(extension in M):M.Type< where B == X>.f(...)").
+        alt2 = re.sub(r"^((?:async function pointer to )?(?:static )?)(\w+)\.([\w.]+)\.(\w+)(< where [^>]*>)\(",
+                      r"\1(extension in \2):\2.\3\5.\4(", dm, count=1)
+        if dm not in ours_dm and alt2 in ours_dm:
+            dm = alt2
         # A class method's dispatch thunk has the method's calling convention:
         # an extension method implementing it can stand in for the thunk.
         m = re.match(r"^(async function pointer to )?dispatch thunk of (.*)$", dm)
