@@ -24,6 +24,7 @@ import json
 import mmap
 import os
 import plistlib
+import re
 import shutil
 import signal
 import stat
@@ -501,6 +502,30 @@ def read_app_info(z: zipfile.ZipFile) -> dict:
             "libs": libs, "imports": imports}
 
 
+def os_tuple(v) -> tuple:
+    try:
+        return tuple(int(x) for x in str(v).split("."))
+    except ValueError:
+        return (0,)
+
+
+def newer_extensions(z: zipfile.ZipFile, root: str, minimum: str | None) -> list[dict]:
+    """App extensions (PlugIns/, Extensions/) that ask for a newer iOS than the app itself. iOS refuses to
+    install an app when one of its extensions needs a newer system, so the copy leaves them out."""
+    out = []
+    for name in z.namelist():
+        m = re.fullmatch(re.escape(root) + r"/(PlugIns|Extensions)/([^/]+\.appex)/Info\.plist", name)
+        if not m:
+            continue
+        try:
+            ext_min = plistlib.loads(z.read(name)).get("MinimumOSVersion")
+        except plistlib.InvalidFileException:
+            continue
+        if ext_min and minimum and os_tuple(ext_min) > os_tuple(minimum):
+            out.append({"path": f"{m.group(1)}/{m.group(2)}", "minimum_ios": ext_min})
+    return sorted(out, key=lambda e: e["path"])
+
+
 def binary_sha256(z: zipfile.ZipFile, app: dict) -> str | None:
     if not app["codesig"]:
         return None
@@ -586,6 +611,9 @@ def check_copy(out: Path, executable: str, frameworks: list[str], changed: dict[
 def describe(app: dict, z: zipfile.ZipFile) -> dict:
     profile = find_profile(app["bundle_id"], app["version"]) if app["bundle_id"] else None
     report = {k: app[k] for k in ("name", "bundle_id", "version", "build", "minimum_ios", "encrypted")}
+    minimum = (profile or {}).get("set_minimum_os") or app["minimum_ios"]
+    app["newer_extensions"] = newer_extensions(z, app["root"], minimum)
+    report["left_out"] = app["newer_extensions"]
     report["binary_sha256"] = binary_sha256(z, app) if profile and app["binary_ok"] else None
     spec = profile["binaries"].get(app["executable"]) if profile else None
     if app["encrypted"]:
@@ -598,6 +626,8 @@ def describe(app: dict, z: zipfile.ZipFile) -> dict:
                       components=profile["frameworks"], target_ios=profile.get("record", {}).get("target_ios"))
     elif app["auto"]:
         report.update(supported=True, mode="auto", status=AUTO_STATUS, components=app["auto"])
+    elif app["newer_extensions"]:
+        report.update(supported=True, mode="extensions", status=AUTO_STATUS, components=[])
     else:
         report.update(supported=False, reason="This build uses nothing Zircon replaces.")
     names = available_frameworks()
@@ -620,8 +650,12 @@ def summary(r: dict) -> str:
         lines.append(f"Profile: {r['profile']}")
     elif r.get("mode") == "auto":
         lines.append("Mode: automatic (" + ", ".join(r["components"]) + ")")
+    elif r.get("mode") == "extensions":
+        lines.append("Mode: extensions only")
     else:
         lines.append(f"Result: {r['reason']}")
+    for e in r.get("left_out") or []:
+        lines.append(f"Left out: {e['path']} (needs iOS {e['minimum_ios']})")
     return "\n".join(lines)
 
 
@@ -700,7 +734,11 @@ def cmd_patch(a, out: Reporter) -> None:
         if not report["supported"]:
             raise Stop(EXIT_UNSUPPORTED, report["reason"], report=report)
         profile = find_profile(app["bundle_id"], app["version"]) if report["mode"] == "profile" else None
-        binaries = list(profile["binaries"]) if profile else [app["executable"]]
+        binaries = (list(profile["binaries"]) if profile else
+                    [] if report["mode"] == "extensions" else [app["executable"]])
+        dropped = tuple(f"{app['root']}/{e['path']}/" for e in report["left_out"])
+        for e in report["left_out"]:
+            out.debug(f"leaving out {e['path']}: needs iOS {e['minimum_ios']}")
         root = app["root"]
         out.debug(f"app {app['bundle_id']} {app['version']} mode {report['mode']}; binaries {binaries}; "
                   f"components {report['components']}")
@@ -768,7 +806,7 @@ def cmd_patch(a, out: Reporter) -> None:
                         # Changed executables are stored, not deflated: compressing a 400 MB binary takes
                         # minutes on a phone, and TrollStore unpacks either form.
                         dst.write(changed[info.filename], info.filename, compress_type=zipfile.ZIP_STORED)
-                    elif not info.filename.startswith(replaced):
+                    elif not info.filename.startswith(replaced + dropped):
                         copy_raw(z, info, dst)
                     done += info.compress_size
                     out.progress("Writing copy", done / total)
@@ -789,7 +827,7 @@ def cmd_patch(a, out: Reporter) -> None:
 
     out.emit("finished", f"Copy created: {shown}", output=shown, mode=report["mode"],
              profile=profile["file"] if profile else None, profile_id=profile["id"] if profile else None,
-             status=report["status"],
+             status=report["status"], left_out=report["left_out"],
              components=[{"name": n, "version": framework_version(p)} for n, p in components])
 
 

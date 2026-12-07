@@ -193,3 +193,21 @@ class ExportTrieTest(unittest.TestCase):
             out = subprocess.run(["xcrun", "dyld_info", "-exports", str(binary)], capture_output=True, text=True).stdout
             expected = {line.split()[1] for line in out.splitlines() if line.strip().startswith("0x")}
             self.assertEqual(z.export_names(binary.read_bytes()), expected, name)
+
+
+class NewerExtensions(unittest.TestCase):
+    def test_extensions_needing_a_newer_ios_are_listed(self):
+        import io
+        import plistlib
+        from importlib.machinery import SourceFileLoader
+        z = SourceFileLoader("zircon_patcher_ne", str(PATCHER)).load_module()
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as f:
+            f.writestr("Payload/A.app/Info.plist", plistlib.dumps({"MinimumOSVersion": "16.0"}))
+            f.writestr("Payload/A.app/PlugIns/W.appex/Info.plist", plistlib.dumps({"MinimumOSVersion": "17.0"}))
+            f.writestr("Payload/A.app/PlugIns/S.appex/Info.plist", plistlib.dumps({"MinimumOSVersion": "16.0"}))
+            f.writestr("Payload/A.app/Extensions/M.appex/Info.plist", plistlib.dumps({"MinimumOSVersion": "26.1"}))
+        with zipfile.ZipFile(buf) as f:
+            got = z.newer_extensions(f, "Payload/A.app", "16.0")
+        self.assertEqual([e["path"] for e in got], ["Extensions/M.appex", "PlugIns/W.appex"])
+        self.assertEqual(z.os_tuple("16.10") > z.os_tuple("16.9"), True)

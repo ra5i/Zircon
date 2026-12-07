@@ -250,10 +250,10 @@ def images_in(zf: zipfile.ZipFile, root: str, executable: str):
     yield f"{root}/{executable}", "main"
     for n in sorted(names):
         rel = n[len(root) + 1:]
-        m = re.fullmatch(r"PlugIns/([^/]+)\.appex/Info\.plist", rel)
+        m = re.fullmatch(r"(PlugIns|Extensions)/([^/]+)\.appex/Info\.plist", rel)
         if m:
             info = z.plistlib.loads(zf.read(n))
-            exe = f"{root}/PlugIns/{m.group(1)}.appex/{info.get('CFBundleExecutable', m.group(1))}"
+            exe = f"{root}/{m.group(1)}/{m.group(2)}.appex/{info.get('CFBundleExecutable', m.group(2))}"
             if exe in names:
                 yield exe, "appex"
         m = re.fullmatch(r"Frameworks/([^/]+)\.framework/([^/]+)", rel)
