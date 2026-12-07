@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import struct
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -99,18 +100,66 @@ def strong_dylibs(binary: Path) -> list[str]:
     return out
 
 
-def apply(src: Path, dst: Path, mdir: Path, groups, linked_absent, weak_left) -> list[dict]:
+# Header bytes kept free after the import edits, for later steps that add a
+# load command (objc_symref_downgrade's __ZRNAMES segment needs 72).
+HEADER_RESERVE = 128
+
+
+def _cmdsize(install_name: str) -> int:
+    return (24 + len(install_name.encode()) + 1 + 7) & ~7
+
+
+def assign_slots(binary: Path, groups, absent: set[str], weak_left, exports: dict[str, set[str]]) -> dict[str, tuple[str, frozenset]]:
+    """When the header padding cannot hold every new load command, reuse the
+    commands of libraries the target OS lacks whose imports all move elsewhere.
+    A slot that keeps weak imports goes only to a ZIRCON framework exporting none
+    of them (they stay NULL, as on a weak-linked absent library). Biggest new
+    commands take the smallest slot that fits. Returns target -> (slot, allowed)."""
+    data = binary.read_bytes()
+    libs = rt._dylib_names(data)
+    need = sorted({t for (_, t) in groups if t not in libs}, key=lambda t: (-_cmdsize(t), t))
+    _, _, _, _, _, sizeofcmds, _, _ = struct.unpack_from("<IiiIIIII", data, 0)
+    free = rt._first_section_offset(data) - 32 - sizeofcmds
+    if sum(_cmdsize(t) for t in need) + HEADER_RESERVE <= free:
+        return {}
+    sizes, k = {}, 0
+    for off, cmd, size in rt._cmds(data):
+        if cmd in rt.DYLIB_CMDS:
+            name = libs[k]; k += 1
+            if name in absent and cmd in (rt.LC_LOAD_DYLIB, rt.LC_LOAD_WEAK_DYLIB):
+                sizes[name] = size
+    out = {}
+    for t in need:
+        fits = [(sz, lib) for lib, sz in sizes.items() if 24 + len(t.encode()) + 1 <= sz
+                and (not weak_left.get(lib) or (t in exports and not set(weak_left[lib]) & exports[t]))]
+        if fits:
+            sz, lib = min(fits)
+            out[t] = (lib, frozenset(weak_left.get(lib, ())))
+            del sizes[lib]
+    return out
+
+
+def apply(src: Path, dst: Path, mdir: Path, groups, linked_absent, weak_left, slots=None) -> list[dict]:
     mdir.mkdir(parents=True, exist_ok=True)
     steps, cur, n = [], src, 0
     tmp = dst.with_suffix(".step")
-    for (lib, tgt), syms in sorted(groups.items()):
+    slots = slots or {}
+    reused = {lib for lib, _ in slots.values()}
+    done = set()
+    # Empty the reused libraries first, so their slots are free when a target takes one.
+    order = sorted(groups.items(), key=lambda kv: (kv[0][0] not in reused, kv[0]))
+    for (lib, tgt), syms in order:
         n += 1; nxt = Path(f"{tmp}{n}")
-        r = rt.edit(cur, nxt, sorted(set(syms)), lib, "retarget", tgt)
+        slot, allowed = slots.get(tgt, (None, frozenset())) if tgt not in done else (None, frozenset())
+        done.add(tgt)
+        r = rt.edit(cur, nxt, sorted(set(syms)), lib, "retarget", tgt, slot=slot, slot_allowed=allowed)
         (mdir / f"{n:02d}-retarget-{lib.rsplit('/', 1)[-1]}-to-{tgt.rsplit('/', 1)[-1]}.json").write_text(json.dumps(r, indent=1))
         steps.append({"step": n, "retarget": len(set(syms)), "from": lib, "to": tgt})
         if cur != src: cur.unlink()
         cur = nxt
     for lib in linked_absent:
+        if lib in reused:
+            continue
         if weak_left.get(lib):
             n += 1; nxt = Path(f"{tmp}{n}")
             r = rt.edit(cur, nxt, sorted(set(weak_left[lib])), lib, "weak")
@@ -149,7 +198,9 @@ def main(argv=None) -> int:
             print(f"NO PROVIDER\t{lib}\t{sym}")
         print(f"{len(unresolved)} strong imports have no provider; nothing written")
         return 1
-    steps = apply(Path(a.src), Path(a.dst), Path(a.manifest_dir), groups, linked_absent, weak_left)
+    ours = dict(exports_of(f) for f in fws)
+    slots = assign_slots(Path(a.src), groups, absent, weak_left, ours)
+    steps = apply(Path(a.src), Path(a.dst), Path(a.manifest_dir), groups, linked_absent, weak_left, slots)
     for s in steps:
         print(s)
     r = verify(Path(a.dst), Path(a.tbd), absent, Path(a.reexports), fws)

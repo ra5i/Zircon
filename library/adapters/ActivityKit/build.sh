@@ -27,6 +27,15 @@ ALIASES=(
   "_${C}5statexvg"                                                                                       '_$s11ActivityKit0A7ContentV5statexvg'
   "_${C}Mn"                                                                                              '_$s11ActivityKit0A7ContentVMn'
   "_${C}Ma"                                                                                              '_$s11ActivityKit0A7ContentVMa'
+  # Activity.contentUpdates / ContentUpdates (iOS 16.2), used by Gemini
+  '_$s11ActivityKit0A0C06ZirconaB6CompatE01_C14ContentUpdatesV17makeAsyncIteratorAF0I0Vyx__GyF'  '_$s11ActivityKit0A0C14ContentUpdatesV17makeAsyncIteratorAE0G0Vyx__GyF'
+  '_$s11ActivityKit0A0C06ZirconaB6CompatE01_C14ContentUpdatesV8IteratorVMn'                      '_$s11ActivityKit0A0C14ContentUpdatesV8IteratorVMn'
+  '_$s11ActivityKit0A0C06ZirconaB6CompatE01_C14ContentUpdatesV8IteratorVyx__GScIADMc'            '_$s11ActivityKit0A0C14ContentUpdatesV8IteratorVyx__GScIAAMc'
+  '_$s11ActivityKit0A0C06ZirconaB6CompatE01_C14ContentUpdatesVMn'                                '_$s11ActivityKit0A0C14ContentUpdatesVMn'
+  "_${M}22_zircon_contentUpdatesAcDE01_c7ContentG0Vyx_Gvg"  '_$s11ActivityKit0A0C14contentUpdatesAC07ContentD0Vyx_GvgTj'
+  # Activity.pushToStartToken / pushToStartTokenUpdates (iOS 17.2), used by Gemini
+  "_${M}24_zircon_pushToStartToken10Foundation4DataVSgvgZ"  '_$s11ActivityKit0A0C16pushToStartToken10Foundation4DataVSgvgZ'
+  "_${M}31_zircon_pushToStartTokenUpdatesAC04PushiJ0Vyx_GvgZ"  '_$s11ActivityKit0A0C23pushToStartTokenUpdatesAC04PushfG0Vyx_GvgZ'
 )
 LINK=()
 for ((i=1; i<=${#ALIASES[@]}; i+=2)); do LINK+=(-Xlinker -alias -Xlinker "${ALIASES[i]}" -Xlinker "${ALIASES[i+1]}"); done

@@ -215,7 +215,9 @@ def downgrade(src: Path, dst: Path) -> dict:
     text = img.b.get_segment("__TEXT")
     end_used = max(s.virtual_address + s.size for s in text.sections)
     free_va, free_end = (end_used + 3) & ~3, text.virtual_address + text.file_size
-    need = sum(sum(len(it[1]) if it[0] == "b" else 5 for it in new) + 1 for _, _, new in rewrites)
+    # +1 per name: each starts 2-byte aligned, because witness tables point at
+    # associated-type names with bit 0 set as a tag (the name address must be even).
+    need = sum(sum(len(it[1]) if it[0] == "b" else 5 for it in new) + 2 for _, _, new in rewrites)
     segment_added = None
     if free_va + need > free_end:
         # Not enough padding: add a read-only segment __ZRNAMES before
@@ -240,6 +242,7 @@ def downgrade(src: Path, dst: Path) -> dict:
     placed = {}                                     # old_va -> (new_va, old_len, new_len)
     cur = free_va
     for old, old_len, new in rewrites:
+        cur = (cur + 1) & ~1
         pos, out = cur, bytearray()
         for it in new:
             if it[0] == "b":
@@ -282,6 +285,28 @@ def downgrade(src: Path, dst: Path) -> dict:
                 struct.pack_into("<i", img.raw, o + 4, new_len if nxt > 0 else -new_len)
                 e["length"] = [nxt, new_len if nxt > 0 else -new_len]
             edits.append(e)
+    # Absolute references: chained rebases (DYLD_CHAINED_PTR_64_OFFSET / _64) to a
+    # name, as witness tables hold for associated types, tagged by +1. Rebases
+    # are 8-byte aligned words outside __TEXT/__LINKEDIT with the bind bit clear.
+    base = img.b.imagebase
+    olds = set(placed)
+    for seg in img.b.segments:
+        if seg.name in ("__TEXT", "__LINKEDIT", "__PAGEZERO", "__ZRNAMES") or seg.file_size == 0:
+            continue
+        o, n = seg.file_offset, seg.file_size // 8
+        words = np.frombuffer(bytes(img.raw[o:o + 8 * n]), dtype="<u8")
+        rebase = (words >> np.uint64(63)) == 0
+        tgt = (words & np.uint64(0xFFFFFFFFF)).astype(np.int64)
+        tgt = np.where(tgt < base, tgt + base, tgt)
+        cand = rebase & (np.isin(tgt, keys) | np.isin(tgt - 1, keys)) & ((words >> np.uint64(36)) & np.uint64(0xFF) == 0)
+        for k in np.nonzero(cand)[0].tolist():
+            w = int(words[k]); t = int(tgt[k]); tag = 0 if t in olds else 1
+            new_t = placed[t - tag][0] + tag
+            enc = new_t - base if (w & 0xFFFFFFFFF) < base else new_t
+            nw = (w & ~0xFFFFFFFFF) | enc
+            struct.pack_into("<Q", img.raw, o + 8 * k, nw)
+            edits.append({"abs_ref": hex(seg.virtual_address + 8 * k), "old": hex(t), "new": hex(new_t),
+                          "before": f"{w:#018x}", "after": f"{nw:#018x}"})
     dst.write_bytes(img.raw)
     return {"rewritten": len(placed), "unreferenced": unreferenced, "segment_added": segment_added, "bytes_used": cur - free_va, "free_bytes": free_end - free_va,
             "references": len(edits), "edits": edits,

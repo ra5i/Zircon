@@ -11,7 +11,7 @@ esac
 O=build/$V/ZirconLibcxxCompat.framework; rm -rf build/$V; mkdir -p $O
 xcrun clang -target $T -isysroot $S -O2 -fvisibility=hidden -dynamiclib \
   -install_name @rpath/ZirconLibcxxCompat.framework/ZirconLibcxxCompat \
-  -o $O/ZirconLibcxxCompat Sources/verbose_abort.c
+  -o $O/ZirconLibcxxCompat Sources/*.c
 cat > $O/Info.plist <<PL
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

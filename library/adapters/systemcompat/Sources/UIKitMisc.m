@@ -117,6 +117,17 @@ static void zr_stopScrollingAndZooming(UIScrollView *self, SEL _cmd) {
     [self setContentOffset:self.contentOffset animated:NO];
     if (self.zooming) [self setZoomScale:self.zoomScale animated:NO];
 }
+// UIScrollView.contentAlignmentPoint (iOS 17.4): where content smaller than the view
+// sits. iOS 16 always places it at the top-left, which is the default (0,0); the value
+// is stored so the getter returns what was set.
+static const void *kZRContentAlignmentPoint = &kZRContentAlignmentPoint;
+static CGPoint zr_contentAlignmentPoint(UIScrollView *self, SEL _cmd) {
+    NSValue *v = objc_getAssociatedObject(self, kZRContentAlignmentPoint);
+    return v ? v.CGPointValue : CGPointZero;
+}
+static void zr_setContentAlignmentPoint(UIScrollView *self, SEL _cmd, CGPoint p) {
+    objc_setAssociatedObject(self, kZRContentAlignmentPoint, [NSValue valueWithCGPoint:p], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
 static void zr_setSymbolImageWithTransition(UIImageView *self, SEL _cmd, UIImage *image, id transition) { self.image = image; }
 
 __attribute__((constructor)) static void zr_install_uikit_misc(void) {
@@ -127,6 +138,8 @@ __attribute__((constructor)) static void zr_install_uikit_misc(void) {
         zr_add_if_missing([UITabBarController class], @selector(setTabBarHidden:animated:), (IMP)zr_setTabBarHidden, "v@:BB");
         zr_add_if_missing([UITabBarController class], @selector(isTabBarHidden), (IMP)zr_isTabBarHidden, "B@:");
         zr_add_if_missing([UIScrollView class], @selector(stopScrollingAndZooming), (IMP)zr_stopScrollingAndZooming, "v@:");
+        zr_add_if_missing([UIScrollView class], @selector(contentAlignmentPoint), (IMP)zr_contentAlignmentPoint, "{CGPoint=dd}@:");
+        zr_add_if_missing([UIScrollView class], @selector(setContentAlignmentPoint:), (IMP)zr_setContentAlignmentPoint, "v@:{CGPoint=dd}");
         zr_add_if_missing([UIImageView class], @selector(setSymbolImage:withContentTransition:), (IMP)zr_setSymbolImageWithTransition, "v@:@@");
     }
 }

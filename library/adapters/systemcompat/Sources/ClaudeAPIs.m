@@ -11,6 +11,8 @@
 ZR_HK(CyclingCadence) ZR_HK(CyclingFunctionalThresholdPower) ZR_HK(CyclingPower) ZR_HK(CyclingSpeed)
 ZR_HK(DistanceCrossCountrySkiing) ZR_HK(DistancePaddleSports) ZR_HK(DistanceRowing) ZR_HK(DistanceSkatingSports)
 ZR_HK(EstimatedWorkoutEffortScore) ZR_HK(PhysicalEffort) ZR_HK(TimeInDaylight) ZR_HK(WorkoutEffortScore)
+// Gemini 1.2026
+ZR_HK(CrossCountrySkiingSpeed) ZR_HK(PaddleSportsSpeed) ZR_HK(RowingSpeed)
 
 #pragma mark - ASWebAuthenticationSessionCallback (iOS 17.4)
 

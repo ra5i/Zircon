@@ -53,6 +53,25 @@ class T(unittest.TestCase):
         libs = subprocess.check_output(["otool", "-L", str(b)], text=True)
         self.assertEqual(libs.count("@rpath/Fake.framework/Fake"), 1)
 
+    def test_slot_reuse(self):
+        # Empty CoreFoundation's load command, then load another library in its place.
+        a, b = self.tmp / "slot1", self.tmp / "slot2"
+        edit(self.tmp / "a", a, ["_CFRelease", "_CFStringCreateWithCString"], CF, "retarget", "@rpath/Fake.framework/Fake")
+        cf_ord = [n for n in subprocess.check_output(["otool", "-L", str(a)], text=True).split("\n")[1:] if n.strip()]
+        cf_ord = next(i for i, n in enumerate(cf_ord, 1) if CF in n)
+        before = subprocess.check_output(["otool", "-h", str(a)], text=True).splitlines()[-1]
+        m = edit(a, b, ["_CFRelease"], "@rpath/Fake.framework/Fake", "retarget", "@rpath/Slot.framework/Slot", slot=CF)
+        self.assertEqual(m["new_ordinal"], cf_ord)
+        self.assertEqual(self.imports(b)["_CFRelease"][0], cf_ord)
+        libs = subprocess.check_output(["otool", "-L", str(b)], text=True)
+        self.assertIn("@rpath/Slot.framework/Slot", libs)
+        self.assertNotIn(CF, libs)
+        self.assertEqual(before, subprocess.check_output(["otool", "-h", str(b)], text=True).splitlines()[-1])   # ncmds/sizeofcmds unchanged
+
+    def test_slot_refuses_library_still_in_use(self):
+        with self.assertRaises(RetargetError):
+            edit(self.tmp / "a", self.tmp / "slot3", ["_CFRelease"], CF, "retarget", "@rpath/Slot.framework/Slot", slot=CF)
+
     def test_weak(self):
         out = self.tmp / "w"
         edit(self.tmp / "a", out, ["_CFRelease"], CF, "weak")

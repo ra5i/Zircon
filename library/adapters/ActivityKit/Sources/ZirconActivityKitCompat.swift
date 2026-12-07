@@ -14,6 +14,7 @@
 // Owner: ZIRCON. Supports: iOS 16.1+. Tests: library/adapters/ActivityKit/Tests.
 
 import ActivityKit
+import Combine
 import Foundation
 
 /// Stand-in for ActivityKit.ActivityContent (iOS 16.2). Same generic signature,
@@ -66,6 +67,69 @@ extension Activity {
     public var _zircon_content: ActivityContent<ContentState> {
         ZirconTrace.hit("Activity.content")
         return ActivityContent(state: contentState, staleDate: nil, relevanceScore: 0)
+    }
+}
+
+/// -> Activity.ContentUpdates (iOS 16.2): the iOS 16.1 content-state stream with each state
+/// wrapped in ActivityContent. Nested in Activity, like the original, so mangled-name lookups of
+/// Activity<A>.ContentUpdates resolve to it with the same generic shape.
+@available(iOS 16.1, *)
+extension Activity {
+    public struct _ZirconContentUpdates: AsyncSequence {
+        public typealias Element = ActivityContent<Attributes.ContentState>
+        let base: Activity<Attributes>.ContentStateUpdates
+        public struct Iterator: AsyncIteratorProtocol {
+            var base: Activity<Attributes>.ContentStateUpdates.Iterator
+            public mutating func next() async -> ActivityContent<Attributes.ContentState>? {
+                guard let state = await base.next() else { return nil }
+                return ActivityContent(state: state, staleDate: nil, relevanceScore: 0)
+            }
+        }
+        public func makeAsyncIterator() -> Iterator {
+            ZirconTrace.hit("Activity.ContentUpdates.makeAsyncIterator")
+            return Iterator(base: base.makeAsyncIterator())
+        }
+    }
+
+    /// -> Activity.contentUpdates getter
+    public var _zircon_contentUpdates: _ZirconContentUpdates {
+        ZirconTrace.hit("Activity.contentUpdates")
+        return _ZirconContentUpdates(base: contentStateUpdates)
+    }
+}
+
+/// Push-to-start (iOS 17.2) does not exist on iOS 16: the system never issues a
+/// push-to-start token, so the token is nil.
+@available(iOS 16.1, *)
+extension Activity {
+    /// -> static Activity.pushToStartToken getter
+    public static var _zircon_pushToStartToken: Data? {
+        ZirconTrace.hit("Activity.pushToStartToken")
+        return nil
+    }
+
+    /// -> static Activity.pushToStartTokenUpdates getter. On the iOS 16.1 runtime
+    /// PushTokenUpdates is one 8-byte field that its iterator subscribes to as a
+    /// Combine AnyPublisher<Data, Never> (seen on the 16.1 simulator: Iterator.next()
+    /// reaches AnyPublisher.receive(subscriber:) through it). iOS 16 never issues
+    /// push-to-start tokens, so the field holds a publisher that never emits: a
+    /// `for await` over it waits, as it would on iOS 17 before a token exists.
+    /// Any other layout stops with a clear message instead of guessing.
+    public static var _zircon_pushToStartTokenUpdates: PushTokenUpdates {
+        ZirconTrace.hit("Activity.pushToStartTokenUpdates")
+        typealias Pub = AnyPublisher<Data, Never>
+        guard MemoryLayout<PushTokenUpdates>.size == MemoryLayout<Pub>.size,
+              MemoryLayout<PushTokenUpdates>.alignment == MemoryLayout<Pub>.alignment,
+              _isBitwiseTakable(PushTokenUpdates.self) else {
+            fatalError("ZIRCON: Activity.PushTokenUpdates has an unexpected layout (size \(MemoryLayout<PushTokenUpdates>.size))")
+        }
+        var pub: Pub? = Empty<Data, Never>(completeImmediately: false).eraseToAnyPublisher()
+        // Move (not copy) the publisher into the returned value: ownership of its box transfers.
+        return withUnsafeMutablePointer(to: &pub) { ptr -> PushTokenUpdates in
+            let v = UnsafeRawPointer(ptr).load(as: PushTokenUpdates.self)
+            UnsafeMutableRawPointer(ptr).storeBytes(of: 0, as: Int.self)   // Optional.none: nothing left to release
+            return v
+        }
     }
 }
 

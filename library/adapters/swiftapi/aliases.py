@@ -31,6 +31,8 @@ REWRITES = [
     # `any UITraitChangeRegistration` is returned as AnyObject (same representation).
     (r"^(\(extension in UIKit\):__C\.\w+\.registerForTraitChanges.*) -> Swift\.AnyObject$",
      r"\1 -> __C.UITraitChangeRegistration"),
+    (r"^(dispatch thunk of UIKit\.UITraitChangeObservable\.registerForTraitChanges.*) -> Swift\.AnyObject$",
+     r"\1 -> __C.UITraitChangeRegistration"),
     # AsyncIteratorProtocol.next(isolation:) dispatch thunk (see ConcurrencyCompat.swift).
     (r"^(async function pointer to )?\(extension in Swift\):Swift\.AsyncIteratorProtocol\._zrNext\(isolation: isolated Swift\.Actor\?, _: Swift\.UnsafeMutableRawPointer\?\) async throws -> A\.Element\?$",
      r"\1dispatch thunk of Swift.AsyncIteratorProtocol.next(isolation: isolated Swift.Actor?) async throws(A.Failure) -> A.Element?"),
@@ -48,6 +50,7 @@ def normalize(text):
     for ours, apple in MODULES.items():
         text = re.sub(rf"\b{ours}\b", apple, text)
     text = text.replace("SwiftUI.ZRColorResolved", "SwiftUI.Color.Resolved")
+    text = text.replace("SwiftUI.ZRImageDynamicRange", "SwiftUI.Image.DynamicRange")
     text = text.replace("Dispatch.ZRSerialQueueAttributes", "(extension in Dispatch):__C.OS_dispatch_queue_serial.Attributes")
     text = text.replace("SwiftUI.ZRTextLayoutKey", "SwiftUI.Text.LayoutKey").replace("SwiftUI.ZRTextLayout", "SwiftUI.Text.Layout")
     for pat, rep in REWRITES:

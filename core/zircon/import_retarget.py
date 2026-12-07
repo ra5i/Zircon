@@ -130,7 +130,12 @@ def _symtab_undef(buf: bytes):
 
 
 def edit(src: Path, dst: Path, symbols: list[str], expect_lib: str, mode: str,
-         install_name: str | None = None) -> dict:
+         install_name: str | None = None, slot: str | None = None,
+         slot_allowed: frozenset[str] = frozenset()) -> dict:
+    """`slot` (retarget only): instead of appending a load command, rewrite the
+    existing dylib command of `slot` (a library the target OS lacks) in place to
+    load `install_name`. Every import still bound to `slot` must be weak and named
+    in `slot_allowed` (names `install_name` does not export, so they stay NULL)."""
     data = Path(src).read_bytes()
     buf = bytearray(data)
     libs = _dylib_names(data)
@@ -155,6 +160,31 @@ def edit(src: Path, dst: Path, symbols: list[str], expect_lib: str, mode: str,
     if mode == "retarget" and install_name in libs:
         new_ord = libs.index(install_name) + 1          # already linked: reuse its ordinal
         changes.append({"what": "reuse existing LC_LOAD_DYLIB", "install_name": install_name, "ordinal": new_ord})
+    elif mode == "retarget" and slot:
+        if not install_name:
+            raise RetargetError("retarget needs install_name")
+        if slot not in libs:
+            raise RetargetError(f"slot {slot} is not linked")
+        slot_ord = libs.index(slot) + 1
+        for e, fmt, ordn, weak, name in _imports(data):
+            if ordn == slot_ord and (name in want or not weak or name not in slot_allowed):
+                raise RetargetError(f"slot {slot} still has import {name} (weak={weak})")
+        k = 0
+        for off, cmd, size in _cmds(data):
+            if cmd in DYLIB_CMDS:
+                k += 1
+                if k == slot_ord:
+                    break
+        name_b = install_name.encode() + b"\0"
+        if 24 + len(name_b) > size:
+            raise RetargetError(f"{install_name} does not fit the {size}-byte slot of {slot}")
+        before = bytes(buf[off:off + size])
+        lc = struct.pack("<IIIIII", LC_LOAD_DYLIB, size, 24, 2, 0x10000, 0x10000) + name_b
+        buf[off:off + size] = lc + b"\0" * (size - len(lc))
+        changes.append({"what": "reuse dylib load command of absent library", "slot": slot, "offset": off,
+                        "size": size, "install_name": install_name, "ordinal": slot_ord,
+                        "before": before.hex(), "after": bytes(buf[off:off + size]).hex()})
+        new_ord = slot_ord
     elif mode == "retarget":
         if not install_name:
             raise RetargetError("retarget needs install_name")
