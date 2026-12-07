@@ -89,6 +89,9 @@ struct CopiesView: View {
     var body: some View {
         NavigationView {
             List {
+                Section { StorageBar(copies: total) }
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
                 Section { summary }
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0))
@@ -144,15 +147,11 @@ struct CopiesView: View {
                     Text(toast).font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 16).padding(.vertical, 10)
                         .glass(radius: 22)
-                        .padding(.bottom, 84)
+                        .padding(.bottom, 24)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
             .refreshable { load() }
-            .safeAreaInset(edge: .bottom) {
-                StorageBar(copies: total)
-                    .padding(.horizontal, 16).padding(.bottom, 8)
-            }
         }
         .navigationViewStyle(.stack)
         .onAppear(perform: load)

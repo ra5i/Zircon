@@ -196,7 +196,7 @@ struct StepCircle: View {
                 Circle().stroke(Palette.rule, lineWidth: 2)
             case .active:
                 ProgressRing(value: progress ?? 0)
-                    .animation(.easeOut(duration: 0.35), value: progress ?? 0)
+                    .animation(.linear(duration: 0.03), value: progress ?? 0)
             case .done:
                 DoneCircle()
             case .failed:

@@ -46,6 +46,7 @@ a { color: inherit; text-underline-offset: 0.2em; text-decoration-thickness: 1px
 .mark3d {
   position: relative; width: 9rem; aspect-ratio: 1; margin: -0.75rem 0 1.5rem -0.75rem;
   touch-action: pan-y; -webkit-user-select: none; user-select: none;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
 .mark3d .mark {
   position: absolute; inset: 22%; width: 56%; height: 56%; fill: var(--text);

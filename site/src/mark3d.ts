@@ -66,6 +66,22 @@ function shadowTexture(): CanvasTexture {
   return t;
 }
 
+// Each piece's centre, the direction it flies when the mark is tapped apart.
+const CENTRES = QUADS.map((q) => {
+  const x = q.reduce((a, p) => a + p[0], 0) / q.length - 12;
+  const y = 12 - q.reduce((a, p) => a + p[1], 0) / q.length;
+  const len = Math.hypot(x, y) || 1;
+  return [x / len, y / len];
+});
+
+/** 0 → 1 → 0: out fast, a short hold, then a spring back that slightly overshoots. */
+function burstAmount(t: number): number {
+  if (t < 0) return 0;
+  if (t < 0.38) return 1 - (1 - t / 0.38) ** 3;
+  if (t < 0.6) return 1;
+  return 1 - spring(Math.min(1, (t - 0.6) / 1.1));
+}
+
 const spring = (t: number) => 1 - Math.exp(-6.5 * t) * Math.cos(7.5 * t); // settles with a small overshoot
 
 export function mountMark(host: HTMLElement, reduced: boolean): void {
@@ -137,6 +153,11 @@ export function mountMark(host: HTMLElement, reduced: boolean): void {
       if (dragStart < 0) return;
       drag = Math.max(-0.9, Math.min(0.9, (e.clientX - dragStart) * 0.008));
     }, { passive: true });
+    host.addEventListener("click", () => {
+      if (entrance < 1) return;
+      burstAt = performance.now();
+      start();
+    });
     const release = () => { dragStart = -1; drag = 0; };
     addEventListener("pointerup", release);
     addEventListener("pointercancel", release);
@@ -156,6 +177,17 @@ export function mountMark(host: HTMLElement, reduced: boolean): void {
   };
 
   let entrance = reduced ? 1 : 0;
+  let burstAt = -1;
+  const burst = (now: number) => {
+    const t = (now - burstAt) / 1000;
+    if (t > 1.8) burstAt = -1;
+    const k = burstAmount(t);
+    pieces.forEach((p, i) => {
+      const [dx, dy] = CENTRES[i];
+      p.position.set(dx * 5.5 * k, dy * 5.5 * k, (i % 2 ? 6 : 3) * k);
+      p.rotation.set(dy * 0.5 * k, -dx * 0.7 * k, (i % 2 ? 0.35 : -0.35) * k);
+    });
+  };
   const assemble = (s: number) => {
     pieces.forEach((p, i) => {
       const t = Math.min(1, Math.max(0, (s - 0.06 - i * 0.09) / 1.15));
@@ -178,6 +210,7 @@ export function mountMark(host: HTMLElement, reduced: boolean): void {
   const tick = (now: number) => {
     const s = (now - t0) / 1000;
     if (entrance < 1) assemble(s);
+    else if (burstAt >= 0) burst(now);
     pose(s);
     draw();
     if (!shown) {

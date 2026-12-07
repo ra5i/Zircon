@@ -272,6 +272,7 @@ final class Session: ObservableObject {
         conflict = nil
         let check = checksCopy
         reported = [:]
+        startTicker()
         steps = Self.phases.filter { check || $0 != "Checking copy" }.map { Step(title: $0, status: .waiting) }
         console = []
         stopping = false
@@ -302,7 +303,7 @@ final class Session: ObservableObject {
         }) { [weak self] code, log in
             defer { awake.end() }
             guard let self else { return }
-            defer { self.stopping = false }
+            defer { self.stopping = false; self.ticker?.cancel() }
             await self.drained()
             // Exit 0 with the copy on disk is a finished patch, even if the last event was lost or unreadable.
             // The path may be printed relative to the jailbreak root, so look it up in each form.
@@ -311,6 +312,7 @@ final class Session: ObservableObject {
                 result = Finished(output: URL(fileURLWithPath: path), status: found.status, components: found.components)
             }
             if code == ExitCode.ok.rawValue, let result, FileManager.default.fileExists(atPath: result.output.path) {
+                await self.finishActive()
                 self.steps = self.steps.map { Step(title: $0.title, status: .done) }
                 try? await Task.sleep(nanoseconds: 450_000_000)   // let the last checkmark draw
                 self.state = .finished(result)
@@ -330,11 +332,8 @@ final class Session: ObservableObject {
     }
 
     private func report(_ value: Double, for phase: String) {
-        let value = min(max(value, 0), 1)
-        reported[phase] = value
-        // A fast phase can report before the queue makes it active; advance(to:) picks the value up.
-        guard let i = steps.firstIndex(where: { $0.title == phase }), steps[i].status == .active else { return }
-        steps[i].progress = value
+        // The ring catches up in tick(); a phase can report before the queue makes it active.
+        reported[phase] = min(max(value, 0), 1)
     }
 
     // Phases can arrive faster than the eye can follow; show each for at least `stepTime`.
@@ -349,10 +348,43 @@ final class Session: ObservableObject {
         draining = true
         Task {
             while !queue.isEmpty {
+                await finishActive()
                 advance(to: queue.removeFirst())
                 try? await Task.sleep(nanoseconds: Self.stepTime)
             }
             draining = false
+        }
+    }
+
+    /// Lets the active ring count up to 100 before its stage turns into a check mark, so a fast stage
+    /// still shows its count instead of jumping from 0 to done.
+    private func finishActive() async {
+        guard let i = steps.firstIndex(where: { $0.status == .active }) else { return }
+        reported[steps[i].title] = 1
+        while steps.indices.contains(i), steps[i].status == .active, (steps[i].progress ?? 0) < 1 {
+            try? await Task.sleep(nanoseconds: Self.frame)
+        }
+    }
+
+    /// The shown percentage follows the reported one at no more than 100% per `countTime` seconds, so
+    /// it counts through every number instead of jumping.
+    private static let countTime = 0.9
+    private static let frame: UInt64 = 30_000_000
+    private var ticker: Task<Void, Never>?
+
+    private func startTicker() {
+        ticker?.cancel()
+        ticker = Task { [weak self] in
+            let stepSize = Double(Self.frame) / 1e9 / Self.countTime
+            while !Task.isCancelled {
+                guard let self else { return }
+                if let i = self.steps.firstIndex(where: { $0.status == .active }) {
+                    let shown = self.steps[i].progress ?? 0
+                    let target = self.reported[self.steps[i].title] ?? 0
+                    if shown < target { self.steps[i].progress = min(target, shown + stepSize) }
+                }
+                try? await Task.sleep(nanoseconds: Self.frame)
+            }
         }
     }
 
@@ -366,7 +398,7 @@ final class Session: ObservableObject {
         if steps[..<index].contains(where: { $0.status != .done }) { Feedback.step() }
         for i in steps.indices {
             steps[i].status = i < index ? .done : i == index ? .active : .waiting
-            steps[i].progress = i == index ? reported[phase] ?? 0 : nil
+            steps[i].progress = i == index ? 0 : nil
         }
     }
 
