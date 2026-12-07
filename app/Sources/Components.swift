@@ -103,8 +103,7 @@ struct SecondaryButton: View {
 
 struct StatusChip: View {
     let text: String
-    /// "Not tested" from the engine means nobody has run this build on a phone yet.
-    private var label: String { text == "Not tested" ? "Runtime not tested" : text }
+    private var label: String { text }
     private var color: Color {
         switch text {
         case "Compatible": return Palette.ok
@@ -128,8 +127,6 @@ struct StatusChip: View {
 /// The steps of a run. While it runs, the current stage leads and the full list is one tap away.
 struct StepList: View {
     let steps: [Step]
-    var expanded: Bool = false
-    @State private var showAll = false
     private var doneCount: Int { steps.filter { $0.status == .done }.count }
     private var current: Step? { steps.first { $0.status == .failed } ?? steps.first { $0.status == .active } }
 
@@ -150,13 +147,7 @@ struct StepList: View {
             .accessibilityElement(children: .combine)
             ProgressBar(value: steps.isEmpty ? 0 : Double(doneCount) / Double(steps.count),
                         failed: steps.contains { $0.status == .failed })
-            if expanded || showAll { rows } else {
-                Button { withAnimation(.easeOut(duration: 0.22)) { showAll = true } } label: {
-                    Text("Show all stages").font(.footnote.weight(.semibold)).foregroundColor(Palette.secondary)
-                        .frame(minHeight: 32)
-                }
-                .buttonStyle(PressStyle())
-            }
+            rows
         }
     }
 
@@ -174,29 +165,6 @@ struct StepList: View {
         if steps.contains(where: { $0.status == .failed }) { return "Patching failed" }
         if !steps.isEmpty && doneCount == steps.count { return "Done" }
         return "Starting"
-    }
-}
-
-/// The finished stages, collapsed under one line.
-struct StageHistory: View {
-    let steps: [Step]
-    @State private var open = false
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Button { withAnimation(.easeOut(duration: 0.22)) { open.toggle() } } label: {
-                HStack {
-                    Text("\(steps.filter { $0.status == .done }.count) stages completed")
-                        .font(.footnote).foregroundColor(Palette.secondary)
-                    Spacer()
-                    Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundColor(Palette.secondary)
-                        .rotationEffect(.degrees(open ? 180 : 0))
-                }
-                .frame(minHeight: 32).contentShape(Rectangle())
-            }
-            .buttonStyle(PressStyle())
-            .accessibilityLabel(open ? "Hide stages" : "Show stages")
-            if open { StepList(steps: steps, expanded: true).rows.transition(.opacity) }
-        }
     }
 }
 

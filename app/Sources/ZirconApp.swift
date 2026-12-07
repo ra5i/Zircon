@@ -13,6 +13,8 @@ struct RootView: View {
     @EnvironmentObject var session: Session
     @AppStorage("theme") private var themeID = Theme.paper.id
     @State private var tab = Tab.patcher
+    // Held here, outside the tree that is rebuilt on a theme change, so the Theme screen stays open.
+    @State private var settingsPath: [SettingsRoute] = []
 
     enum Tab: Hashable { case patcher, copies, settings }
 
@@ -27,7 +29,7 @@ struct RootView: View {
             CopiesView { tab = .patcher }
                 .tabItem { Label("Copies", systemImage: "tray.full") }
                 .tag(Tab.copies)
-            SettingsView()
+            SettingsView(path: $settingsPath)
                 .tabItem { Label("Settings", systemImage: "gearshape") }
                 .tag(Tab.settings)
         }
@@ -160,21 +162,13 @@ struct PatcherView: View {
                     }
                 }
                 .accessibilityElement(children: .combine)
-                VStack(alignment: .leading, spacing: 6) {
-                    if session.steps.contains(where: { $0.title == "Checking copy" && $0.status == .done }) {
-                        Fact(icon: "checkmark", text: "Archive check passed")
-                    }
-                    if !done.status.isEmpty { StatusChip(text: done.status) }
-                }
+                StepList(steps: session.steps).rows
                 PrimaryButton("Install with TrollStore", icon: "square.and.arrow.up") {
                     Share.present([done.output])
                 }
-                SecondaryButton("Show in Files") { Share.openInFiles(done.output.deletingLastPathComponent()) }
                 Button("Patch another IPA") { picking = true }
                     .font(.subheadline.weight(.medium)).foregroundColor(Palette.secondary)
                     .frame(maxWidth: .infinity, minHeight: 44)
-                Rule()
-                StageHistory(steps: session.steps)
             }
         case .stopped(let report):
             Card {
@@ -275,7 +269,7 @@ struct AppTitle: View {
                 Text(report.version ?? "").font(.subheadline.monospacedDigit()).foregroundColor(Palette.secondary)
             }
             Spacer()
-            if let status { StatusChip(text: status) }
+            if let status, status != "Not tested" { StatusChip(text: status) }
         }
         .accessibilityElement(children: .combine)
     }

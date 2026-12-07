@@ -7,19 +7,43 @@ struct SettingsView: View {
     @AppStorage("sounds") private var sounds = true
     @AppStorage("haptics") private var haptics = true
 
+    @Binding var path: [SettingsRoute]
+
     private var version: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?" }
 
     var body: some View {
-        NavigationView {
+        if #available(iOS 16, *) {
+            NavigationStack(path: $path) {
+                form.navigationDestination(for: SettingsRoute.self) { _ in AppearanceView() }
+            }
+        } else {
+            NavigationView { form }.navigationViewStyle(.stack)
+        }
+    }
+
+    private var themeLabel: some View {
+        HStack {
+            Label("Theme", systemImage: "paintpalette")
+            Spacer()
+            Text(Theme.current.name).foregroundColor(Palette.secondary)
+        }
+    }
+
+    @ViewBuilder private var themeLink: some View {
+        if #available(iOS 16, *) {
+            NavigationLink(value: SettingsRoute.theme) { themeLabel }
+        } else {
+            NavigationLink(isActive: Binding(get: { path.contains(.theme) },
+                                             set: { path = $0 ? [.theme] : [] })) {
+                AppearanceView()
+            } label: { themeLabel }
+        }
+    }
+
+    private var form: some View {
             Form {
                 Section {
-                    NavigationLink(destination: AppearanceView()) {
-                        HStack {
-                            Label("Theme", systemImage: "paintpalette")
-                            Spacer()
-                            Text(Theme.current.name).foregroundColor(Palette.secondary)
-                        }
-                    }
+                    themeLink
                 } header: {
                     Text("Appearance")
                 }
@@ -83,10 +107,10 @@ struct SettingsView: View {
             .themedList()
             .toggleStyle(SwitchToggleStyle(tint: Palette.toggle))
             .navigationTitle("Settings")
-        }
-        .navigationViewStyle(.stack)
     }
 }
+
+enum SettingsRoute: Hashable { case theme }
 
 struct Row: View {
     let title: String

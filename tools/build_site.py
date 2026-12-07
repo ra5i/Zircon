@@ -218,7 +218,11 @@ def depiction_json() -> dict:
 
 def release_note() -> str:
     return (f"**{VERSION}**\n\n"
-            "- Calmer screens: no grid, lighter cards, version moved to Settings.\n"
+            "- Stages always visible while patching and on the result.\n"
+            "- Result screen: Install with TrollStore and Patch another IPA only.\n"
+            "- Choosing a theme no longer closes the Theme screen.\n"
+            "- Website: quieter, no decorative animations.\n"
+            "- From 0.0.8: calmer screens: no grid, lighter cards, version moved to Settings.\n"
             "- Compact progress (Stage x of y) with the full list and log behind a tap; Stop shows Stopping.\n"
             "- Compact result; clearer labels (Original requirement, Components, Runtime not tested).\n"
             "- Theme and Paths have their own screens; logs are titled by operation and result.\n"
