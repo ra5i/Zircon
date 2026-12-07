@@ -14,6 +14,8 @@
   "min_os": {"type": "string"},
   "set_minimum_os": {"type": ["string", "null"]},
   "frameworks": {"type": "array", "items": {"type": "string", "pattern": "^Zircon"}},
+  "remove": {"description": "Extensions left out of the copy.", "type": "array",
+   "items": {"type": "string", "pattern": "^(PlugIns|Extensions)/[^/]+\\.appex$"}},
   "record": {
    "type": "object", "required": ["target_ios", "results", "issues"], "additionalProperties": false,
    "properties": {
@@ -30,12 +32,19 @@
      "type": "object", "required": ["text"], "additionalProperties": false,
      "properties": {"text": {"type": "string"}, "link": {"type": "string"}}}}}},
   "binaries": {"type": "object", "minProperties": 1, "additionalProperties": {
-   "type": "object", "required": ["body_size", "original_sha256", "patched_sha256", "patches"], "additionalProperties": false,
+   "type": "object", "required": ["body_size", "original_sha256", "patched_sha256"], "additionalProperties": false,
+   "description": "Either patches (in place) or pieces (the body changes length: copies from the original and new bytes, which data holds zlib-compressed and base64-encoded).",
+   "oneOf": [{"required": ["patches"]}, {"required": ["pieces", "data", "patched_size"]}],
    "properties": {
     "body_size": {"type": "integer"},
     "original_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "patched_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "patches": {"type": "array", "items": {"type": "array", "prefixItems": [
-     {"type": "integer"}, {"type": "string"}, {"type": "string"}], "minItems": 3, "maxItems": 3}}}}}
+     {"type": "integer"}, {"type": "string"}, {"type": "string"}], "minItems": 3, "maxItems": 3}},
+    "patched_size": {"type": "integer"},
+    "data": {"type": "string"},
+    "pieces": {"type": "array", "items": {"oneOf": [
+     {"type": "array", "prefixItems": [{"const": "copy"}, {"type": "integer"}, {"type": "integer"}], "minItems": 3, "maxItems": 3},
+     {"type": "array", "prefixItems": [{"const": "data"}, {"type": "integer"}], "minItems": 2, "maxItems": 2}]}}}}}
  }
 }

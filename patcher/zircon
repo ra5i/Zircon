@@ -18,6 +18,7 @@ Runs on Python 3.9+ with ldid: macOS, Linux, or a jailbroken iPhone
 from __future__ import annotations
 
 import argparse
+import base64
 import copy
 import hashlib
 import json
@@ -35,6 +36,7 @@ import tempfile
 import time
 import traceback
 import zipfile
+import zlib
 from pathlib import Path
 
 VERSION = "0.0.1"
@@ -236,6 +238,12 @@ def patch_binary(path: Path, spec: dict, rel: str) -> None:
         size = spec["body_size"]
         if header["codesig"] != size:
             raise Stop(EXIT_UNSUPPORTED, f"{rel} differs from the build this profile was made for.")
+        if "pieces" in spec:
+            f.seek(0)
+            if sha256_prefix(f, size) != spec["original_sha256"]:
+                raise Stop(EXIT_UNSUPPORTED, f"{rel} differs from the build this profile was made for.")
+            rebuild_binary(f, path, spec, rel)
+            return
         for off, before, _after in spec["patches"]:
             f.seek(off)
             if f.read(len(before) // 2) != bytes.fromhex(before):
@@ -253,6 +261,36 @@ def patch_binary(path: Path, spec: dict, rel: str) -> None:
         f.truncate(size)
         f.seek(size)
         f.write(b"\0" * new_header["codesig_size"])
+
+
+def rebuild_binary(f, path: Path, spec: dict, rel: str) -> None:
+    """Write the patched body from ranges of the original and the profile's new bytes, for a binary that
+    changed length (a segment was added). Streams, so only the new bytes are held in memory."""
+    data, used = zlib.decompress(base64.b64decode(spec["data"])), 0
+    tmp = path.with_name(path.name + ".zircon-new")
+    digest, written = hashlib.sha256(), 0
+    with open(tmp, "wb") as out:
+        for piece in spec["pieces"]:
+            if piece[0] == "copy":
+                f.seek(piece[1])
+                left = piece[2]
+                while left:
+                    chunk = f.read(min(left, 1 << 22))
+                    if not chunk:
+                        raise Stop(EXIT_UNSUPPORTED, f"{rel} is shorter than the build this profile was made for.")
+                    out.write(chunk); digest.update(chunk); left -= len(chunk)
+                    written += len(chunk)
+            else:
+                chunk = data[used:used + piece[1]]
+                used += piece[1]
+                out.write(chunk); digest.update(chunk); written += len(chunk)
+        if written != spec["patched_size"] or digest.hexdigest() != spec["patched_sha256"]:
+            raise Stop(EXIT_UNSUPPORTED, f"{rel} did not match the profile after patching.")
+        with open(tmp, "rb") as check:
+            new_header = macho_header(check.read(1 << 20))
+        out.write(b"\0" * new_header["codesig_size"])     # ldid rewrites the signature in this space
+    os.replace(tmp, path)
+    os.chmod(path, 0o755)
 
 
 DYLIB_CMDS = {0xC, 0x80000018, 0x8000001F, 0x20, 0x80000023}   # load, weak, reexport, lazy, upward
@@ -622,6 +660,19 @@ def describe(app: dict, z: zipfile.ZipFile) -> dict:
     report = {k: app[k] for k in ("name", "bundle_id", "version", "build", "minimum_ios", "encrypted")}
     minimum = (profile or {}).get("set_minimum_os") or app["minimum_ios"]
     app["newer_extensions"] = newer_extensions(z, app["root"], minimum)
+    if profile:
+        # Extensions the profile patches are kept (their minimum iOS is lowered with the app's); the ones
+        # it lists under "remove" are left out like any extension that needs a newer iOS.
+        patched = {"/".join(Path(b).parts[:2]) for b in profile["binaries"] if b.startswith(("PlugIns/", "Extensions/"))}
+        app["newer_extensions"] = [e for e in app["newer_extensions"] if e["path"] not in patched]
+        for path in profile.get("remove", []):
+            if path not in {e["path"] for e in app["newer_extensions"]}:
+                try:
+                    need = plistlib.loads(z.read(f"{app['root']}/{path}/Info.plist")).get("MinimumOSVersion")
+                except KeyError:
+                    continue
+                app["newer_extensions"].append({"path": path, "minimum_ios": need or "unknown"})
+        app["newer_extensions"].sort(key=lambda e: e["path"])
     report["left_out"] = app["newer_extensions"]
     report["binary_sha256"] = binary_sha256(z, app) if profile and app["binary_ok"] else None
     spec = profile["binaries"].get(app["executable"]) if profile else None
@@ -800,6 +851,15 @@ def cmd_patch(a, out: Reporter) -> None:
                 plist = work / "Info.plist"
                 plist.write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
                 changed[f"{root}/Info.plist"] = plist
+                for ext in sorted({"/".join(Path(b).parts[:2]) for b in profile["binaries"] if b.startswith(("PlugIns/", "Extensions/"))}):
+                    name = f"{root}/{ext}/Info.plist"
+                    info = plistlib.loads(z.read(name))
+                    if os_tuple(info.get("MinimumOSVersion", "0")) > os_tuple(profile["set_minimum_os"]):
+                        info["MinimumOSVersion"] = profile["set_minimum_os"]
+                        plist = work / ("ext-" + Path(ext).stem + ".plist")
+                        plist.write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
+                        changed[name] = plist
+                        out.debug(f"{ext}: minimum iOS lowered to {profile['set_minimum_os']}")
 
             out.phase("Signing")
             for i, ((name, path), rel) in enumerate(zip(list(changed.items()), binaries)):
