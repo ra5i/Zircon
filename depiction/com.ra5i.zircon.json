@@ -15,7 +15,7 @@
     {
      "class": "DepictionTableTextView",
      "title": "Version",
-     "text": "0.0.1"
+     "text": "0.0.2"
     },
     {
      "class": "DepictionTableTextView",
@@ -45,7 +45,7 @@
    "views": [
     {
      "class": "DepictionMarkdownView",
-     "markdown": "**0.0.1**\n\n- First release: patch a decrypted IPA on the phone and install the copy with TrollStore.\n- Live stages, a debug log, Copies, twelve themes, sounds and haptics.\n- Rootless, rootful and roothide packages."
+     "markdown": "**0.0.2**\n\n- Copies shows a storage bar: free space, other data and what copies take.\n- Patching stages show their percentage inside each ring; the progress bar is gone."
     }
    ]
   }
