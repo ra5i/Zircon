@@ -52,7 +52,7 @@ a { color: inherit; text-underline-offset: 0.2em; text-decoration-thickness: 1px
   content: ""; position: absolute; left: 8%; right: 8%; bottom: -26%; height: 16%; z-index: -1;
   background: radial-gradient(closest-side, rgba(0, 0, 0, 0.22), transparent); filter: blur(3px);
 }
-.mark3d .mark { width: 100%; height: 100%; fill: var(--face); }
+.mark3d .mark { width: 100%; height: 100%; fill: var(--face); transform: rotateX(12deg) rotateY(-22deg); }
 .m3-obj, .m3-piece { position: absolute; inset: 0; transform-style: preserve-3d; }
 .m3-obj { will-change: transform; }
 .m3-defs { position: absolute; width: 0; height: 0; }
@@ -95,57 +95,6 @@ h1 .line { display: block; overflow: hidden; padding-bottom: 0.1em; margin-botto
 .copy.done .roll > span + span { transform: none; opacity: 1; }
 .meta { margin: 0.5rem 0 0; font-size: 0.88rem; color: var(--text-2); }
 
-/* Apps: a plain table of rows. Search and filters appear once the list is long (apps.ts). */
-.list { padding-top: 0.5rem; }
-h2 { margin: 0 0 1rem; font-size: 1.6rem; line-height: 1.2; font-weight: 700; letter-spacing: -0.03em; }
-.count { font-weight: 400; color: var(--text-2); letter-spacing: 0; font-variant-numeric: tabular-nums; }
-
-.tools { display: grid; gap: 0.75rem; margin-bottom: 0.75rem; }
-.tools[hidden] { display: none; }
-.search {
-  display: flex; align-items: center; gap: 0.5rem; min-height: 44px; padding: 0 0.85rem;
-  border-radius: 12px; background: var(--fill); transition: background 0.2s;
-}
-.search:focus-within { background: var(--fill-2); }
-.search svg { width: 17px; height: 17px; flex: none; fill: none; stroke: var(--text-2); stroke-width: 2; stroke-linecap: round; }
-.search input { flex: 1; min-width: 0; border: 0; background: none; outline: none; color: var(--text); font: 1rem var(--sans); }
-.filters { position: relative; display: flex; gap: 1.25rem; overflow-x: auto; scrollbar-width: none; }
-.filters::-webkit-scrollbar { display: none; }
-.filters button {
-  flex: none; border: 0; background: none; cursor: pointer; white-space: nowrap; min-height: 40px; padding: 0;
-  font: 600 0.92rem var(--sans); color: var(--text-2); transition: color 0.2s; touch-action: manipulation;
-}
-.filters button[aria-checked="true"] { color: var(--text); }
-/* The underline under the chosen filter slides to it (apps.ts sets its width and position). */
-.filters .pill {
-  position: absolute; bottom: 4px; left: 0; width: 0; height: 2px; border-radius: 1px; background: var(--text);
-  transition: transform 0.35s var(--ease), width 0.35s var(--ease);
-}
-
-.apps { list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--rule); }
-.app { border-top: 1px solid var(--rule); }
-.app[hidden] { display: none; }
-.app summary {
-  display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 0.875rem;
-  min-height: 64px; padding: 0.7rem 0; cursor: pointer; list-style: none;
-}
-.app summary::-webkit-details-marker { display: none; }
-.name { display: flex; flex-direction: column; min-width: 0; }
-.name b { font-weight: 600; letter-spacing: -0.01em; }
-.sub { font-size: 0.85rem; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.st { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; font-weight: 600; color: var(--text-2); white-space: nowrap; }
-.st::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-.st.ok { color: var(--ok); }
-.st.bad { color: var(--bad); }
-.chev { width: 15px; height: 15px; fill: none; stroke: var(--text-2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.3s var(--ease); }
-.app details[open] .chev { transform: rotate(90deg); }
-.app details { interpolate-size: allow-keywords; }
-.app details::details-content { height: 0; overflow: clip; transition: height 0.35s var(--ease), content-visibility 0.35s allow-discrete; }
-.app details[open]::details-content { height: auto; }
-.builds { list-style: none; margin: 0; padding: 0 0 0.9rem; display: grid; gap: 0.5rem; }
-.builds li { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
-.v { font-size: 0.9rem; color: var(--text-2); font-variant-numeric: tabular-nums; }
-.empty { margin: 0; padding: 1.5rem 0; color: var(--text-2); }
 .legend { margin: 0.8rem 0 0; font-size: 0.85rem; color: var(--text-2); }
 
 footer { margin-top: 3.5rem; font-size: 0.88rem; color: var(--text-2); }

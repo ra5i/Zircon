@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Zircon: newer apps on iOS 16</title>
-<meta name="description" content="Run apps that need a newer iOS on iOS 16. Patch a decrypted IPA on your iPhone and install it with TrollStore.">
+<meta name="description" content="Patch unsupported apps for your older iOS device. Installs with TrollStore only.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#F4F3EF" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#101112" media="(prefers-color-scheme: dark)">
@@ -27,7 +27,7 @@
       </svg>
     </div>
     <h1>Newer apps<br>on iOS&nbsp;16.</h1>
-    <p class="lede">Patch a decrypted IPA on your iPhone, then install it with <a href="https://github.com/opa334/TrollStore">TrollStore</a>.</p>
+    <p class="lede">Patch unsupported apps for your older iOS device. Installs with <a href="https://github.com/opa334/TrollStore">TrollStore</a> only.</p>
 
     <div class="get">
       <a class="button" href="sileo://source/@SOURCE_URL@">Add to Sileo</a>
@@ -38,26 +38,6 @@
       <button type="button" id="copy-source" class="copy" hidden><span class="roll"><span>Copy</span><span aria-hidden="true">Copied</span></span></button>
     </div>
     <p id="copy-status" class="visually-hidden" role="status" aria-live="polite"></p>
-  </section>
-
-  <section class="list" aria-labelledby="apps-title">
-    <h2 id="apps-title">Apps <span class="count" id="app-count"></span></h2>
-    <div class="tools" hidden>
-      <label class="search">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
-        <span class="visually-hidden">Search apps</span>
-        <input id="app-search" type="search" placeholder="Search" autocomplete="off" spellcheck="false">
-      </label>
-      <div class="filters" role="radiogroup" aria-label="Filter by status">
-        <span class="pill" aria-hidden="true"></span>
-        <button type="button" role="radio" aria-checked="true" data-filter="all">All</button>
-        <button type="button" role="radio" aria-checked="false" data-filter="ok">Compatible</button>
-        <button type="button" role="radio" aria-checked="false" data-filter="plain">Not tested</button>
-        <button type="button" role="radio" aria-checked="false" data-filter="bad">Not compatible</button>
-      </div>
-    </div>
-    <ul class="apps" id="apps"><!-- compat --></ul>
-    <p class="empty" id="apps-empty" hidden>No matching apps.</p>
   </section>
 
   <footer>

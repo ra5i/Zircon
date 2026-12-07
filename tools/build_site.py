@@ -200,10 +200,8 @@ def compat_html() -> str:
 def depiction_json() -> dict:
     views = [
         {"class": "DepictionMarkdownView", "markdown":
-            "Patch decrypted IPAs of newer apps so they run on iOS 16. Open Zircon, select an IPA, tap Patch, "
-            "then install the copy with TrollStore."},
-        {"class": "DepictionSubheaderView", "title": "Supported apps", "useBoldText": True},
-        {"class": "DepictionMarkdownView", "markdown": "\n".join(f"- **{a['name']}**: {app_line(a)}" for a in apps())},
+            "Patch unsupported apps for your older iOS device. Open Zircon, select a decrypted IPA, tap Patch IPA, "
+            "then install the copy with TrollStore. TrollStore is required."},
         {"class": "DepictionTableTextView", "title": "Version", "text": VERSION},
         {"class": "DepictionTableTextView", "title": "Jailbreak", "text": "Rootless, rootful or roothide"},
         {"class": "DepictionTableTextView", "title": "Also needs", "text": "TrollStore"},
@@ -218,24 +216,9 @@ def depiction_json() -> dict:
 
 def release_note() -> str:
     return (f"**{VERSION}**\n\n"
-            "- Stages always visible while patching and on the result.\n"
-            "- Result screen: Install with TrollStore and Patch another IPA only.\n"
-            "- Choosing a theme no longer closes the Theme screen.\n"
-            "- Website: quieter, no decorative animations.\n"
-            "- From 0.0.8: calmer screens: no grid, lighter cards, version moved to Settings.\n"
-            "- Compact progress (Stage x of y) with the full list and log behind a tap; Stop shows Stopping.\n"
-            "- Compact result; clearer labels (Original requirement, Components, Runtime not tested).\n"
-            "- Theme and Paths have their own screens; logs are titled by operation and result.\n"
-            "- Copies asks before deleting; motion respects Reduce Motion and Reduce Transparency.\n"
-            "- From 0.0.7: no floating screens, Copy ready sound, Forest and Slate themes.\n"
-            "- From 0.0.6: new step sounds, theme crossfade, simpler screens.\n"
-            "- From 0.0.5: Copies tab, sounds and haptics, Try again on a failed run.\n"
-            "- From 0.0.4: roothide no longer reports \"the copy wasn't found\" after a successful patch.\n"
-            "- From 0.0.3: choose frameworks under Adds, copy check off by default, Restart SpringBoard "
-            "prompt after install or removal.\n"
-            "- From 0.0.2: no crash when exporting logs, Show in Files, smoother screens.\n"
-            "- From 0.0.1: patch on the phone with live steps, profile and automatic modes, logs and debug mode, "
-            "rootless, rootful and roothide packages.")
+            "- First release: patch a decrypted IPA on the phone and install the copy with TrollStore.\n"
+            "- Live stages, a debug log, Copies, twelve themes, sounds and haptics.\n"
+            "- Rootless, rootful and roothide packages.")
 
 
 def build_page() -> Path:

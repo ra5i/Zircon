@@ -9,15 +9,13 @@ const PATHS = [
   "M15.4 3.5H21.5V9.4H13.9Z",
   "M13.4 11.4H21.5V18.5H11.6Z",
 ];
-const LAYERS = 22;
-const STEP = 0.7; // px between layers: thin enough that the sides read as one smooth surface
+const LAYERS = 12;
+const STEP = 1.3; // px between layers
 
 
 export function mountMark(host: HTMLElement, reduced: boolean): void {
-  host.textContent = "";
   const obj = document.createElement("div");
   obj.className = "m3-obj";
-  host.append(obj);
 
   // One shared gradient lights every front face; its highlight slides as the object turns.
   const defs = document.createElementNS(NS, "svg");
@@ -25,7 +23,6 @@ export function mountMark(host: HTMLElement, reduced: boolean): void {
   defs.innerHTML =
     '<defs><linearGradient id="m3-sheen" gradientUnits="userSpaceOnUse" x1="2" y1="3" x2="22" y2="21">' +
     '<stop offset="0" class="s0"/><stop offset="0.45" class="s1"/><stop offset="1" class="s0"/></linearGradient></defs>';
-  host.append(defs);
   const sheen = defs.querySelector("linearGradient")!;
 
   PATHS.forEach((d) => {
@@ -49,8 +46,10 @@ export function mountMark(host: HTMLElement, reduced: boolean): void {
     obj.append(piece);
   });
 
-  // Resting pose, turned enough to show the depth.
+  // Resting pose, turned enough to show the depth (the static SVG in the page uses the same pose).
   const rest = { x: 12, y: -22 };
+  obj.style.transform = `rotateX(${rest.x}deg) rotateY(${rest.y}deg)`;
+  host.replaceChildren(obj, defs);
   if (reduced) {
     obj.style.transform = `rotateX(${rest.x}deg) rotateY(${rest.y}deg)`;
     return;
@@ -92,11 +91,14 @@ export function mountMark(host: HTMLElement, reduced: boolean): void {
     const shift = (cur.y + 22) * 0.35 - (cur.x - 12) * 0.2;
     sheen.setAttribute("x1", (2 + shift).toFixed(2));
     sheen.setAttribute("x2", (22 + shift).toFixed(2));
-    frame = visible && !document.hidden ? requestAnimationFrame(tick) : 0;
+    // Stop once the pose has settled; input or scrolling starts it again.
+    const settled = dragStart < 0 && Math.abs(tx - cur.x) < 0.02 && Math.abs(ty - cur.y) < 0.02;
+    frame = !settled && visible && !document.hidden ? requestAnimationFrame(tick) : 0;
   };
   const start = () => { if (!frame && visible && !document.hidden) frame = requestAnimationFrame(tick); };
   // Nothing runs while the mark is off screen or the tab is hidden.
   new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; start(); }).observe(host);
   document.addEventListener("visibilitychange", start);
+  for (const t of ["pointermove", "pointerdown", "pointerup", "scroll"]) addEventListener(t, start, { passive: true });
   start();
 }
