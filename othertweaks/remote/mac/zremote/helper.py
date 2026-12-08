@@ -130,14 +130,14 @@ def ssh_port(mux, device):
     return None, None
 
 
-def ssh_args(local, cmd=None, batch=True):
+def ssh_args(local, cmd=None, batch=True, user="mobile"):
     a = ["ssh", "-i", str(KEY), "-p", str(local), "-o", "IdentitiesOnly=yes",
          "-o", f"UserKnownHostsFile={KNOWN}", "-o", "HostKeyAlias=zircon-rc-phone",
          "-o", "StrictHostKeyChecking=accept-new",
          "-o", "ConnectTimeout=8"]
     if batch:
         a += ["-o", "BatchMode=yes"]
-    a.append("mobile@127.0.0.1")
+    a.append(f"{user}@127.0.0.1")
     if cmd:
         a.append(cmd)
     return a
@@ -257,7 +257,7 @@ def setup(mux, change=True):
     return 0
 
 
-def ssh_shell(mux, cmd):
+def ssh_shell(mux, cmd, user="mobile"):
     dev = find_device(mux)
     if not dev:
         print("No iPhone on USB.", file=sys.stderr)
@@ -268,6 +268,6 @@ def ssh_shell(mux, cmd):
         return 1
     bridge = Bridge(mux, dev["id"], port)
     try:
-        return subprocess.run(ssh_args(bridge.local, " ".join(cmd) or None, batch=bool(cmd))).returncode
+        return subprocess.run(ssh_args(bridge.local, " ".join(cmd) or None, batch=bool(cmd), user=user)).returncode
     finally:
         bridge.close()

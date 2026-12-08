@@ -59,7 +59,14 @@ The phone service is a separate root daemon installed through the bootstrap's ow
 - **The phone's dyld shared cache** was read over USB: 46 files, 3,352,625,152 bytes, kept in the private workspace only. `ipsw` 3.1.752 found `_CARenderServerRenderDisplay` (QuartzCore), `_IOMobileFramebufferGetMainDisplay` and `_IOMobileFramebufferGetLayerDefaultSurface` (IOMobileFramebuffer), `_BKSHIDEventSetDigitizerInfo` (BackBoardServices) and `_IOHIDEventCreateDigitizerFingerEvent` (IOKit). These are **observed** exports.
 - **Signature of `CARenderServerRenderDisplay`, from disassembly (observed):** `bool (mach_port_t server, CFStringRef display, IOSurfaceRef surface, int32_t x, int32_t y)`. If `server` is 0, it calls `CARenderServerGetServerPort`. `display` must be non-null and is read with `CFStringGetCString` as UTF-8. `surface` is checked with `CFGetTypeID` against `IOSurfaceGetTypeID`. `x` and `y` are stored as two 32-bit words in the MIG request. The wrapper returns `inner != 0`.
 - **Execution limit (observed):** as `mobile`, an ad-hoc binary copied to the phone is killed on launch (exit 137), even from inside jbroot. `jbctl trustcache add` needs root. Installed through dpkg, as in the Zircon RC package, a binary runs.
-- `othertweaks/remote/phone/captest.c` builds and links against that export. It has **not run** on the phone yet.
+- **Roothide runs ad-hoc binaries only from inside its own tree** (observed): `/usr/local/bin` works, while `/tmp` and `$(jbroot /var/root)` are killed with exit 137. New builds also need `jbctl trustcache add $(jbroot <path>)` as root.
+- **Whole-display capture works** (observed 2026-12-08, `captest`, run as root through USB SSH):
+  - Without an entitlement, `CARenderServerRenderDisplay(0, "LCD", surface, 0, 0)` returns true but the frame is all black, even with a 300 ms wait.
+  - Signed with only `com.apple.QuartzCore.global-capture` (`phone/captest.entitlements`), 1284×2778 BGRA frames come out with stride 5248 and 14,094/14,094 sampled pixels non-black. Over 60 calls, a render takes 4.70 ms on average (first 6.57 ms, max 7.03 ms). A single cold call took 10.7 ms.
+  - The display names `Main`, `main`, `TVOut` and `display0` return false. `LCD` returns true.
+  - One saved frame showed the live screen: status bar, NewTerm and the keyboard. It's kept private.
+- `com.apple.QuartzCore.secure-capture` is never requested, so protected content stays protected.
+- **Not measured yet:** how many *distinct* frames per second the compositor provides. Render-call time isn't capture cadence. Also not tested yet: rotation, the lock screen, app switching, and the CPU and thermal cost.
 
 ### Capture adapter
 

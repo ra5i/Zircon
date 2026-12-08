@@ -1,6 +1,6 @@
 // zircon-rc-captest: does whole-display capture work on this iPhone, and how fast?
 //
-//   zircon-rc-captest WIDTH HEIGHT FRAMES [OUT.bmp] [DISPLAY]
+//   zircon-rc-captest WIDTH HEIGHT FRAMES [OUT.bmp|-] [DISPLAY] [WAIT_MS]
 //
 // Signature of CARenderServerRenderDisplay, from disassembly of QuartzCore in the iOS 16.1.2
 // (20B110) dyld cache: five arguments (mach_port_t server, 0 = look it up; CFStringRef display,
@@ -14,6 +14,8 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
 
 extern bool CARenderServerRenderDisplay(mach_port_t server, CFStringRef display, IOSurfaceRef surface, int32_t x, int32_t y);
 
@@ -47,7 +49,8 @@ static int write_bmp(const char *path, IOSurfaceRef s, int w, int h) {
 int main(int argc, char **argv) {
     if (argc < 4) { fprintf(stderr, "usage: %s WIDTH HEIGHT FRAMES [OUT.bmp] [DISPLAY]\n", argv[0]); return 2; }
     int w = atoi(argv[1]), h = atoi(argv[2]), frames = atoi(argv[3]);
-    const char *out = argc > 4 ? argv[4] : NULL;
+    const char *out = argc > 4 && strcmp(argv[4], "-") ? argv[4] : NULL;
+    int wait_ms = argc > 6 ? atoi(argv[6]) : 0;
     CFStringRef display = CFStringCreateWithCString(NULL, argc > 5 ? argv[5] : "LCD", kCFStringEncodingUTF8);
     if (w <= 0 || h <= 0 || w > 8192 || h > 8192 || frames <= 0 || frames > 10000) { fprintf(stderr, "bad size\n"); return 2; }
 
@@ -68,6 +71,7 @@ int main(int argc, char **argv) {
         total += d; if (d > worst) worst = d;
         okcount += ok;
     }
+    if (wait_ms > 0) usleep((useconds_t)wait_ms * 1000);  // the render may complete after the call returns
     IOSurfaceLock(s, kIOSurfaceLockReadOnly, NULL);
     const uint8_t *base = IOSurfaceGetBaseAddress(s);
     size_t stride = IOSurfaceGetBytesPerRow(s), nonzero = 0;

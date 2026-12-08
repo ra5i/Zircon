@@ -64,14 +64,14 @@ def main(argv=None):
     w = sub.add_parser("watch"); w.add_argument("--seconds", type=float, default=10.0)
     h = sub.add_parser("hello"); h.add_argument("device", type=int); h.add_argument("port", type=int)
     sub.add_parser("setup"); sub.add_parser("doctor")
-    sh = sub.add_parser("ssh"); sh.add_argument("command", nargs="*")
+    sh = sub.add_parser("ssh"); sh.add_argument("--root", action="store_true"); sh.add_argument("command", nargs="*")
     a = ap.parse_args(argv)
     mux = usbmux.Usbmux(a.socket)
     try:
         if a.cmd in ("setup", "doctor"):
             return helper.setup(mux, change=a.cmd == "setup")
         if a.cmd == "ssh":
-            return helper.ssh_shell(mux, a.command)
+            return helper.ssh_shell(mux, a.command, user="root" if a.root else "mobile")
         return {"devices": cmd_devices, "watch": cmd_watch, "hello": cmd_hello}[a.cmd](a, mux)
     except (usbmux.UsbmuxError, protocol.ProtocolError, OSError) as e:
         print(json.dumps({"error": type(e).__name__, "detail": str(e)}), file=sys.stderr)
