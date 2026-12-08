@@ -1,9 +1,6 @@
 {
   "fill": {
-    "linear-gradient": [
-      "srgb:0.22,0.23,0.24,1.00000",
-      "srgb:0.04,0.045,0.05,1.00000"
-    ]
+    "solid": "srgb:0.06667,0.07059,0.07843,1.00000"
   },
   "groups": [
     {
@@ -11,17 +8,18 @@
         {
           "image-name": "Mirror.svg",
           "name": "Mirror",
-          "glass": true
+          "glass": false
         }
       ],
       "shadow": {
-        "kind": "neutral",
-        "opacity": 0.45
+        "kind": "none",
+        "opacity": 0
       },
       "translucency": {
-        "enabled": true,
-        "value": 0.64
-      }
+        "enabled": false,
+        "value": 0
+      },
+      "specular": false
     }
   ],
   "supported-platforms": {

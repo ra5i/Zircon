@@ -96,7 +96,8 @@ class Session:
             self.ctl.sendall(HEADER.pack(b"ZR", 1, kind, self.epoch, self.seq, len(body) + TAG) + body + tag)
 
     def touch(self, phase, finger, x, y):
-        self.send(TOUCH, struct.pack(">BBHH", phase, finger, round(x * 65535), round(y * 65535)))
+        t = int(time.monotonic() * 1e6) & 0xFFFFFFFF
+        self.send(TOUCH, struct.pack(">BBHHI", phase, finger, round(x * 65535), round(y * 65535), t))
 
     def key(self, page, usage, down):
         self.send(KEY, struct.pack(">HHB", page, usage, int(down)))

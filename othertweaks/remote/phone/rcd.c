@@ -177,6 +177,31 @@ static uint32_t keys_down[16][2];
 static int nkeys;
 static pthread_mutex_t input_lock = PTHREAD_MUTEX_INITIALIZER;
 
+// Touches carry the Mac's own event time (µs, wrapping u32). iOS derives flick velocity from event
+// timestamps, so they are replayed with the Mac's spacing: local = mac + offset, where offset is the
+// smallest local-minus-mac seen (the least-delayed sample), and never later than now.
+static int64_t touch_offset_us;
+static bool touch_offset_set;
+static uint64_t last_touch_mach;
+
+static uint64_t touch_time(uint32_t mac_us) {
+    static mach_timebase_info_data_t tb;
+    if (!tb.denom) mach_timebase_info(&tb);
+    uint64_t now = mach_absolute_time();
+    int64_t local_us = (int64_t)(now * tb.numer / tb.denom / 1000);
+    static uint32_t last_mac; static int64_t wraps;
+    if (touch_offset_set && mac_us < last_mac && last_mac - mac_us > 0x80000000u) wraps += 0x100000000LL;
+    last_mac = mac_us;
+    int64_t mac = wraps + mac_us, off = local_us - mac;
+    if (!touch_offset_set || off < touch_offset_us) { touch_offset_us = off; touch_offset_set = true; }
+    int64_t t_us = mac + touch_offset_us;
+    if (t_us > local_us) t_us = local_us;
+    uint64_t t = (uint64_t)t_us * 1000 * tb.denom / tb.numer;
+    if (t <= last_touch_mach) t = last_touch_mach + 1;   // strictly increasing
+    last_touch_mach = t;
+    return t;
+}
+
 static bool load_hid(void) {
     void *h = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_NOW);
     if (!h) return false;
@@ -196,8 +221,7 @@ static bool load_hid(void) {
 }
 
 // Sends one hand event holding every finger that is down, plus the one that changed.
-static void dispatch_touch(int changed, bool moved) {
-    uint64_t t = mach_absolute_time();
+static void dispatch_touch(int changed, bool moved, uint64_t t) {
     uint32_t mask = moved ? (M_POSITION | M_ATTRIBUTE) : (M_TOUCH | M_IDENTITY);
     bool any = false;
     for (int i = 0; i < MAX_FINGERS; i++) any |= fingers[i].down;
@@ -219,19 +243,19 @@ static void dispatch_touch(int changed, bool moved) {
     CFRelease(hand);
 }
 
-static void apply_touch(int phase, int id, double x, double y) {
+static void apply_touch(int phase, int id, double x, double y, uint64_t t) {
     if (id < 0 || id >= MAX_FINGERS) return;
     pthread_mutex_lock(&input_lock);
     bool was = fingers[id].down;
     if (phase == ZR_TOUCH_DOWN) {
         fingers[id] = (typeof(fingers[0])){true, x, y};
-        dispatch_touch(id, false);
+        dispatch_touch(id, false, t);
     } else if (phase == ZR_TOUCH_MOVE && was) {
         fingers[id].x = x; fingers[id].y = y;
-        dispatch_touch(id, true);
+        dispatch_touch(id, true, t);
     } else if ((phase == ZR_TOUCH_UP || phase == ZR_TOUCH_CANCEL) && was) {
         fingers[id].down = false; fingers[id].x = x; fingers[id].y = y;
-        dispatch_touch(id, false);
+        dispatch_touch(id, false, t);
     }
     pthread_mutex_unlock(&input_lock);
 }
@@ -255,7 +279,7 @@ static void apply_key(uint32_t page, uint32_t usage, bool down) {
 static void release_all(void) {
     pthread_mutex_lock(&input_lock);
     for (int i = 0; i < MAX_FINGERS; i++)
-        if (fingers[i].down) { fingers[i].down = false; dispatch_touch(i, false); }
+        if (fingers[i].down) { fingers[i].down = false; dispatch_touch(i, false, mach_absolute_time()); }
     while (nkeys) { nkeys--; key_event(keys_down[nkeys][0], keys_down[nkeys][1], false); }
     pthread_mutex_unlock(&input_lock);
 }
@@ -441,7 +465,7 @@ static uint64_t grid_hash(IOSurfaceRef s) {
     return x;
 }
 
-static atomic_ullong stat_captures, stat_fresh, stat_pool_full, stat_cap_us, stat_enc_us;
+static atomic_ullong stat_captures, stat_fresh, stat_pool_full, stat_cap_us;
 
 // Captures back to back while a session streams; only frames whose content changed are encoded,
 // plus one frame a second so a static screen still refreshes.
@@ -565,6 +589,7 @@ static void *control(void *arg) {
         memcpy(session_key, skey, 32);
         pthread_mutex_unlock(&sess_lock);
         atomic_store(&stop_requested, false);
+        pthread_mutex_lock(&input_lock); touch_offset_set = false; pthread_mutex_unlock(&input_lock);
         uint8_t ok[32 + 4];
         memcpy(ok, proof, 32);
         put32(ok + 32, my_epoch);
@@ -590,8 +615,8 @@ static void *control(void *arg) {
         uint32_t body = len - ZR_TAG;
         switch (k) {
         case ZR_TOUCH:
-            for (uint32_t o = 0; o + 6 <= body; o += 6)
-                apply_touch(buf[o], buf[o + 1], get16(buf + o + 2) / 65535.0, get16(buf + o + 4) / 65535.0);
+            for (uint32_t o = 0; o + 10 <= body; o += 10)
+                apply_touch(buf[o], buf[o + 1], get16(buf + o + 2) / 65535.0, get16(buf + o + 4) / 65535.0, touch_time(get32(buf + o + 6)));
             break;
         case ZR_KEY:
             if (body == 5) apply_key(get16(buf), get16(buf + 2), buf[4]);

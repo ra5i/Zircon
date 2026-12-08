@@ -8,6 +8,8 @@ WHAT=${1:-all}; SCHEMES=${2:-all}
 [[ $SCHEMES == all ]] && SCHEMES=(rootless rootful roothide) || SCHEMES=($SCHEMES)
 OUT=$R/build/debs; mkdir -p $OUT
 V=0.0.1
+MACV=0.1.0-beta.1
+RCV=0.1.0~beta1      # Debian order: 0.0.1 < 0.1.0~beta1 < 0.1.0
 
 # Homebrew ldid 2.1.5 links libplist-2.0.4, which a libplist upgrade removes. Use the older
 # keg if it is still installed rather than changing Homebrew.
@@ -28,48 +30,60 @@ scheme_paths() {  # sets PREFIX (inside the stage) and ARCH for a packaging sche
 }
 
 build_rc() {
+  # Zircon RC 0.1 beta: the phone service, its control tool and the launchd job.
+  # Only roothide has been tested on a device, so the other schemes are refused.
   local B=$R/build/rc; mkdir -p $B
-  local EPOCH=$(git -C $R log -1 --format=%ct -- remote/phone/probe.c 2>/dev/null); EPOCH=${EPOCH:-0}
-  xcrun -sdk iphoneos clang -target arm64-apple-ios15.0 -Wall -Wextra -Werror -O2 \
-    -o $B/zircon-rc-probe remote/phone/probe.c
-  ldid -S $B/zircon-rc-probe
+  local P=remote/phone
+  local EPOCH=$(git -C $R log -1 --format=%ct -- $P 2>/dev/null); EPOCH=${EPOCH:-0}
+  xcrun -sdk iphoneos clang -target arm64e-apple-ios15.0 -Wall -O2 \
+    -framework CoreFoundation -framework IOSurface -framework VideoToolbox -framework CoreMedia -framework CoreVideo \
+    $B/QuartzCorePrivate.tbd -o $B/zircon-rcd $P/rcd.c
+  ldid -S$P/rcd.entitlements $B/zircon-rcd
   for s in $SCHEMES; do
+    if [[ $s != roothide ]]; then echo "Zircon RC $RCV: $s is untested on a device; not built" >&2; continue; fi
     scheme_paths $s
-    local ST=$B/stage-$s-$(date +%s); mkdir -p $ST/DEBIAN $ST/$PREFIX/usr/bin
-    cp $B/zircon-rc-probe $ST/$PREFIX/usr/bin/; chmod 755 $ST/$PREFIX/usr/bin/zircon-rc-probe
+    local ST=$B/stage-$s-$(date +%s)
+    mkdir -p $ST/DEBIAN $ST/$PREFIX/usr/bin $ST/$PREFIX/Library/LaunchDaemons
+    install -m 755 $B/zircon-rcd $ST/$PREFIX/usr/bin/zircon-rcd
+    install -m 755 $P/rcctl.sh $ST/$PREFIX/usr/bin/zircon-rcctl
+    install -m 644 $P/com.ra5i.zircon-rcd.plist $ST/$PREFIX/Library/LaunchDaemons/
+    for f in postinst prerm postrm; do install -m 755 $P/debian/$f $ST/DEBIAN/$f; done
     cat > $ST/DEBIAN/control <<C
 Package: com.ra5i.zircon-rc
 Name: Zircon RC
-Version: $V
+Version: $RCV
 Architecture: $ARCH
-Description: Probe stage: checks the USB link to the Zircon RC Mac tool. No screen view or control yet.
+Description: Mirror and control this iPhone from a paired Mac over USB, with the Zircon RC Mac app.
 Maintainer: ra5i
 Author: ra5i
 Section: Other Tweaks
+Depends: firmware (>= 16.0)
 Homepage: https://github.com/ra5i/Zircon
 C
-    # Same source, same bytes: pin every timestamp to the probe's last commit.
     find $ST -exec touch -h -t $(date -r $EPOCH +%Y%m%d%H%M.%S) {} +
-    SOURCE_DATE_EPOCH=$EPOCH dpkg-deb -Zxz --root-owner-group -b $ST $OUT/com.ra5i.zircon-rc_${V}_$ARCH.deb >/dev/null
+    SOURCE_DATE_EPOCH=$EPOCH dpkg-deb -Zxz --root-owner-group -b $ST $OUT/com.ra5i.zircon-rc_${RCV}_$ARCH.deb >/dev/null
     mv $ST $B/.prev-${ST:t}
-    echo $OUT/com.ra5i.zircon-rc_${V}_$ARCH.deb
+    echo $OUT/com.ra5i.zircon-rc_${RCV}_$ARCH.deb
   done
 }
 
 build_mac() {
-  # Zircon RC Helper for the Mac: the zremote package plus a `zircon-rc` launcher (/usr/bin/python3).
+  # Zircon RC for the Mac: the app, plus the Zircon RC Helper (`zircon-rc setup`, /usr/bin/python3),
+  # which sets up the USB SSH key the app uses once for pairing.
   local M=$R/build/mac; mkdir -p $M
-  local EPOCH=$(git -C $R log -1 --format=%ct -- remote/mac 2>/dev/null); EPOCH=${EPOCH:-0}
-  local N=zircon-rc-mac-$V; local ST=$M/stage-$(date +%s); mkdir -p $ST/$N/zremote
-  cp remote/mac/zremote/*.py $ST/$N/zremote/
-  cat > $ST/$N/zircon-rc <<'S'
+  zsh remote/mac-app/build-app.sh >/dev/null
+  local N=Zircon-RC-$MACV; local ST=$M/stage-$(date +%s); mkdir -p $ST/$N/helper/zremote
+  ditto "$M/Zircon RC.app" "$ST/$N/Zircon RC.app"
+  cp remote/mac/zremote/*.py $ST/$N/helper/zremote/
+  cat > $ST/$N/helper/zircon-rc <<'S'
 #!/bin/sh
 # Zircon RC Helper. Usage: ./zircon-rc setup | doctor | devices | ssh [command]
 cd "$(dirname "$0")" && exec /usr/bin/python3 -m zremote "$@"
 S
-  chmod 755 $ST/$N/zircon-rc
-  find $ST -exec touch -h -t $(date -r $EPOCH +%Y%m%d%H%M.%S) {} +
-  (cd $ST && rm -f $M/$N.zip && zip -qrX $M/$N.zip $N)
+  chmod 755 $ST/$N/helper/zircon-rc
+  cp remote/RELEASE-README.md $ST/$N/README.md
+  rm -f $M/$N.zip
+  (cd $ST && ditto -c -k --keepParent $N $M/$N.zip)
   mv $ST $M/.prev-${ST:t}
   echo $M/$N.zip
 }

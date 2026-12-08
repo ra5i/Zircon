@@ -1,0 +1,7 @@
+#!/bin/sh
+# Start the Zircon RC service. The probe from 0.0.1 is gone; nothing else is touched.
+P=/Library/LaunchDaemons/com.ra5i.zircon-rcd.plist
+command -v jbroot >/dev/null 2>&1 && P=$(jbroot $P) || { [ -d /var/jb ] && P=/var/jb$P; }
+launchctl unload "$P" 2>/dev/null
+launchctl load "$P"
+exit 0

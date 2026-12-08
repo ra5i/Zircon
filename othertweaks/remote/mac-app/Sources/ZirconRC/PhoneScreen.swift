@@ -58,18 +58,18 @@ final class PhoneScreenNSView: NSView {
         window?.makeFirstResponder(self)
         guard let p = normalized(local(e)) else { return }
         pointerDown = true
-        model?.touch(.down, finger: 0, p)
+        model?.touch(.down, finger: 0, p, time: e.timestamp)
     }
 
     override func mouseDragged(with e: NSEvent) {
         guard pointerDown, let p = normalized(local(e), clamp: true) else { return }
-        model?.touch(.move, finger: 0, p)
+        model?.touch(.move, finger: 0, p, time: e.timestamp)
     }
 
     override func mouseUp(with e: NSEvent) {
         guard pointerDown else { return }
         pointerDown = false
-        model?.touch(.up, finger: 0, normalized(local(e), clamp: true) ?? .zero)
+        model?.touch(.up, finger: 0, normalized(local(e), clamp: true) ?? .zero, time: e.timestamp)
     }
 
     /// Trackpad scrolling becomes a one-finger drag (finger 1), so iOS applies its own momentum
@@ -83,12 +83,12 @@ final class PhoneScreenNSView: NSView {
         if e.phase.contains(.began) || (e.phase.isEmpty && scrollStart == nil) {
             guard let p = normalized(local(e)) else { return }
             scrollStart = p; scrollPoint = p
-            model?.touch(.down, finger: 1, p)
+            model?.touch(.down, finger: 1, p, time: e.timestamp)
         }
         guard scrollStart != nil else { return }
         scrollPoint.x = min(max(scrollPoint.x + dx, 0), 1)
-        scrollPoint.y = min(max(scrollPoint.y - dy, 0), 1)
-        model?.touch(.move, finger: 1, scrollPoint)
+        scrollPoint.y = min(max(scrollPoint.y + dy, 0), 1)   // content follows the fingers, as on the phone
+        model?.touch(.move, finger: 1, scrollPoint, time: e.timestamp)
         if e.phase.contains(.ended) || e.phase.contains(.cancelled) {
             endScroll()
         } else if e.phase.isEmpty {

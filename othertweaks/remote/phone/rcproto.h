@@ -1,4 +1,5 @@
 // Zircon RC wire protocol 1, shared by the phone service. The Mac side mirrors these values.
+// TOUCH body: records of { phase u8, finger u8, x u16, y u16 (0..65535), mac_time_us u32 }.
 #pragma once
 #define ZR_VERSION 1
 #define ZR_HEADER 16

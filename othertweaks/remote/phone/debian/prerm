@@ -1,0 +1,5 @@
+#!/bin/sh
+P=/Library/LaunchDaemons/com.ra5i.zircon-rcd.plist
+command -v jbroot >/dev/null 2>&1 && P=$(jbroot $P) || { [ -d /var/jb ] && P=/var/jb$P; }
+launchctl unload "$P" 2>/dev/null
+exit 0

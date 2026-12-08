@@ -167,7 +167,9 @@ final class RCModel: ObservableObject {
 
     func disconnect() { session?.close() }
 
-    func touch(_ phase: ZR.Phase, finger: UInt8, _ p: CGPoint) { session?.touch(phase, finger: finger, x: p.x, y: p.y) }
+    func touch(_ phase: ZR.Phase, finger: UInt8, _ p: CGPoint, time: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        session?.touch(phase, finger: finger, x: p.x, y: p.y, time: time)
+    }
     func key(usage: UInt16, down: Bool) { session?.key(page: 7, usage: usage, down: down) }
     func releaseAll() { session?.send(.releaseAll) }
 

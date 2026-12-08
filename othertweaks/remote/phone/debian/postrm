@@ -1,0 +1,8 @@
+#!/bin/sh
+# On purge, remove the pairings this package created. Nothing outside /etc/zircon-rc is removed.
+if [ "$1" = purge ]; then
+    D=/etc/zircon-rc
+    command -v jbroot >/dev/null 2>&1 && D=$(jbroot $D) || { [ -d /var/jb ] && D=/var/jb$D; }
+    rm -rf "$D"
+fi
+exit 0

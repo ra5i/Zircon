@@ -97,10 +97,12 @@ final class Session {
         do { try Socket.writeAll(control, ZR.signed(kind, epoch: epoch, seq: seq, body: body, key: key)) } catch { }
     }
 
-    func touch(_ phase: ZR.Phase, finger: UInt8, x: Double, y: Double) {
+    /// `time` is the event's system uptime in seconds (NSEvent.timestamp); the phone replays its spacing.
+    func touch(_ phase: ZR.Phase, finger: UInt8, x: Double, y: Double, time: TimeInterval) {
         var d = Data([phase.rawValue, finger])
         d.appendBE(UInt16((min(max(x, 0), 1) * 65535).rounded()))
         d.appendBE(UInt16((min(max(y, 0), 1) * 65535).rounded()))
+        d.appendBE(UInt32(truncatingIfNeeded: UInt64(time * 1_000_000)))
         send(.touch, d)
     }
 

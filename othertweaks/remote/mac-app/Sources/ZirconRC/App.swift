@@ -1,8 +1,14 @@
+import AppKit
 import SwiftUI
 
 @main
 struct ZirconRCApp: App {
     @StateObject private var model = RCModel()
+
+    init() {
+        // Every pointer sample becomes a touch sample; merged events make iOS see jerky drags.
+        NSEvent.isMouseCoalescingEnabled = false
+    }
 
     var body: some Scene {
         WindowGroup("Zircon RC") {
