@@ -158,15 +158,15 @@ Author: ra5i
 Name: Zircon RC
 
 Package: com.ra5i.zircon-rc
-Version: 0.1.0~beta1
+Version: 0.1.0~beta2
 Architecture: iphoneos-arm64e
 Maintainer: ra5i
 Depends: firmware (>= 16.0)
-Filename: debs/com.ra5i.zircon-rc_0.1.0~beta1_iphoneos-arm64e.deb
-Size: 12852
-MD5sum: da4051e37b92ec4654ad17d5f5b75ee1
-SHA1: c8346b3bef78d8ced61e5ba8d2c0ee819b6ea3be
-SHA256: 048857b72e2c54bbd88dfd22ac11e8f85a77eda48bf3ee3d55d825423a812bb8
+Filename: debs/com.ra5i.zircon-rc_0.1.0~beta2_iphoneos-arm64e.deb
+Size: 13048
+MD5sum: bd0f676adcc2fb7008ba8ffa274b8138
+SHA1: 67cd864f3f784c84558691f75b4b25fc92bdd96f
+SHA256: 3df4df5f2d196328405e0c837fd5c71fc37a3bc9d39e9dd3919989767479657b
 Section: Other Tweaks
 Homepage: https://github.com/ra5i/Zircon
 Description: Mirror and control this iPhone from a paired Mac over USB, with the Zircon RC Mac app.
