@@ -13,8 +13,12 @@ For each Mach-O it is given (the app executable, its frameworks and extensions),
 2. Every import is checked against the target iOS (the symbol database in Zircon Libraries, and on an
    iPhone the running system itself): an import the target lacks is pointed at the one target-iOS
    library that does export it, or at a Zircon framework that provides it; if nothing provides it the
-   import is made weak (it binds to NULL; the app loads, and only that code path fails). Libraries that
-   do not exist on the target iOS are weak-linked.
+   import is made weak (it binds to NULL) and reported as unresolved. The patcher refuses an app whose
+   own binaries have one unless asked to allow it (patcher/zircon, run_universal). Libraries that do not
+   exist on the target iOS are weak-linked.
+   1b. AsyncSequence / AsyncIteratorProtocol `Failure` witnesses (Swift 6, absent from the iOS 16 runtime)
+   are marked with a record that says how to evaluate them, and the runtime lookups are routed to
+   ZirconSwiftRuntimeCompat (plan_failure_witnesses, write_failure_witnesses).
 3. SG_READ_ONLY is cleared on __DATA_CONST (the iOS 16 Objective-C runtime writes protocol references
    there while mapping an image).
 
@@ -28,13 +32,14 @@ import gzip
 import json
 import mmap
 import os
+import re
 import shutil
 import struct
 import subprocess
 import sys
 from pathlib import Path
 
-ENGINE_VERSION = 1
+ENGINE_VERSION = 2   # 2: AsyncSequence Failure witnesses (step 1b)
 PAGE = 0x4000
 LC_SEGMENT_64, LC_SYMTAB, LC_DYSYMTAB = 0x19, 0x2, 0xB
 LC_LOAD_DYLIB, LC_LOAD_WEAK_DYLIB = 0xC, 0x80000018
@@ -633,6 +638,145 @@ def parameter_pack_types(m: MachO) -> list[str]:
     return list(dict.fromkeys(out))
 
 
+# ---- 1b. Swift 6 `Failure` of AsyncSequence / AsyncIteratorProtocol ------------------------------
+# iOS 18 added an associated type Failure to both protocols. On an older runtime its descriptor must
+# bind to NULL (a non-NULL descriptor outside the protocol's requirements is fatal when the runtime
+# builds a witness table), so the conformance's Failure witness is skipped there, and code that asks
+# for Failure gets an answer only through ZirconSwiftRuntimeCompat (Sources/assoc_failure.c). That
+# needs to know which resilient witness is the Failure one, which its NULL requirement no longer says:
+# each such witness is pointed at a "ZRFAILW1" record (FAILURE_RECORD bytes) that keeps the original
+# mangled name, classified here.
+CONCURRENCY = "/usr/lib/swift/libswift_Concurrency.dylib"
+FAILURE_ASSOC = {"_$s7FailureSciTl": 0, "_$s7FailureScITl": 1}     # 0 AsyncSequence, 1 AsyncIteratorProtocol
+FAILURE_PROTOCOLS = {"_$sSciMp", "_$sScIMp"}
+FAILURE_IMPORTS = set(FAILURE_ASSOC) | {"_$sScI7FailureScI_s5ErrorTn"}
+FAILURE_ROUTED = {"_swift_getAssociatedTypeWitness", "_swift_getAssociatedConformanceWitness"}
+FAILURE_MAGIC = b"ZRFAILW1"
+FAILURE_RECORD = 24
+W_NAME, W_PARAM, W_UNSUPPORTED = 1, 2, 3
+
+
+def _u32(m: MachO, va: int) -> int:
+    return struct.unpack_from("<I", m.m, m.off(va))[0]
+
+
+def binds(m: MachO) -> dict[int, str]:
+    """Address -> imported symbol name of every chained-fixup bind."""
+    c = m.chained()
+    out = {}
+    if c:
+        for off, v, _fmt in m.walk_fixups(c):
+            if v >> 63:
+                out[m.va_of(off)] = c["imports"][v & 0xFFFFFF]["name"]
+    return out
+
+
+def imports_failure(m: MachO) -> bool:
+    c = m.chained()
+    return bool(c) and any(i["name"] in FAILURE_IMPORTS for i in c["imports"])
+
+
+def _failure_param(plain: bytes) -> tuple[int, int] | None:
+    """(flat index n, protocol) when the name is exactly `τ_0_n.Failure`, the Failure of τ_0_n's
+    conformance to AsyncSequence (0, `Sci`) or AsyncIteratorProtocol (1, `ScI`)."""
+    for proto, mangled in ((0, b"Sci"), (1, b"ScI")):
+        head = b"7Failure" + mangled + b"Q"
+        if not plain.startswith(head):
+            continue
+        rest = plain[len(head):]
+        if rest in (b"z", b"yz"):
+            return 0, proto
+        if rest == b"y_":
+            return 1, proto
+        mid = rest[1:-1]
+        if rest[:1] == b"y" and rest[-1:] == b"_" and mid.isdigit() and (mid == b"0" or mid[:1] != b"0"):
+            return int(mid) + 2, proto                 # INDEX ::= NATURAL '_' is N + 1, after 'y' one more
+    return None
+
+
+def _classify_failure(m: MachO, name: int) -> dict:
+    seg = next((s for s in m.segments if s["vmaddr"] <= name < s["vmaddr"] + s["vmsize"]), None)
+    parsed = _parse_name(m, name, seg["vmaddr"] + seg["filesize"]) if seg else None
+    if parsed is None:
+        return {"kind": W_UNSUPPORTED, "name": name, "length": 0, "param": 0, "text": "?"}
+    length, items, _refs = parsed
+    plain = b"".join(it[1] if it[0] == "b" else b"\x01" for it in items)
+    text = plain.decode("latin-1").replace("\x01", "<ref>")
+    param = _failure_param(plain)
+    if param is not None:
+        # The record's protocol is the one whose Failure the name takes: τ_0_n's, not the conformance's
+        # (an iterator's Failure is often its base sequence's).
+        return {"kind": W_PARAM, "name": name, "length": length, "param": param[0], "param_protocol": param[1],
+                "text": text}
+    if plain[:1] == b"\xff" or re.search(rb"7Failure(Sci|ScI)?Q", plain):
+        # Relative to the protocol, or a Failure member inside a larger type: the iOS 16 demangler
+        # cannot evaluate it and the runtime part does not either.
+        return {"kind": W_UNSUPPORTED, "name": name, "length": length, "param": 0, "text": text}
+    return {"kind": W_NAME, "name": name, "length": length, "param": 0, "text": text}
+
+
+def plan_failure_witnesses(m: MachO) -> list[dict]:
+    """The Failure witnesses of this binary's AsyncSequence and AsyncIteratorProtocol conformances that
+    are not yet marked: [{entry, conformance, protocol, kind, name, length, param, text}]."""
+    if not imports_failure(m):
+        return []
+    sec = m.section("__TEXT", "__swift5_proto")
+    if not sec:
+        return []
+    bound = binds(m)
+
+    def indirect(va):
+        r = m.i32(va)
+        return bound.get(va + (r & ~1)) if r & 1 else None
+
+    out = []
+    for i in range(sec["size"] // 4):
+        rec = sec["addr"] + 4 * i
+        d = rec + m.i32(rec)
+        if indirect(d) not in FAILURE_PROTOCOLS:
+            continue
+        flags = _u32(m, d + 12)
+        if not flags & 0x10000:                        # no resilient witnesses
+            continue
+        q = d + 16 + (4 if flags & 0x40 else 0) + 12 * ((flags >> 8) & 0xFF) + 8 * ((flags >> 24) & 0xFF)
+        for j in range(_u32(m, q)):
+            e = q + 4 + 8 * j
+            proto = FAILURE_ASSOC.get(indirect(e))
+            if proto is None:
+                continue
+            w = e + 4 + m.i32(e + 4)
+            if not w & 3 and bytes(m.m[m.off(w):m.off(w) + 8]) == FAILURE_MAGIC:
+                continue                               # already marked
+            c = _classify_failure(m, w & ~1)
+            c["protocol"] = c.pop("param_protocol", proto)
+            out.append({"entry": e, "conformance": d, **c})
+    return out
+
+
+def write_failure_witnesses(m: MachO, plan: list[dict], lo: int, hi: int) -> list[tuple[int, int]]:
+    """Write a record for every planned witness after the last used byte of [lo, hi) and point the
+    witness at it; returns the changed (va, size) ranges."""
+    if not plan:
+        return []
+    o_lo = m.off(lo)
+    used = len(bytes(m.m[o_lo:o_lo + (hi - lo)]).rstrip(b"\0"))
+    at = (lo + used + 1 + 7) & ~7                      # +1 keeps the NUL of a name written before
+    size = FAILURE_RECORD * len(plan)
+    if at + size > hi:
+        raise EngineError("not enough space for the Failure witness records")
+    if any(m.m[m.off(at):m.off(at) + size]):
+        raise EngineError("the space for the Failure witness records is not empty")
+    changed = [(at, size)]
+    for k, w in enumerate(plan):
+        rec = at + FAILURE_RECORD * k
+        field = rec + 16
+        m.m[m.off(rec):m.off(rec) + FAILURE_RECORD] = FAILURE_MAGIC + struct.pack(
+            "<BBBBHHiI", w["kind"], w["protocol"], 0, 0, w["param"], 0, w["name"] - field, w["length"])
+        struct.pack_into("<i", m.m, m.off(w["entry"] + 4), rec - (w["entry"] + 4))
+        changed.append((w["entry"] + 4, 4))
+    return changed
+
+
 def text_padding(m: MachO) -> tuple[int, int]:
     text = m.segment("__TEXT")
     used = max(s["addr"] + s["size"] for s in text["sections"])
@@ -1099,10 +1243,14 @@ def patch_file(path: Path, osdb: OSSymbols, frameworks, replace: set[str], debug
             if m.cryptid:
                 raise EngineError("the binary is encrypted")
             names = plan_names(m, debug)
+            # Failure witnesses only matter where the target's concurrency library lacks Failure.
+            failure = imports_failure(m) and osdb.provides(CONCURRENCY, "_$s7FailureSciTl") is not True
+            fails = plan_failure_witnesses(m) if failure else []
+            need = (names["need"] if names else 0) + (FAILURE_RECORD * len(fails) + 16 if fails else 0)
             lo, hi = text_padding(m)
-            if names and names["need"] > hi - lo:
+            if need > hi - lo:
                 m.close()
-                size = (names["need"] + PAGE - 1) & ~(PAGE - 1)
+                size = (need + PAGE - 1) & ~(PAGE - 1)
                 grown = path.with_name(path.name + ".zircon-grown")
                 at = insert_segment(path, grown, "__ZRNAMES", size, debug)
                 os.replace(grown, path)
@@ -1117,6 +1265,12 @@ def patch_file(path: Path, osdb: OSSymbols, frameworks, replace: set[str], debug
                 left = plan_names(m)
                 if left and left["names"]:
                     raise EngineError(f"{len(left['names'])} names with an Objective-C protocol reference are still referenced")
+            if failure:
+                fails = plan_failure_witnesses(m)      # after the names: a witness may point at a new name
+                allowed += write_failure_witnesses(m, fails, lo, hi)
+                report["failure_witnesses"] = len(fails)
+                report["failure_unsupported"] = sorted({w["text"] for w in fails if w["kind"] == W_UNSUPPORTED})
+                replace = set(replace) | FAILURE_ROUTED
             report["parameter_packs"] = parameter_pack_types(m)
             plan = plan_imports(m, osdb, frameworks, replace, app_gaps)
             allowed += apply_imports(m, plan)

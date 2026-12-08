@@ -26,6 +26,7 @@ import json
 import mmap
 import os
 import plistlib
+import posixpath
 import re
 import shutil
 import signal
@@ -89,9 +90,40 @@ class Stop(Exception):
         self.code, self.message, self.details = code, message, details
 
 
+# Version of the --json event stream (every event carries it as "protocol"). Raise it when an event
+# loses a field or a field changes meaning; adding fields or events keeps it.
+EVENT_PROTOCOL = 1
+
+_REDACTIONS = [
+    # Credentials and tokens a message or traceback could contain.
+    (re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]+"), r"\1 <redacted>"),
+    (re.compile(r"(?i)\b(authorization\s*[:=]\s*)(?!(?:bearer|basic) <redacted>)[^\s,;&]+"), r"\1<redacted>"),
+    (re.compile(r"(?i)\b(token|access_token|refresh_token|id_token|api[_-]?key|secret|client_secret|password|passwd"
+                r"|cookie|session_?id)(\s*[:=]\s*)(\"[^\"]*\"|'[^']*'|[^\s,;&]+)"), r"\1\2<redacted>"),
+    (re.compile(r"(?i)\b[\w.+-]+@[\w-]+(\.[\w-]+)+\b"), "<email>"),
+    # Private paths: an app's data container, the mobile user's home, a Mac home.
+    (re.compile(r"(?:/private)?/var/mobile/Containers/(?:Data|Shared/AppGroup)/(?:Application/)?[0-9A-Fa-f-]{36}"), "<container>"),
+    (re.compile(r"(?:/private)?/var/mobile(?=/|\b)"), "~"),
+    (re.compile(r"/Users/[^/\s]+"), "~"),
+]
+
+
+def redact(text: str) -> str:
+    """Text with credentials, e-mail addresses and private paths replaced, for logs a user may share."""
+    home = os.path.expanduser("~")
+    if len(home) > 1 and home != "/var/root":
+        text = text.replace(home, "~")
+    for pattern, repl in _REDACTIONS:
+        text = pattern.sub(repl, text)
+    return text
+
+
 class Reporter:
     """Writes progress. With --json every line is one event; debug lines are always sent there
-    (Zircon.app keeps them in its log) and go to stderr on the command line when -v is given."""
+    (Zircon.app keeps them in its log) and go to stderr on the command line when -v is given.
+    Every event carries "protocol" (EVENT_PROTOCOL). Its text, cause and traceback are redacted (credentials,
+    e-mail addresses, private paths); structured fields such as "output" are not, because Zircon.app
+    opens that path."""
 
     def __init__(self, as_json: bool, verbose: bool = False, events: bool = True):
         self.as_json, self.verbose, self.started = as_json, verbose, time.monotonic()
@@ -100,22 +132,26 @@ class Reporter:
     def debug(self, text: str) -> None:
         stamp = f"{time.monotonic() - self.started:7.2f}s"
         if self.as_json and self.events:
-            print(json.dumps({"event": "debug", "text": text, "t": stamp}), flush=True)
+            print(json.dumps({"event": "debug", "protocol": EVENT_PROTOCOL, "text": redact(text), "t": stamp}), flush=True)
         elif self.verbose:
-            print(f"[{stamp}] {text}", file=sys.stderr, flush=True)
+            print(f"[{stamp}] {redact(text)}", file=sys.stderr, flush=True)
 
     def emit(self, kind: str, text: str = "", **data) -> None:
+        for key in ("traceback", "cause"):           # free text from Python or the OS, may hold paths
+            if isinstance(data.get(key), str):
+                data[key] = redact(data[key])
         if self.as_json:
-            print(json.dumps({"event": kind, "text": text, **data}), flush=True)
+            print(json.dumps({"event": kind, "protocol": EVENT_PROTOCOL, "text": redact(text), **data}), flush=True)
         elif text:
-            print(("✓ " if kind == "finished" else "• ") + text, flush=True)
+            print(("✓ " if kind == "finished" else "• ") + redact(text), flush=True)
 
     def progress(self, phase: str, value: float) -> None:
         """Fraction done within a phase; sent at most every 1% so the pipe stays quiet."""
         step = int(value * 100)
         if self.as_json and step != getattr(self, "_last", None):
             self._last = step
-            print(json.dumps({"event": "progress", "text": "", "phase": phase, "progress": round(value, 3)}),
+            print(json.dumps({"event": "progress", "protocol": EVENT_PROTOCOL, "text": "", "phase": phase,
+                              "progress": round(value, 3)}),
                   flush=True)
 
     def phase(self, name: str) -> None:
@@ -508,10 +544,38 @@ def sign(path: Path, rel: str, ldid: str, entitlements: bytes) -> None:
 # ---- archives --------------------------------------------------------------
 def open_ipa(ipa: Path) -> zipfile.ZipFile:
     try:
-        return zipfile.ZipFile(ipa)
+        z = zipfile.ZipFile(ipa)
     except (OSError, zipfile.BadZipFile) as e:
         raise Stop(EXIT_UNREADABLE, "Zircon couldn't read this archive. Choose the original IPA and try again.",
                    cause=str(e)) from e
+    bad = unsafe_member(z)
+    if bad:
+        z.close()
+        raise Stop(EXIT_UNREADABLE, "This archive has a file Zircon won't copy: " + bad
+                   + ". Choose the original IPA and try again.")
+    return z
+
+
+def unsafe_member(z: zipfile.ZipFile) -> str | None:
+    """Why a member of the archive is unsafe to copy into an app (None if every one is fine): an absolute
+    name, a `..` component, a name used twice, or a symbolic link that points outside Payload/."""
+    seen = set()
+    for info in z.infolist():
+        name = info.filename
+        parts = name.split("/")
+        if name.startswith("/") or ".." in parts:
+            return f"{name!r} points outside the app"
+        if name in seen:
+            return f"{name!r} appears twice"
+        seen.add(name)
+        if stat.S_ISLNK(info.external_attr >> 16):
+            if info.file_size > 4096:
+                return f"{name!r} is a link with a {info.file_size}-byte target"
+            target = z.read(info).decode("utf-8", "replace")
+            resolved = posixpath.normpath(posixpath.join(posixpath.dirname(name), target))
+            if target.startswith("/") or resolved == ".." or resolved.startswith("../") or not resolved.startswith("Payload/"):
+                return f"{name!r} links outside the app"
+    return None
 
 
 def app_root(names: list[str]) -> str:
@@ -532,6 +596,9 @@ def member_reader(z: zipfile.ZipFile, name: str):
     return f, read
 
 
+ZIRCON_FRAMEWORK = re.compile(r"Frameworks/Zircon\w*Compat\.framework/")
+
+
 def read_app_info(z: zipfile.ZipFile) -> dict:
     root = app_root(z.namelist())
     try:
@@ -548,7 +615,9 @@ def read_app_info(z: zipfile.ZipFile) -> dict:
             "build": info.get("CFBundleVersion"), "minimum_ios": info.get("MinimumOSVersion"),
             "executable": executable, "encrypted": bool(header.get("cryptid")), "binary_ok": bool(header),
             "codesig": header.get("codesig"), "auto": auto_frameworks(libs, imports),
-            "libs": libs, "imports": imports}
+            "libs": libs, "imports": imports,
+            # A copy Zircon made already: patching it again is refused rather than layered on its own changes.
+            "zircon_copy": any(ZIRCON_FRAMEWORK.match(n[len(root) + 1:]) for n in z.namelist() if n.startswith(root + "/"))}
 
 
 def os_tuple(v) -> tuple:
@@ -640,12 +709,14 @@ def check_copy(out: Path, executable: str, frameworks: list[str], changed: dict[
             z.fp.seek(info.header_offset)
             if z.fp.read(4) != b"PK\x03\x04":
                 raise Stop(EXIT_TOOLING, "The copy failed its archive check.")
-            if report and n % 200 == 0:
+            if report and (n % 200 == 0 or n == len(infos)):
                 report.progress("Checking copy", n / len(infos) * 0.9)
-        for name in frameworks:
+        for k, name in enumerate(frameworks, 1):
             with z.open(name) as f:
                 while f.read(1 << 22):
                     pass
+            if report:
+                report.progress("Checking copy", 0.9 + 0.1 * k / len(frameworks))
         for name, size in changed.items():
             info = z.getinfo(name)
             if info.file_size != size or (info.compress_type == zipfile.ZIP_STORED and info.compress_size != size):
@@ -719,9 +790,14 @@ def extension_of(rel: str) -> str | None:
     return m.group(1) if m else None
 
 
-def run_universal(z, app: dict, work: Path, ldid: str, chosen: list[str] | None, out: Reporter) -> dict:
+def run_universal(z, app: dict, work: Path, ldid: str, chosen: list[str] | None, out: Reporter,
+                  allow_missing: bool = False) -> dict:
     """Patch every Mach-O of the app with the universal engine. Returns changed members, entitlements,
-    extensions left out, frameworks used and a per-binary report."""
+    extensions left out, frameworks used and a per-binary report.
+
+    A strong import nothing provides on the target iOS is a requirement Zircon cannot meet: an extension
+    that has one is left out, and the app itself (its executable and its frameworks) is refused, unless
+    allow_missing (`--allow-missing`) asks for such imports to be made weak, binding to NULL."""
     engine = load_engine()
     db = os_database()
     if not engine or not db:
@@ -777,12 +853,29 @@ def run_universal(z, app: dict, work: Path, ldid: str, chosen: list[str] | None,
                       f"e.g. {r['unresolved'][0][1]}")
             dropped.append(ext)
             continue
+        if r["unresolved"] and not allow_missing:
+            names_missing = sorted({n for _l, n in r["unresolved"]})
+            raise Stop(EXIT_UNSUPPORTED, f"{rel} needs {len(names_missing)} symbol{'s' if len(names_missing) != 1 else ''} "
+                       f"that iOS {target_os} lacks and no Zircon framework provides (e.g. {names_missing[0]}). "
+                       f"No copy was made: it would crash where it uses them.",
+                       binary=rel, symbols=names_missing[:50])
+        if r["unresolved"]:
+            out.emit("warning", f"{rel}: {len(r['unresolved'])} imports nothing provides on iOS {target_os} were made "
+                     f"weak (--allow-missing); the app crashes where it uses one.", binary=rel,
+                     symbols=sorted({n for _l, n in r["unresolved"]})[:50])
         packs = r.get("parameter_packs") or []
         if packs and os_tuple(target_os) < (17,):
             # Defining such a type is not using it (Claude has one and runs on iOS 16), so warn only.
             out.emit("warning", f"{rel} defines generic types with parameter packs ({', '.join(packs[:3])}"
                      f"{', …' if len(packs) > 3 else ''}). They need the iOS 17 Swift runtime: the app crashes "
                      f"if it uses one.", binary=rel, types=packs)
+        if r.get("failure_witnesses"):
+            out.debug(f"universal: {rel}: {r['failure_witnesses']} AsyncSequence Failure witnesses marked")
+        odd = r.get("failure_unsupported") or []
+        if odd:
+            out.emit("warning", f"{rel} has AsyncSequence Failure types Zircon cannot work out on iOS {target_os} "
+                     f"({', '.join(odd[:3])}{', …' if len(odd) > 3 else ''}): the app stops with a message where "
+                     f"it uses one.", binary=rel, types=odd)
         reports[rel] = r
         used |= set(r.get("frameworks", []))
         changed[f"{root}/{rel}"] = paths[rel]
@@ -828,7 +921,9 @@ def describe(app: dict, z: zipfile.ZipFile) -> dict:
     report["left_out"] = app["newer_extensions"]
     report["binary_sha256"] = binary_sha256(z, app) if profile and app["binary_ok"] else None
     spec = profile["binaries"].get(app["executable"]) if profile else None
-    if app["encrypted"]:
+    if app["zircon_copy"]:
+        report.update(supported=False, reason="This IPA is already a Zircon copy. Choose the original IPA.")
+    elif app["encrypted"]:
         report.update(supported=False, reason="The app is encrypted. Use a decrypted IPA.")
     elif not app["binary_ok"]:
         report.update(supported=False, reason="The app binary isn't a 64-bit iOS executable.")
@@ -918,7 +1013,7 @@ def cmd_inspect(a, out: Reporter) -> None:
     with open_ipa(Path(a.ipa)) as z:
         report = describe(read_app_info(z), z)
     if a.json:
-        print(json.dumps(report, indent=1))
+        print(json.dumps({**report, "protocol": EVENT_PROTOCOL}, indent=1))
     else:
         print(report["summary"])
         if report.get("supported"):
@@ -948,7 +1043,7 @@ def cmd_patch(a, out: Reporter) -> None:
         out.progress("Reading app", 0.5)
         report = describe(app, z)
         out.progress("Reading app", 1)
-        if a.frameworks is not None and not app["encrypted"] and app["binary_ok"]:
+        if a.frameworks is not None and not app["encrypted"] and app["binary_ok"] and not app["zircon_copy"]:
             # The user's choice replaces both the profile and automatic detection.
             report.update(supported=True, mode="manual", status=AUTO_STATUS,
                           components=chosen_frameworks(a.frameworks))
@@ -1001,7 +1096,7 @@ def cmd_patch(a, out: Reporter) -> None:
             out.phase("Patching binaries")
             engine_reports = None
             if universal:
-                u = run_universal(z, app, work, ldid, None, out)
+                u = run_universal(z, app, work, ldid, None, out, allow_missing=a.allow_missing)
                 changed.update(u["changed"])
                 entitlements.update(u["entitlements"])
                 dropped += tuple(f"{root}/{e}/" for e in u["dropped"])
@@ -1112,6 +1207,8 @@ def main() -> None:
     p.add_argument("--frameworks", metavar="A,B", help="add exactly these frameworks (see `zircon frameworks`) "
                    "instead of the profile or automatic choice")
     p.add_argument("--no-check", dest="check", action="store_false", help="skip re-reading the finished copy")
+    p.add_argument("--allow-missing", action="store_true", help="universal mode: make imports nothing provides weak "
+                   "(they bind to NULL and crash where used) instead of refusing the app")
     p.set_defaults(run=cmd_patch)
     p = sub.add_parser("frameworks", help="show the frameworks Zircon can add")
     p.add_argument("--json", action="store_true")
@@ -1134,7 +1231,7 @@ def main() -> None:
         if out.as_json:
             out.emit("failed", stop.message, code=stop.code, **stop.details)
         else:
-            print(f"zircon: {stop.message}", file=sys.stderr)
+            print(f"zircon: {redact(stop.message)}", file=sys.stderr)
         raise SystemExit(stop.code)
     except Exception as error:   # anything unforeseen: report it instead of dying with a bare traceback
         trace = traceback.format_exc()
@@ -1142,8 +1239,8 @@ def main() -> None:
         if out.as_json:
             out.emit("failed", message, code=EXIT_INTERNAL, traceback=trace)
         else:
-            print(trace, file=sys.stderr)
-            print(f"zircon: {message}", file=sys.stderr)
+            print(redact(trace), file=sys.stderr)
+            print(f"zircon: {redact(message)}", file=sys.stderr)
         raise SystemExit(EXIT_INTERNAL)
 
 

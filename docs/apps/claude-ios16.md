@@ -14,7 +14,7 @@ Zircon has one Claude profile. A patched copy opens in the iOS 16.1 simulator an
 | Bundle ID | com.anthropic.claude |
 | Target | iOS 16.1.2 |
 | Profile | ZIR-PATCH-0006 (`profiles/claude/claude-1.261123.51.patch.json`) |
-| Components | ZirconActivityKitCompat 0.1.0, ZirconLibcxxCompat 0.1.0, ZirconSwiftAPICompat 0.1.0, ZirconSwiftRuntimeCompat 0.1.0, ZirconSystemCompat 0.1.0 |
+| Components | ZirconActivityKitCompat 0.1.0, ZirconLibcxxCompat 0.1.0, ZirconSwiftAPICompat 0.2.0, ZirconSwiftRuntimeCompat 0.2.0, ZirconSystemCompat 0.1.0 |
 | Minimum iOS in the copy | 16.1 |
 
 Results:
@@ -27,8 +27,8 @@ What the copy gets:
 
 - [ZirconActivityKitCompat](../../library/adapters/ActivityKit/component.json) 0.1.0: Provides the nine ActivityKit entry points introduced in iOS 16.2 on top of the iOS 16.1 ActivityKit API, so an app that strongly links them can load and use Live Activities on iOS 16.1.x.
 - [ZirconLibcxxCompat](../../library/adapters/libcxx/component.json) 0.1.0: Provides std::__libcpp_verbose_abort (libc++ from LLVM 15, first in iOS 16.3) for older iOS releases.
-- [ZirconSwiftAPICompat](../../library/adapters/swiftapi/component.json) 0.1.0: Swift APIs of SwiftUI, UIKit, Charts, Foundation and Concurrency from iOS 17/18 for iOS 16, exported under Apple's mangled names (aliases.py maps them by demangled form).
-- [ZirconSwiftRuntimeCompat](../../library/adapters/swiftruntime/component.json) 0.1.0: Provides the Swift runtime entry points that apps built with the iOS 18 SDK call and the iOS 16 Swift runtime does not export.
+- [ZirconSwiftAPICompat](../../library/adapters/swiftapi/component.json) 0.2.0: Swift APIs of SwiftUI, UIKit, Charts, Foundation and Concurrency from iOS 17/18 for iOS 16, exported under Apple's mangled names (aliases.py maps them by demangled form).
+- [ZirconSwiftRuntimeCompat](../../library/adapters/swiftruntime/component.json) 0.2.0: Provides the Swift runtime entry points that apps built with the iOS 18 SDK call and the iOS 16 Swift runtime does not export, and answers the Swift 6 Failure associated type of AsyncSequence / AsyncIteratorProtocol, which the iOS 16 runtime does not have.
 - [ZirconSystemCompat](../../library/adapters/systemcompat/component.json) 0.1.0: Objective-C and C APIs of iOS 17/18 (UIKit traits, UIUpdateLink, UIShape/UIHoverStyle, scene activation, AVAudioApplication, capture rotation, passkey identities, WKWebsiteDataStore identifiers, CoreML/Network/Accessibility functions, and SDK-declared methods missing on existing classes) for iOS 16.
 
 Open questions and known issues:

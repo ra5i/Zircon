@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Write library/AUDIT.md: one record per Zircon Libraries framework, from its component.json and its
+built device binary (macOS with Xcode command line tools).
+
+Usage: python3 tools/library_audit.py [--check]
+
+For each framework: version (component.json and the bundle, which must agree), supported iOS, the
+architectures actually built, what it links, license and provenance, the build recipe and the SHA-256 of
+the device binary, its tests and its limitations. Coverage counts only real code: symbols that trap,
+read as zero or are absolute 0 are listed apart, never counted as provided.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import plistlib
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+ADAPTERS = REPO / "library" / "adapters"
+OUT = REPO / "library" / "AUDIT.md"
+
+
+def run(*cmd: str) -> str:
+    return subprocess.run(cmd, capture_output=True, text=True, check=True).stdout
+
+
+def framework(component: Path) -> Path | None:
+    found = sorted((component / "build" / "device").glob("*.framework"))
+    return found[0] if found else None
+
+
+def swiftapi_kinds(component: Path) -> dict:
+    report = component / "build" / "device" / "gen" / "report.txt"
+    kinds: dict = {}
+    if report.is_file():
+        for line in report.read_text().splitlines():
+            if line.strip():
+                kinds[line.split()[0]] = kinds.get(line.split()[0], 0) + 1
+    return kinds
+
+
+def record(component: Path) -> tuple[str, list[str]]:
+    meta = json.loads((component / "component.json").read_text())
+    fw = framework(component)
+    problems = []
+    lines = [f"## {meta['name']}", ""]
+    if not fw:
+        problems.append(f"{meta['name']}: no device build")
+        return "\n".join(lines + ["Not built for devices.", ""]), problems
+    binary = fw / fw.stem
+    bundle_version = plistlib.loads((fw / "Info.plist").read_bytes()).get("CFBundleShortVersionString")
+    if bundle_version != meta["version"]:
+        problems.append(f"{meta['name']}: component.json says {meta['version']}, the bundle {bundle_version}")
+    archs = run("lipo", "-archs", str(binary)).split()
+    links = [l.split(" (")[0].strip() for l in run("otool", "-L", str(binary)).splitlines()[2:] if l.strip()]
+    nm = [l.split() for l in run("nm", "-gU", str(binary)).splitlines() if l.strip()]
+    exports = len(nm)
+    absolute = sum(1 for f in nm if len(f) >= 2 and f[1] == "A")
+    sha = hashlib.sha256(binary.read_bytes()).hexdigest()
+    rows = [
+        ("Version", meta["version"] + ("" if bundle_version == meta["version"] else f" (bundle says {bundle_version})")),
+        ("Supported iOS", meta.get("supported_os", "")),
+        ("Architectures built", ", ".join(archs)),
+        ("Links", ", ".join(links)),
+        ("Provenance", f"Built from source in `library/adapters/{component.name}/` by this repository; no Apple binary "
+                       "or framework is copied into it. Added only inside a patched app's own Frameworks folder."),
+        ("License", meta.get("license", "")),
+        ("Build", f"`{meta.get('build', '')}` in `library/adapters/{component.name}/`"),
+        ("Device binary SHA-256", f"`{sha}`"),
+        ("Exported symbols", f"{exports}, of which {absolute} are absolute values (not code)"),
+    ]
+    kinds = swiftapi_kinds(component)
+    if kinds:
+        real = kinds.get("implemented", 0) + kinds.get("permuted", 0)
+        not_real = {k: v for k, v in kinds.items() if k not in ("implemented", "permuted")}
+        rows.append(("Apple symbols provided with real code", str(real)))
+        rows.append(("Apple symbols NOT provided (not coverage)",
+                     ", ".join(f"{k} {v}" for k, v in sorted(not_real.items())) +
+                     " (trap: stops with a message; zero-data: zero-filled; absent-req: absolute 0 so iOS 16 skips "
+                     "a requirement it does not have)"))
+    lines += ["| | |", "|---|---|"] + [f"| {k} | {v} |" for k, v in rows] + [""]
+    lines += ["Purpose: " + meta.get("purpose", ""), ""]
+    lines += ["Tests:", ""] + [f"- {t}" for t in meta.get("tests", [])] or ["- none recorded"]
+    lines += ["", "Limitations and differences from Apple's implementation:", ""]
+    lines += [f"- {b}" for b in meta.get("behaviour_differences", [])] or ["- none recorded"]
+    lines += ["", "Depends at run time on: " + ", ".join(meta.get("runtime_dependencies", [])), ""]
+    return "\n".join(lines), problems
+
+
+def main() -> int:
+    version = (REPO / "library" / "VERSION").read_text().strip()
+    parts, problems = [], []
+    for component in sorted(p for p in ADAPTERS.iterdir() if (p / "component.json").is_file()):
+        text, bad = record(component)
+        parts.append(text)
+        problems += bad
+    doc = "\n".join([
+        f"# Zircon Libraries {version}: component audit",
+        "",
+        "Generated by `tools/library_audit.py` from each component's `component.json` and its built device "
+        "binary. A symbol that traps, reads as zero or is an absolute 0 is not counted as provided.",
+        "",
+        *parts,
+    ]).rstrip() + "\n"
+    if re.search(r"/Users/|/var/mobile|/private/", doc):
+        problems.append("the audit would contain a local path")
+    if problems:
+        print("\n".join(problems), file=sys.stderr)
+        return 1
+    if "--check" in sys.argv:
+        if not OUT.is_file() or OUT.read_text() != doc:
+            print("library/AUDIT.md is stale: run python3 tools/library_audit.py", file=sys.stderr)
+            return 1
+        return 0
+    OUT.write_text(doc)
+    print(f"wrote {OUT.relative_to(REPO)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

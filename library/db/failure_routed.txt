@@ -1,0 +1,5 @@
+# Swift runtime entry points routed to ZirconSwiftRuntimeCompat for binaries that use the Swift 6
+# Failure associated type of AsyncSequence / AsyncIteratorProtocol (core/zircon/failure_witness.py).
+# Calls with a descriptor the iOS 16 runtime has are passed to it unchanged.
+_swift_getAssociatedTypeWitness
+_swift_getAssociatedConformanceWitness

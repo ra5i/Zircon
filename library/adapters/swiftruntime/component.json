@@ -1,8 +1,8 @@
 {
   "name": "ZirconSwiftRuntimeCompat",
   "id": "org.zircon.ZirconSwiftRuntimeCompat",
-  "version": "0.1.0",
-  "purpose": "Provides the Swift runtime entry points that apps built with the iOS 18 SDK call and the iOS 16 Swift runtime does not export.",
+  "version": "0.2.0",
+  "purpose": "Provides the Swift runtime entry points that apps built with the iOS 18 SDK call and the iOS 16 Swift runtime does not export, and answers the Swift 6 Failure associated type of AsyncSequence / AsyncIteratorProtocol, which the iOS 16 runtime does not have.",
   "public_interfaces": [
     "swift_conformsToProtocol2 -> swift_conformsToProtocol",
     "swift_getOpaqueTypeMetadata2 -> swift_getOpaqueTypeMetadata",
@@ -11,21 +11,31 @@
     "swift_getTypeByMangledNameInContextInMetadataState2 -> swift_getTypeByMangledNameInContextInMetadataState",
     "swift_retain_x8 / swift_release_x8: object in x8, forwarded to swift_retain / swift_release",
     "swift_willThrowTypedImpl: boxes the error for the _swift_willThrow hook when one is installed, otherwise does nothing",
-    "swift_coroFrameAlloc: malloc(size), the Swift runtime's own path below iOS 17"
+    "swift_coroFrameAlloc: malloc(size), the Swift runtime's own path below iOS 17",
+    "swift_getAssociatedTypeWitness (alias of zircon_getAssociatedTypeWitness; the app's import is routed here by the patcher, library/db/failure_routed.txt): requests with a descriptor iOS 16 has go to libswiftCore unchanged; AsyncSequence.Failure / AsyncIteratorProtocol.Failure (absent on iOS 16, so the app passes null) are answered as iOS 18 does: from the conformance's Failure witness, which the patcher marks (core/zircon/failure_witness.py, engine step 1b), else through the sequence's iterator, else from the standard library's iterators (AsyncStream, AsyncThrowingStream, task groups, map/filter/... and AsyncThrowing* iterators), else `any Error` for an app conformance with no iOS 18 requirement (the protocol's default)",
+    "swift_getAssociatedConformanceWitness (alias of zircon_getAssociatedConformanceWitness, routed the same way): AsyncIteratorProtocol's `Failure: Error` conformance, from the resolved Failure type",
+    "zircon_iteratorFailure(type): an iterator's Failure type, used by ZirconSwiftAPICompat's next(isolation:)"
   ],
   "behaviour_differences": [
     "The \"2\" variants skip descriptor pointer authentication, which is a no-op on arm64 (non-arm64e) processes.",
-    "swift_willThrowTypedImpl has no typed-throw handler path, because iOS 16 has no _swift_willThrowTypedImpl hook."
+    "swift_willThrowTypedImpl has no typed-throw handler path, because iOS 16 has no _swift_willThrowTypedImpl hook.",
+    "A Failure the runtime part cannot work out (an iterator of another Apple framework that does not state its Failure, or a witness form the patcher reports as unsupported) stops the app with swift_reportError naming the type, instead of iOS 16 reading past the end of the witness table. Nothing is guessed.",
+    "Failure names that the iOS 16 runtime itself demangles inside other type names (not through these two entry points) are not covered."
   ],
   "runtime_dependencies": [
-    "libswiftCore"
+    "libswiftCore",
+    "libswift_Concurrency (AsyncSequence/AsyncIteratorProtocol descriptors, dlopen RTLD_NOLOAD)"
   ],
   "build": "zsh build.sh device|simulator|host",
   "tests": [
-    "Tests/test.sh (host): differential against the native macOS Swift runtime, 12 checks (PASS 2026-12-01)"
+    "Tests/test.sh (host): differential against the native macOS Swift runtime, 12 checks (PASS 2026-12-01)",
+    "tests/fixtures/failure (built for iOS 18, patched, run on the iOS 16.1 simulator): 15 checks incl. typed errors through a generic wrapper, FIXTURE OK (2026-12-08); unpatched it crashes in swift_getAssociatedTypeWitness like Gemini 1.2026.4770304",
+    "Gemini 1.2026.4770304 on the iOS 16.1 simulator, in the running app (lldb): AsyncShareSequence<Base>.Iteration.State metadata completes for two bases; Failure of 5 app conformances resolves to Error (2026-12-08)"
   ],
   "evidence": [],
   "consumers": [
+    "Gemini (ZIR-PATCH-0011)",
+    "universal engine (any app importing AsyncSequence.Failure)",
     "Chrome (ZIR-PATCH-0004, not yet applied)"
   ],
   "supported_os": "iOS 16.1 and later (arm64)",

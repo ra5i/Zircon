@@ -42,6 +42,7 @@ class PatcherTest(unittest.TestCase):
         cls.supported = build / "Sample-1.0.ipa"
         cls.newer = build / "Sample-1.1.ipa"
         cls.auto = build / "Sample-1.2.ipa"
+        cls.missing = build / "Sample-1.3.ipa"
 
     @classmethod
     def tearDownClass(cls):
@@ -189,6 +190,84 @@ class PatcherTest(unittest.TestCase):
         self.assertEqual(failed["event"], "failed")
         self.assertIn("Unexpected error: JSONDecodeError", failed["text"])
         self.assertIn("Traceback", failed["traceback"])
+
+    def test_every_event_carries_the_protocol_version(self):
+        r = self.zircon("patch", self.auto, "-o", self.tmp / "proto-out" / "S.ipa", "--json")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        events = self.events(r)
+        self.assertTrue(events)
+        self.assertEqual({e.get("protocol") for e in events}, {1})
+        self.assertEqual(json.loads(self.zircon("inspect", self.auto, "--json").stdout)["protocol"], 1)
+
+    def test_imports_nothing_provides_refuse_the_app_unless_allowed(self):
+        out = self.tmp / "missing-out" / "S.ipa"
+        r = self.zircon("patch", self.missing, "-o", out, "--json")
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        failed = self.events(r)[-1]
+        self.assertEqual(failed["event"], "failed")
+        self.assertIn("_os_sync_wait_on_address", failed["symbols"])
+        self.assertFalse(out.exists())
+        self.assertEqual(sorted(p.name for p in out.parent.iterdir()) if out.parent.exists() else [], [])
+        r = self.zircon("patch", self.missing, "-o", out, "--json", "--allow-missing")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        warnings = [e for e in self.events(r) if e["event"] == "warning"]
+        self.assertTrue(any("_os_sync_wait_on_address" in e.get("symbols", []) for e in warnings), warnings)
+        self.assertEqual(self.events(r)[-1]["universal"]["imports_without_provider"], 1)
+
+    def test_a_zircon_copy_is_not_patched_again(self):
+        first = self.tmp / "again" / "S.ipa"
+        self.assertEqual(self.zircon("patch", self.auto, "-o", first).returncode, 0)
+        report = json.loads(self.zircon("inspect", first, "--json").stdout)
+        self.assertFalse(report["supported"])
+        self.assertIn("already a Zircon copy", report["reason"])
+        for extra in ([], ["--frameworks", "ZirconLibcxxCompat"]):
+            r = self.zircon("patch", first, "-o", self.tmp / "again" / "S2.ipa", "--json", *extra)
+            self.assertEqual(r.returncode, 4, r.stdout)
+            self.assertFalse((self.tmp / "again" / "S2.ipa").exists())
+
+    def test_archive_members_outside_the_app_are_refused(self):
+        def variant(name, add):
+            path = self.tmp / name
+            shutil.copy(self.auto, path)
+            with zipfile.ZipFile(path, "a") as z:
+                add(z)
+            return path
+
+        def link(z, name, target):
+            info = zipfile.ZipInfo(name)
+            info.external_attr = 0o120755 << 16
+            z.writestr(info, target)
+
+        cases = {
+            "dotdot.ipa": lambda z: z.writestr("Payload/Sample.app/../../evil", b"x"),
+            "absolute.ipa": lambda z: z.writestr("/tmp/evil", b"x"),
+            "link-abs.ipa": lambda z: link(z, "Payload/Sample.app/l", "/etc/passwd"),
+            "link-up.ipa": lambda z: link(z, "Payload/Sample.app/l", "../../../x"),
+        }
+        for name, add in cases.items():
+            r = self.zircon("inspect", variant(name, add), "--json")
+            self.assertEqual(r.returncode, 3, (name, r.stdout, r.stderr))
+        inside = variant("link-in.ipa", lambda z: link(z, "Payload/Sample.app/l", "Info.plist"))
+        self.assertEqual(self.zircon("inspect", inside, "--json").returncode, 0)
+
+
+class RedactTest(unittest.TestCase):
+    def test_credentials_and_private_paths_are_redacted(self):
+        from importlib.machinery import SourceFileLoader
+        z = SourceFileLoader("zircon_patcher_rd", str(PATCHER)).load_module()
+        cases = {
+            "open /var/mobile/Containers/Data/Application/0A1B2C3D-0000-1111-2222-333344445555/Documents/G.ipa":
+                "open <container>/Documents/G.ipa",
+            "/private/var/mobile/Documents/x.ipa": "~/Documents/x.ipa",
+            "/Users/someone/Downloads/a.ipa": "~/Downloads/a.ipa",
+            "Authorization: Bearer abc.def": "Authorization: Bearer <redacted>",
+            "token=XYZ&x=1": "token=<redacted>&x=1",
+            'password="p w"': "password=<redacted>",
+            "write to a.b@example.com": "write to <email>",
+            "session expired at /var/jb/usr/bin/python3": "session expired at /var/jb/usr/bin/python3",
+        }
+        for text, want in cases.items():
+            self.assertEqual(z.redact(text), want)
 
 
 if __name__ == "__main__":

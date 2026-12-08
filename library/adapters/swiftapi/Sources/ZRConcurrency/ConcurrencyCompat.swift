@@ -8,16 +8,47 @@
 // last explicit argument. It calls the iOS 16 requirement next(), as the
 // iOS 18 default implementation does.
 //
-// Errors: the thrown error is stored into the caller's buffer as `any Error`,
-// and a shared flag error is thrown so the caller sees a non-null error
+// The iOS 18 default implementation, `(extension in Swift):AsyncIteratorProtocol.next(isolation:)`
+// (`$sScIsE4next9isolation...F`, called directly by witness thunks of iterators that do not implement
+// next(isolation:) themselves), is the same function reached through a trampoline that aliases.py
+// generates: a generic function with an indirect typed error takes the Self metadata and witness
+// table before the error buffer (x3, x4, x5 = metadata, table, buffer), where this method takes
+// them after it (x3, x4, x5 = buffer, metadata, table).
+//
+// Errors: the thrown error is stored into the caller's buffer as the iterator's
+// Failure type (`error as! Failure`, as the iOS 18 default implementation
+// does), and a shared flag error is thrown so the caller sees a non-null error
 // indicator (it reads the error from the buffer, not from the indicator).
-// This is exact when the iterator's Failure is `any Error` (all throwing
-// iterators of the iOS 16 SDK and untyped-throws iterators) or Never (nothing
-// is thrown). Iterators with a concrete typed Failure are not supported.
+// Failure comes from ZirconSwiftRuntimeCompat (zircon_iteratorFailure, which
+// the iOS 16 runtime cannot answer itself). Without that framework the error
+// is stored as `any Error`, which is exact only when Failure is `any Error` or
+// Never.
 import Swift
+import Darwin
 
 final class ZRTypedErrorFlag: Error, @unchecked Sendable {
     static let shared = ZRTypedErrorFlag()
+}
+
+private typealias ZRFailureOf = @convention(c) (UnsafeRawPointer) -> UnsafeRawPointer?
+private let zrIteratorFailure: ZRFailureOf? = {
+    guard let p = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "zircon_iteratorFailure") else { return nil }  // RTLD_DEFAULT
+    return unsafeBitCast(p, to: ZRFailureOf.self)
+}()
+
+private func zrStoreFailure(_ error: any Error, iterator: Any.Type, into buffer: UnsafeMutableRawPointer) {
+    guard let resolve = zrIteratorFailure,
+          let failure = resolve(unsafeBitCast(iterator, to: UnsafeRawPointer.self)) else {
+        buffer.initializeMemory(as: (any Error).self, to: error)
+        return
+    }
+    func store<F>(_: F.Type) {
+        guard let typed = error as? F else {
+            fatalError("Zircon: \(iterator).next() threw \(type(of: error)), which is not its Failure type \(F.self)")
+        }
+        buffer.initializeMemory(as: F.self, to: typed)
+    }
+    _openExistential(unsafeBitCast(failure, to: Any.Type.self), do: store)
 }
 
 extension AsyncIteratorProtocol {
@@ -26,10 +57,11 @@ extension AsyncIteratorProtocol {
         do {
             return try await next()
         } catch {
-            errorBuffer?.initializeMemory(as: (any Error).self, to: error)
+            if let errorBuffer { zrStoreFailure(error, iterator: Self.self, into: errorBuffer) }
             throw ZRTypedErrorFlag.shared
         }
     }
+
 }
 
 // MARK: Swift 6 `isolation:` entry points of the iOS 16 concurrency library.

@@ -49,6 +49,8 @@ safari/tweak/build/
 !/README.md
 !/docs/apps/*-ios16.md
 !/library/CHANGES.md
+!/library/AUDIT.md
+!/docs/ROADMAP.md
 
 # Local scratch
 private/

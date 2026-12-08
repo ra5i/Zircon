@@ -1,6 +1,7 @@
 #!/bin/zsh
 # Build the patcher fixtures: Sample 1.0 (has a test profile) and its patched reference,
-# Sample 1.1 (nothing to replace) and Sample 1.2 (patched automatically).
+# Sample 1.1 (nothing to replace), Sample 1.2 (patched automatically) and Sample 1.3 (needs a symbol
+# nothing provides on iOS 16: refused).
 # Usage: zsh tests/fixtures/sample-app/build.sh [out-dir]
 set -euo pipefail
 R=${0:A:h:h:h:h}
@@ -36,6 +37,9 @@ app newer    1.1 ZIRCON-FIXTURE-ORIGINAL
 A=$OUT/auto/Payload/Sample.app; mkdir -p $A
 xcrun --sdk iphoneos clang -target arm64-apple-ios15.0 -O abort.c -lc++ -o $A/Sample
 plist $A 1.2; ldid -S $A/Sample
+A=$OUT/missing/Payload/Sample.app; mkdir -p $A
+xcrun --sdk iphoneos clang -target arm64-apple-ios17.4 -O missing.c -o $A/Sample
+plist $A 1.3; ldid -S $A/Sample
 FW=$R/library/adapters/libcxx/build/device/ZirconLibcxxCompat.framework
 [[ -d $FW ]] || zsh $R/library/adapters/libcxx/build.sh device >/dev/null
 mkdir -p $OUT/patched/Payload/Sample.app/Frameworks
@@ -43,4 +47,5 @@ ditto $FW $OUT/patched/Payload/Sample.app/Frameworks/ZirconLibcxxCompat.framewor
 (cd $OUT/original && zip -qry ../Sample-1.0.ipa Payload)
 (cd $OUT/newer && zip -qry ../Sample-1.1.ipa Payload)
 (cd $OUT/auto && zip -qry ../Sample-1.2.ipa Payload)
-echo "built $OUT/Sample-1.0.ipa $OUT/Sample-1.1.ipa $OUT/Sample-1.2.ipa"
+(cd $OUT/missing && zip -qry ../Sample-1.3.ipa Payload)
+echo "built $OUT/Sample-1.0.ipa $OUT/Sample-1.1.ipa $OUT/Sample-1.2.ipa $OUT/Sample-1.3.ipa"

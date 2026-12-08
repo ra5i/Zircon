@@ -2,13 +2,14 @@
 """Map the compat modules' exported Swift symbols to the Apple symbol names
 they stand for, and emit stubs for the rest.
 
-Usage: aliases.py <exports-of-built-dylib.txt> <targets.txt> <out-dir>
+Usage: aliases.py <exports-of-built-dylib.txt> <targets.txt> <out-dir> <built-dylib>
 
 A target matches one of our symbols when both demangle to the same text after
 our module names are replaced by Apple's (ZRSwiftUI -> SwiftUI, ...) and the
 few explicit rewrites below are applied. Writes:
   aliases.txt  "<ours> <target>" pairs for ld -alias
-  stubs.s      definitions for targets with no implementation:
+  stubs.s      trampolines for PERMUTED targets, and definitions for targets
+               with no implementation:
                * method descriptors (Tq) of protocol requirements that iOS 16
                  does not have: absolute symbol 0, so the Swift runtime skips
                  those resilient witnesses (a null requirement is skipped);
@@ -16,7 +17,7 @@ few explicit rewrites below are applied. Writes:
                * descriptors / witness tables: zero-filled data.
   report.txt   what was done with every target.
 """
-import re, subprocess, sys
+import re, struct, subprocess, sys
 from pathlib import Path
 
 MODULES = {"ZRSwiftUI": "SwiftUI", "ZRUIKit": "UIKit", "ZRCharts": "Charts",
@@ -37,6 +38,34 @@ REWRITES = [
     (r"^(async function pointer to )?\(extension in Swift\):Swift\.AsyncIteratorProtocol\._zrNext\(isolation: isolated Swift\.Actor\?, _: Swift\.UnsafeMutableRawPointer\?\) async throws -> A\.Element\?$",
      r"\1dispatch thunk of Swift.AsyncIteratorProtocol.next(isolation: isolated Swift.Actor?) async throws(A.Failure) -> A.Element?"),
 ]
+
+# Entry points that are one of our functions with arguments in other registers: a trampoline moves
+# them and branches to ours; for an async function, its async function pointer gives our function's
+# context size. target (demangled) -> (ours (normalized demangled), register moves).
+PERMUTED = {
+    # The default implementation takes Self metadata, witness table, error buffer in x3, x4, x5;
+    # the dispatch thunk (our _zrNext) takes error buffer, metadata, table.
+    "(extension in Swift):Swift.AsyncIteratorProtocol.next(isolation: isolated Swift.Actor?) async throws(A.Failure) -> A.Element?":
+        ("dispatch thunk of Swift.AsyncIteratorProtocol.next(isolation: isolated Swift.Actor?) async throws(A.Failure) -> A.Element?",
+         ["mov x9, x3", "mov x3, x5", "mov x5, x4", "mov x4, x9"]),
+}
+
+
+def async_context_size(dylib, tu, function):
+    """Context size of our async function pointer `tu`, checking that it points at `function`."""
+    addr = {}
+    for line in subprocess.run(["xcrun", "nm", "-m", str(dylib)], capture_output=True, text=True, check=True).stdout.splitlines():
+        f = line.split()
+        if f and f[-1] in (tu, function):
+            addr[f[-1]] = (int(f[0], 16), line)
+    if tu not in addr or function not in addr or "(__TEXT," not in addr[tu][1]:
+        sys.exit(f"aliases: cannot read async function pointer {tu}")
+    data = Path(dylib).read_bytes()
+    va = addr[tu][0]                                       # __TEXT: file offset == address in a dylib
+    rel, size = struct.unpack_from("<iI", data, va)
+    if va + rel != addr[function][0]:
+        sys.exit(f"aliases: {tu} does not point at {function}")
+    return size
 
 
 def demangle(names):
@@ -59,7 +88,7 @@ def normalize(text):
 
 
 def main():
-    exports, targets, out = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
+    exports, targets, out, dylib = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4])
     ours = [s for s in exports.read_text().split() if s.startswith("_$s")]
     want = [l.strip() for l in targets.read_text().splitlines() if l.strip() and not l.startswith("#")]
     ours_dm = {normalize(d): s for s, d in zip(ours, demangle([s[1:] for s in ours]))}
@@ -87,7 +116,21 @@ def main():
             inner = re.sub(r"^((?:static )?)(\w+)\.", r"\1(extension in \2):\2.", m.group(2), count=1)
             if (m.group(1) or "") + inner in ours_dm:
                 dm = (m.group(1) or "") + inner
-        if dm in ours_dm:
+        tu = dm.startswith("async function pointer to ")
+        permuted = PERMUTED.get(dm[len("async function pointer to "):] if tu else dm)
+        if permuted and ((("async function pointer to " if tu else "") + permuted[0]) in ours_dm):
+            target = ours_dm[("async function pointer to " if tu else "") + permuted[0]]
+            if tu:
+                fn = ours_dm[permuted[0]]
+                size = async_context_size(dylib, target, fn)
+                stubs += [".section __TEXT,__const", ".p2align 2", f".globl {sym}", f"{sym}:",
+                          f".long {sym[:-2]} - {sym}", f".long {size}",
+                          ".section __TEXT,__text,regular,pure_instructions", ".p2align 2"]
+                report.append(f"permuted     {sym}  {dm}  (context {size} of {target})")
+            else:
+                stubs += [f".globl {sym}", f"{sym}:"] + permuted[1] + [f"b {target}"]
+                report.append(f"permuted     {sym}  {dm}  ({'; '.join(permuted[1])}; b {target})")
+        elif dm in ours_dm:
             if ours_dm[dm] != sym:                        # already defined under the Apple name
                 aliases.append(f"{ours_dm[dm]} {sym}")
             report.append(f"implemented  {sym}  {dm}")

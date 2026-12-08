@@ -25,7 +25,7 @@ LINK=(-target $T -isysroot $S -dynamiclib -install_name @rpath/$N.framework/$N -
 xcrun clang $LINK $B/obj/*.o -o $B/probe.dylib
 nm -gU $B/probe.dylib | awk '{print $3}' > $B/probe.exports
 # 2. compute aliases and stubs
-python3 -I aliases.py $B/probe.exports targets.txt $B/gen
+python3 -I aliases.py $B/probe.exports targets.txt $B/gen $B/probe.dylib
 xcrun clang -target $T -isysroot $S -c $B/gen/stubs.s -o $B/obj/stubs.o
 ALIAS=(); while read ours apple; do ALIAS+=(-Wl,-alias,$ours,$apple); done < $B/gen/aliases.txt
 xcrun clang $LINK "${ALIAS[@]}" $B/obj/*.o -o $O/$N
@@ -37,7 +37,7 @@ cat > $O/Info.plist <<PL
 <key>CFBundleIdentifier</key><string>org.zircon.$N</string>
 <key>CFBundleExecutable</key><string>$N</string>
 <key>CFBundlePackageType</key><string>FMWK</string>
-<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>CFBundleShortVersionString</key><string>0.2.0</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>MinimumOSVersion</key><string>16.1</string>
 </dict></plist>

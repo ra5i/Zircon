@@ -60,11 +60,12 @@ Newer app builds reference system symbols that iOS 16 lacks. Zircon adds small c
 
 Any other decrypted build is patched by the universal engine, which ships in Zircon Libraries. For every binary in the app (the executable, its frameworks and extensions) it:
 
-- checks every import, and every symbol a framework passes through from the system, against a database of what iOS 16.1.2 exports (on the iPhone, also against the running system). A symbol that iOS has elsewhere, or a Zircon framework provides, is pointed there. A symbol nothing provides is made weak: the app loads, and only that code path fails;
+- checks every import, and every symbol a framework passes through from the system, against a database of what iOS 16.1.2 exports (on the iPhone, also against the running system). A symbol that iOS has elsewhere, or a Zircon framework provides, is pointed there. If the app itself needs a symbol nothing provides, Zircon refuses it and names the symbol (`--allow-missing` makes such imports weak instead: the app loads, and that code path crashes);
 - rewrites Swift type names that hold an Objective-C protocol reference the iOS 16 runtime cannot resolve, and redirects every reference to them, found by Swift record layout (metadata records, demangling caches, key path patterns, witness tables);
+- marks the `Failure` witnesses of async sequences (a Swift 6 associated type iOS 16's runtime lacks) so ZirconSwiftRuntimeCompat can answer for them;
 - refuses its own result if any byte changed outside the edits it intended.
 
-Some newer Swift features have no iOS 16 equivalent, and Zircon says so instead of guessing: generic types with parameter packs (`each T`) need the iOS 17 Swift runtime, so the patcher warns that the app may crash where it uses one. An extension that needs a symbol nothing provides is left out of the copy.
+Some newer Swift features have no iOS 16 equivalent, and Zircon says so instead of guessing: generic types with parameter packs (`each T`) need the iOS 17 Swift runtime, so the patcher warns that the app may crash where it uses one. An extension that needs a symbol nothing provides is left out of the copy, and an IPA that is already a Zircon copy is refused: start from the original.
 
 ## Command line
 
