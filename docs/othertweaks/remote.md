@@ -40,7 +40,7 @@ Each stream carries frames with a 16-byte big-endian header: magic `ZR`, version
 
 `zircon-rc-probe [port]` (default 47100) listens on 127.0.0.1 only. It answers `HELLO` with `HELLO_ACK`, accepts `RELEASE_ALL` (there's nothing to release, because it holds no input), and answers anything else with `ERROR` and closes. A peer that stays silent is dropped after 30 s. It never starts at boot, so run it by hand. It captures nothing and injects nothing.
 
-Tested on this Mac: three host tests build `probe.c` with clang and exchange frames over loopback TCP (hello/ack, wrong version, oversized frame, bad magic). Untested: whether usbmuxd on the iPhone can reach a socket bound to the phone's 127.0.0.1.
+Tested on this Mac: three host tests build `probe.c` with clang and exchange frames over loopback TCP (hello/ack, wrong version, oversized frame, bad magic). On an iPhone13,4 (2026-12-08), Zircon RC 0.0.1 installed from the APT repo answered `zremote hello 3 47100` over USB (480 Mbit/s): HELLO_ACK as `phone`, 1.13 ms to connect, 0.55 ms hello round trip, one sample. So usbmuxd does reach a socket bound to the phone's 127.0.0.1. The iOS build and the Wi-Fi state weren't recorded.
 
 ## Packages
 
