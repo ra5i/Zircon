@@ -75,7 +75,7 @@ enum Pairing {
         ssh.arguments = ["-i", sshKey.path, "-p", String(bridge.localPort), "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes",
                          "-o", "UserKnownHostsFile=\(knownHosts.path)", "-o", "HostKeyAlias=zircon-rc-phone",
                          "-o", "StrictHostKeyChecking=accept-new", "-o", "ConnectTimeout=8", "root@127.0.0.1",
-                         "\"$(jbroot /usr/local/bin)/zircon-rcctl\" pair \(identity.clientID)"]
+                         "\"$(jbroot /usr/bin)/zircon-rcctl\" pair \(identity.clientID)"]
         let input = Pipe(), errPipe = Pipe()
         ssh.standardInput = input
         ssh.standardOutput = Pipe()

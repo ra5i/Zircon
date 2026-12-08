@@ -83,7 +83,7 @@ S
   chmod 755 $ST/$N/helper/zircon-rc
   cp remote/RELEASE-README.md $ST/$N/README.md
   rm -f $M/$N.zip
-  (cd $ST && ditto -c -k --keepParent $N $M/$N.zip)
+  (cd $ST && ditto -c -k --norsrc --noextattr --noqtn --keepParent $N $M/$N.zip)
   mv $ST $M/.prev-${ST:t}
   echo $M/$N.zip
 }

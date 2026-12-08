@@ -5,7 +5,7 @@
 	<key>Label</key>
 	<string>com.ra5i.zircon-rcd</string>
 	<key>Program</key>
-	<string>/var/jb/usr/bin/zircon-rcd</string>
+	<string>/usr/bin/zircon-rcd</string>
 	<key>RunAtLoad</key>
 	<true/>
 	<key>KeepAlive</key>
