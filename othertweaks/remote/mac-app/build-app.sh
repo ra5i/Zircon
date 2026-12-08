@@ -3,7 +3,7 @@
 #   zsh build-app.sh
 set -e
 cd ${0:A:h}
-VERSION=0.1.0 BUILD=1
+VERSION=0.1.0 BUILD=2
 out=../../build/mac; app="$out/Zircon RC.app"
 swift build -c release --arch arm64 --arch x86_64
 bin=$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/ZirconRC
