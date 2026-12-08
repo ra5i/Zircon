@@ -54,6 +54,13 @@ Each deb contains only `usr/bin/zircon-rc-probe` (arm64, minimum iOS 15.0, ldid 
 
 The phone service is a separate root daemon installed through the bootstrap's own launchd path. It's controlled by a small app, and nothing is injected into SpringBoard unless a measured need for that appears.
 
+### Evidence from the phone (iOS 16.1.2, 20B110)
+
+- **The phone's dyld shared cache** was read over USB: 46 files, 3,352,625,152 bytes, kept in the private workspace only. `ipsw` 3.1.752 found `_CARenderServerRenderDisplay` (QuartzCore), `_IOMobileFramebufferGetMainDisplay` and `_IOMobileFramebufferGetLayerDefaultSurface` (IOMobileFramebuffer), `_BKSHIDEventSetDigitizerInfo` (BackBoardServices) and `_IOHIDEventCreateDigitizerFingerEvent` (IOKit). These are **observed** exports.
+- **Signature of `CARenderServerRenderDisplay`, from disassembly (observed):** `bool (mach_port_t server, CFStringRef display, IOSurfaceRef surface, int32_t x, int32_t y)`. If `server` is 0, it calls `CARenderServerGetServerPort`. `display` must be non-null and is read with `CFStringGetCString` as UTF-8. `surface` is checked with `CFGetTypeID` against `IOSurfaceGetTypeID`. `x` and `y` are stored as two 32-bit words in the MIG request. The wrapper returns `inner != 0`.
+- **Execution limit (observed):** as `mobile`, an ad-hoc binary copied to the phone is killed on launch (exit 137), even from inside jbroot. `jbctl trustcache add` needs root. Installed through dpkg, as in the Zircon RC package, a binary runs.
+- `othertweaks/remote/phone/captest.c` builds and links against that export. It has **not run** on the phone yet.
+
 ### Capture adapter
 
 | Candidate | Evidence | Status |
