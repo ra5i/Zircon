@@ -1,6 +1,6 @@
 # Zircon Remote: USB probe and phone adapter design
 
-Status: probe stage. The Mac-side probe runs against the macOS usbmuxd. Nothing on the phone side exists yet, and nothing here has run on an iPhone.
+Status: probe stage, packaged as **Zircon RC** 0.0.1 (`com.ra5i.zircon-rc`, `Section: Other Tweaks`). The Mac-side probe runs against the macOS usbmuxd. The phone-side probe builds for iOS, and it has been tested only on macOS over loopback. Nothing here has run on an iPhone.
 
 Labels: **observed** (run on this Mac or the phone, with output kept), **declared** (export present in Zircon's iOS 16.1.2 symbol database, which is built from SDK `.tbd` stubs and the iOS 16.1 simulator runtime, not from the phone), **proposed** (design, not built), **unresolved**.
 
@@ -36,6 +36,20 @@ Each stream carries frames with a 16-byte big-endian header: magic `ZR`, version
 - A `HELLO` is UTF-8 JSON in the form `{proto, role, required[], optional[]}`, with at most 32 capability names of up to 64 bytes each. Unknown optional capabilities are ignored, and an unknown required one fails the handshake with a named error.
 - The epoch increments on every reconnect. Input that carries an old epoch is discarded and never replayed.
 
+## Phone probe: `othertweaks/remote/phone/probe.c`
+
+`zircon-rc-probe [port]` (default 47100) listens on 127.0.0.1 only. It answers `HELLO` with `HELLO_ACK`, accepts `RELEASE_ALL` (there's nothing to release, because it holds no input), and answers anything else with `ERROR` and closes. A peer that stays silent is dropped after 30 s. It never starts at boot, so run it by hand. It captures nothing and injects nothing.
+
+Tested on this Mac: three host tests build `probe.c` with clang and exchange frames over loopback TCP (hello/ack, wrong version, oversized frame, bad magic). Untested: whether usbmuxd on the iPhone can reach a socket bound to the phone's 127.0.0.1.
+
+## Packages
+
+```bash
+zsh othertweaks/build-packages.sh rc all       # rootless, rootful, roothide → othertweaks/build/debs/
+```
+
+Each deb contains only `usr/bin/zircon-rc-probe` (arm64, minimum iOS 15.0, ldid ad-hoc signed), under `/var/jb` for rootless. None of them has been installed on a device.
+
 ## Phone side: proposed adapters
 
 The phone service is a separate root daemon installed through the bootstrap's own launchd path. It's controlled by a small app, and nothing is injected into SpringBoard unless a measured need for that appears.
@@ -70,4 +84,4 @@ Every contact has a stable ID and the phases down, move, up and cancel. `RELEASE
 
 1. Connect the iPhone by USB, unlock it and trust this Mac. Then run `python3 -m zremote devices`: it should list one `USB` device.
 2. On the phone, as root, export the symbols listed above from the running dyld shared cache, using a tool from the bootstrap (for example `dyld_shared_cache_util` or `ipsw`, if installed). Keep the output in the private workspace and record the OS build next to it.
-3. Only then write the phone listener: one usbmux-reachable port per stream that answers `HELLO` with `HELLO_ACK`. Measure `hello_rtt_ms` on USB with Wi-Fi turned off.
+3. Install the Zircon RC deb for the phone's scheme. Run `zircon-rc-probe` on the phone, then `python3 -m zremote hello <device-id> 47100` on the Mac. Record the result and `hello_rtt_ms`, once with Wi-Fi on and once with it off.

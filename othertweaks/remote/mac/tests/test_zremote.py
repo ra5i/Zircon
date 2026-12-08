@@ -157,3 +157,58 @@ class ProtocolTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PhoneProbeHostTests(unittest.TestCase):
+    """Builds othertweaks/remote/phone/probe.c for this Mac and talks to it over loopback TCP.
+    This checks the probe's protocol handling on macOS; it is not evidence from an iPhone."""
+
+    @classmethod
+    def setUpClass(cls):
+        import shutil, subprocess
+        if not shutil.which("clang"):
+            raise unittest.SkipTest("clang not available")
+        cls.tmp = tempfile.TemporaryDirectory()
+        src = Path(__file__).resolve().parents[2] / "phone" / "probe.c"
+        cls.exe = os.path.join(cls.tmp.name, "probe")
+        subprocess.run(["clang", "-Wall", "-Wextra", "-Werror", "-O2", "-o", cls.exe, str(src)], check=True)
+        s = socket.socket(); s.bind(("127.0.0.1", 0)); cls.port = s.getsockname()[1]; s.close()
+        cls.proc = subprocess.Popen([cls.exe, str(cls.port)], stderr=subprocess.PIPE)
+        import time
+        for _ in range(50):
+            try:
+                socket.create_connection(("127.0.0.1", cls.port), timeout=0.2).close()
+                break
+            except OSError:
+                time.sleep(0.05)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.proc.terminate(); cls.proc.wait(); cls.proc.stderr.close(); cls.tmp.cleanup()
+
+    def exchange(self, raw):
+        with socket.create_connection(("127.0.0.1", self.port), timeout=2) as s:
+            s.sendall(raw)
+            r = protocol.Reader()
+            while True:
+                data = s.recv(4096)
+                if not data:
+                    return []
+                frames = r.feed(data)
+                if frames:
+                    return frames
+
+    def test_hello_ack(self):
+        kind, epoch, seq, payload = self.exchange(
+            protocol.pack(protocol.HELLO, 5, 1, protocol.hello("mac", optional=protocol.SUPPORTED)))[0]
+        self.assertEqual((kind, epoch, seq), (protocol.HELLO_ACK, 5, 1))
+        self.assertEqual(protocol.parse_hello(payload), {"role": "phone", "capabilities": ["probe.hello"]})
+
+    def test_rejects_wrong_version_and_oversize(self):
+        bad = protocol.HEADER.pack(b"ZR", 2, protocol.HELLO, 0, 1, 0)
+        self.assertEqual(self.exchange(bad)[0][0], protocol.ERROR)
+        huge = protocol.HEADER.pack(b"ZR", 1, protocol.HELLO, 0, 1, protocol.CONTROL_MAX + 1)
+        self.assertEqual(self.exchange(huge)[0][0], protocol.ERROR)
+
+    def test_bad_magic_closes(self):
+        self.assertEqual(self.exchange(b"XX" + bytes(14)), [])
