@@ -1,6 +1,6 @@
 #!/bin/zsh
-# Build every release artifact into dist/release: rootless, rootful and roothide .debs (Zircon and
-# Zircon Libraries), the Mac zip,
+# Build every release artifact into dist/release: rootless, rootful and roothide .debs (Zircon,
+# Zircon Libraries; Zircon RC goes into the APT repo only), the Mac zip,
 # SHA256SUMS and the Pages site with the APT repo. The folder is rebuilt each run, so it only ever
 # holds the current version. Publish it with tools/publish.sh.
 # Usage: zsh tools/release.sh            (run tools/render-art.sh first if the banner changed)
@@ -29,6 +29,10 @@ mkdir -p $Z/engine $Z/db; cp library/engine/zircon_engine.py $Z/engine/; cp libr
 (cd $D && ditto -c -k --norsrc --noextattr --noqtn --keepParent zircon-$V zircon-$V.zip && rm -rf zircon-$V)
 (cd $D && shasum -a 256 zircon-$V.zip ${DEBS:t} > SHA256SUMS)
 
+# Other Tweaks packages share the APT repo but not the Zircon GitHub release (they are versioned on
+# their own). publish.sh replaces gh-pages, so leaving them out here would drop them from the repo.
+OTHER=($(zsh othertweaks/build-packages.sh rc all))
+
 $PY tools/build_site.py pages $D/pages
-zsh tools/build-apt-repo.sh $D/pages $DEBS >/dev/null
-print -l $DEBS $D/zircon-$V.zip $D/SHA256SUMS $D/pages
+zsh tools/build-apt-repo.sh $D/pages $DEBS $OTHER >/dev/null
+print -l $DEBS $OTHER $D/zircon-$V.zip $D/SHA256SUMS $D/pages

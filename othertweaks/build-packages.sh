@@ -29,6 +29,7 @@ scheme_paths() {  # sets PREFIX (inside the stage) and ARCH for a packaging sche
 
 build_rc() {
   local B=$R/build/rc; mkdir -p $B
+  local EPOCH=$(git -C $R log -1 --format=%ct -- remote/phone/probe.c 2>/dev/null); EPOCH=${EPOCH:-0}
   xcrun -sdk iphoneos clang -target arm64-apple-ios15.0 -Wall -Wextra -Werror -O2 \
     -o $B/zircon-rc-probe remote/phone/probe.c
   ldid -S $B/zircon-rc-probe
@@ -47,7 +48,9 @@ Author: ra5i
 Section: Other Tweaks
 Homepage: https://github.com/ra5i/Zircon
 C
-    dpkg-deb -Zxz --root-owner-group -b $ST $OUT/com.ra5i.zircon-rc_${V}_$ARCH.deb >/dev/null
+    # Same source, same bytes: pin every timestamp to the probe's last commit.
+    find $ST -exec touch -h -t $(date -r $EPOCH +%Y%m%d%H%M.%S) {} +
+    SOURCE_DATE_EPOCH=$EPOCH dpkg-deb -Zxz --root-owner-group -b $ST $OUT/com.ra5i.zircon-rc_${V}_$ARCH.deb >/dev/null
     mv $ST $B/.prev-${ST:t}
     echo $OUT/com.ra5i.zircon-rc_${V}_$ARCH.deb
   done
