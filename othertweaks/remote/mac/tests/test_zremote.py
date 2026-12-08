@@ -113,10 +113,11 @@ class UsbmuxTests(unittest.TestCase):
         events = []
         for e in usbmux.Usbmux(d.path).listen():
             events.append(e)
-            if len(events) == 2:
+            if len(events) == 3:
                 break
-        self.assertEqual(events[0][0], "attached")
-        self.assertEqual(events[1], ("detached", 7))
+        self.assertEqual(events[0], ("listening", None))
+        self.assertEqual(events[1][0], "attached")
+        self.assertEqual(events[2], ("detached", 7))
 
     def test_bad_port(self):
         with self.assertRaises(usbmux.UsbmuxError):

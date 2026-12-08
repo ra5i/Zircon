@@ -105,10 +105,11 @@ class Usbmux:
         return [device_summary(e) for e in entries]
 
     def listen(self):
-        """Yield ('attached', summary) / ('detached', id) events until the socket closes or times out."""
+        """Yield ('listening', None) once usbmuxd accepts, then ('attached', summary) / ('detached', id)."""
         s = self._open()
         try:
             self._check(self._request(s, {"MessageType": "Listen"}))
+            yield "listening", None
             while True:
                 msg, _ = read_message(s)
                 kind = msg.get("MessageType")

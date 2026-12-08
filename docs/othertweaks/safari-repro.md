@@ -40,7 +40,7 @@ Result in the iOS 16.1 simulator (Safari 16.1, user agent `iPhone OS 16_1`), 202
 | `HTMLScriptElement.supports('importmap')` | `false` |
 | Import map bare specifier | `TypeError: Module specifier, 'zr-mod' does not start with "/", "./", or "../"`, and `mod.js` was never requested |
 
-Both features arrived with Safari 16.4. These results are only expected to reproduce on iOS 16.1.2 or 16.3. They become device facts only once the phone shows them.
+Both are listed among the [Safari 16.4 features](https://webkit.org/blog/13966/webkit-features-in-safari-16-4/): media query range syntax and JavaScript import maps. These results are only expected to reproduce on iOS 16.1.2 or 16.3. They become device facts only once the phone shows them.
 
 ## 2. GitHub release pages (release flows)
 

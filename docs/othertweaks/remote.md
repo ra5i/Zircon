@@ -22,7 +22,7 @@ cd othertweaks/remote/mac
 Observed on this Mac (macOS 26.5.1, `/usr/bin/python3` 3.9.6), 2026-12-08:
 
 - `devices` → `{"devices": []}`, exit 0. The daemon answered, and no phone was attached.
-- `watch --seconds 3` → `Listen` accepted (Result 0), with no events in 3 s.
+- `watch --seconds 3` → `{"event": "listening"}` after 0.127 s. The daemon acknowledged `Listen` with Result 0, and no attach events followed in 3 s.
 - `hello 1 8100` → `usbmuxd result 2 (bad device)`, exit 1. This is the daemon's real reply for a device that isn't attached.
 
 The unit tests use a local fake daemon. They test parsing and bounds, and they aren't evidence that a device works.
