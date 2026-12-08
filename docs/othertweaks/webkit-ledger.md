@@ -9,7 +9,7 @@ Status: **gate 1 (reproducible build) not passed.** The upstream baseline build 
 | Tag | `releases/Apple/Safari-18-iOS-18.0` | documented upstream (`git ls-remote https://github.com/WebKit/WebKit`, 2026-12-08) |
 | Commit | `5a55dc218cedb2f48c90cbf9737fa7cb61c73401` | The tag peels to this commit, and so does `WebKit-7619.1.26.30.5` |
 | Version | `619.1.26.30.5` (`Configurations/Version.xcconfig`) | read from the checkout |
-| Comparison baselines | `Safari-16.1-iOS-16.1.2` → `8144ce30be532790b0a436a6464dbaf76dfd6213`, `Safari-16.3-iOS-16.3` → `eeeece8c11987683f1e9a1ba5109c009ec0656c5` | documented upstream. Use whichever matches the phone's observed build |
+| Comparison baselines | `Safari-16.1-iOS-16.1.2` → `8144ce30be532790b0a436a6464dbaf76dfd6213`, `Safari-16.3-iOS-16.3` → `eeeece8c11987683f1e9a1ba5109c009ec0656c5` | documented upstream. The phone runs iOS 16.1.2 (20B110), so `Safari-16.1-iOS-16.1.2` is the stock baseline |
 
 Uncertainty:
 
