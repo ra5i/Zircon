@@ -46,6 +46,7 @@ build_rc() {
     mkdir -p $ST/DEBIAN $ST/$PREFIX/usr/bin $ST/$PREFIX/Library/LaunchDaemons
     install -m 755 $B/zircon-rcd $ST/$PREFIX/usr/bin/zircon-rcd
     install -m 755 $P/rcctl.sh $ST/$PREFIX/usr/bin/zircon-rcctl
+    mkdir -p $ST/$PREFIX/usr/libexec && install -m 755 $P/rcd-launch.sh $ST/$PREFIX/usr/libexec/zircon-rcd-launch
     install -m 644 $P/com.ra5i.zircon-rcd.plist $ST/$PREFIX/Library/LaunchDaemons/
     for f in postinst prerm postrm; do install -m 755 $P/debian/$f $ST/DEBIAN/$f; done
     cat > $ST/DEBIAN/control <<C
