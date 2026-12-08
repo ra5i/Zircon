@@ -54,3 +54,4 @@ safari/tweak/build/
 
 # Local scratch
 private/
+!/docs/othertweaks/*.md

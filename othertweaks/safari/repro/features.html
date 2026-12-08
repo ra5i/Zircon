@@ -1,0 +1,43 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zircon Safari feature repro</title>
+<style>
+  body { font: 16px -apple-system, sans-serif; margin: 16px; }
+  td { padding: 4px 8px; border-bottom: 1px solid #ccc; vertical-align: top; }
+  td { word-break: break-word; } td:last-child { font: 12px ui-monospace, monospace; word-break: break-all; }
+  table { table-layout: fixed; width: 100%; } td:first-child { width: 45%; } td:nth-child(2) { width: 12%; }
+  .pass { color: #070; } .fail { color: #b00; }
+  #range { display: none; }
+  @media (width >= 0px) { #range { display: block; } }
+</style>
+<h1>Feature repro</h1>
+<table id="out"></table>
+<p id="range">CSS range media query applied</p>
+<pre id="ua"></pre>
+<script type="importmap">{"imports": {"zr-mod": "./mod.js"}}</script>
+<script>
+  const rows = {};
+  function set(name, ok, detail) {
+    let tr = rows[name];
+    if (!tr) { tr = rows[name] = document.getElementById("out").insertRow(); tr.insertCell(); tr.insertCell(); tr.insertCell(); }
+    tr.cells[0].textContent = name;
+    tr.cells[1].textContent = ok ? "PASS" : "FAIL";
+    tr.cells[1].className = ok ? "pass" : "fail";
+    tr.cells[2].textContent = detail;
+  }
+  document.getElementById("ua").textContent = navigator.userAgent;
+  const mq = matchMedia("(width >= 0px)").media;
+  set("matchMedia range syntax", mq !== "not all", "media = " + mq);
+  const rule = [...document.styleSheets[0].cssRules].find(r => r.media);
+  set("CSS @media rule as parsed", rule && rule.media.mediaText.indexOf(">=") >= 0, "mediaText = " + (rule && rule.media.mediaText));
+  set("CSS @media range rule applied", getComputedStyle(document.getElementById("range")).display === "block", "");
+  const sup = typeof HTMLScriptElement.supports === "function" && HTMLScriptElement.supports("importmap");
+  set("HTMLScriptElement.supports('importmap')", sup, String(sup));
+  set("import map bare specifier", false, "pending (module did not run)");
+  window.addEventListener("error", e => set("import map bare specifier", false, String(e.message)));
+</script>
+<script type="module">
+  import v from "zr-mod";
+  set("import map bare specifier", v === 42, "module value = " + v);
+</script>

@@ -1,0 +1,73 @@
+# Zircon Remote: USB probe and phone adapter design
+
+Status: probe stage. The Mac-side probe runs against the macOS usbmuxd. Nothing on the phone side exists yet, and nothing here has run on an iPhone.
+
+Labels: **observed** (run on this Mac or the phone, with output kept), **declared** (export present in Zircon's iOS 16.1.2 symbol database, which is built from SDK `.tbd` stubs and the iOS 16.1 simulator runtime, not from the phone), **proposed** (design, not built), **unresolved**.
+
+## Mac probe: `othertweaks/remote/mac`
+
+```bash
+cd othertweaks/remote/mac
+/usr/bin/python3 -m zremote devices
+/usr/bin/python3 -m zremote watch --seconds 10
+/usr/bin/python3 -m zremote hello <device-id> <port>
+/usr/bin/python3 -m unittest discover -s tests
+```
+
+- Talks to the system daemon at `/var/run/usbmuxd`. It never starts, replaces or proxies a usbmux daemon.
+- usbmux framing: a 16-byte little-endian header (total length, version 1, message type 8 = plist, tag), then an XML plist. Requests: `ListDevices`, `Listen`, `Connect`. `Connect` sends `PortNumber` in network byte order. Reply size, device count and tags are checked, and malformed plists are rejected.
+- `devices` prints the device ID, connection type, product ID and speed. It never prints serial numbers.
+- **Diagnostic only.** The probe is unauthenticated, carries no input messages and can't control anything. Pairing and authenticated encryption come before any input message type exists.
+
+Observed on this Mac (macOS 26.5.1, `/usr/bin/python3` 3.9.6), 2026-12-08:
+
+- `devices` → `{"devices": []}`, exit 0. The daemon answered, and no phone was attached.
+- `watch --seconds 3` → `Listen` accepted (Result 0), with no events in 3 s.
+- `hello 1 8100` → `usbmuxd result 2 (bad device)`, exit 1. This is the daemon's real reply for a device that isn't attached.
+
+The unit tests use a local fake daemon. They test parsing and bounds, and they aren't evidence that a device works.
+
+## Zircon Remote wire protocol 1 (probe subset)
+
+Each stream carries frames with a 16-byte big-endian header: magic `ZR`, version u8, kind u8, epoch u32, seq u32 and length u32, followed by the payload.
+
+- Control and media use **separate usbmux streams**, so a media frame never queues ahead of a control or stop message. Size limits are 64 KiB for a control frame and 8 MiB for a media frame.
+- Kinds in this subset: `HELLO`, `HELLO_ACK`, `ERROR` and `RELEASE_ALL`. Unknown kinds, other versions, a bad magic or an oversized length end the stream.
+- A `HELLO` is UTF-8 JSON in the form `{proto, role, required[], optional[]}`, with at most 32 capability names of up to 64 bytes each. Unknown optional capabilities are ignored, and an unknown required one fails the handshake with a named error.
+- The epoch increments on every reconnect. Input that carries an old epoch is discarded and never replayed.
+
+## Phone side: proposed adapters
+
+The phone service is a separate root daemon installed through the bootstrap's own launchd path. It's controlled by a small app, and nothing is injected into SpringBoard unless a measured need for that appears.
+
+### Capture adapter
+
+| Candidate | Evidence | Status |
+|---|---|---|
+| `CARenderServerRenderDisplay`, `CARenderServerGetPort` (QuartzCore) | declared | Signature and required entitlements unverified, so they must be established by disassembling the phone's own dyld shared cache before any call is written |
+| `IOMobileFramebuffer*` (main display, layer surface) | not in the database, because the database has no stubs for it. This does **not** mean it's absent on the device | unresolved: check the phone's dyld cache exports |
+| `IOSurfaceCreate`, `IOSurfaceLock`, `IOSurfaceGetBaseAddress` (IOSurface) | declared | public API, used for the shared capture buffer |
+| `CVPixelBufferCreateWithIOSurface` (CoreVideo) | declared | wraps the IOSurface for the encoder without a copy |
+| ReplayKit (`RPScreenRecorder`) | public API | app-only capture. It isn't whole-device capture, so it isn't the main path |
+
+The adapter returns a capability error on any OS build that hasn't been tested. It reports pixel format, stride, orientation and the measured distinct-frame cadence.
+
+### Encoder
+
+`VTCompressionSessionCreate`, `VTSessionSetProperty` and `kVTVideoEncoderSpecification_EnableLowLatencyRateControl` are declared. The encoder uses hardware H.264 first, checks the result of every property it sets, and reports the result of each property that is refused.
+
+### Input adapter
+
+| Candidate | Evidence | Status |
+|---|---|---|
+| `IOHIDEventCreateDigitizerEvent`, `IOHIDEventCreateDigitizerFingerEvent`, `IOHIDEventAppendEvent`, `IOHIDEventSetIntegerValue`, `IOHIDEventSetSenderID`, `IOHIDEventCreateKeyboardEvent` (IOKit) | declared | Signatures unverified. Whether backboardd accepts events from this process, and with which sender ID and entitlements, is unresolved |
+| `IOHIDEventSystemClientCreate`, `IOHIDEventSystemClientCreateWithType`, `IOHIDEventSystemClientDispatchEvent` (IOKit) | declared | same |
+| `BKSHIDEvent*` (BackBoardServices) | not in the database (the framework is listed without symbol data) | unresolved |
+
+Every contact has a stable ID and the phases down, move, up and cancel. `RELEASE_ALL` is sent and acted on when a connection drops, the session ends, the epoch changes or a timeout passes. Text insertion is kept separate from key events.
+
+## Steps on the phone (not yet done)
+
+1. Connect the iPhone by USB, unlock it and trust this Mac. Then run `python3 -m zremote devices`: it should list one `USB` device.
+2. On the phone, as root, export the symbols listed above from the running dyld shared cache, using a tool from the bootstrap (for example `dyld_shared_cache_util` or `ipsw`, if installed). Keep the output in the private workspace and record the OS build next to it.
+3. Only then write the phone listener: one usbmux-reachable port per stream that answers `HELLO` with `HELLO_ACK`. Measure `hello_rtt_ms` on USB with Wi-Fi turned off.
