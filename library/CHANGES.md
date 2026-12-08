@@ -5,6 +5,7 @@ Newest first. The first section is shown in Sileo and Zebra.
 ## 0.0.5
 
 - Gemini: a fix for the crash after sign-in, on Skip or any choice at the "what will you use Gemini for" step. Gemini asks the Swift runtime for AsyncSequence.Failure, which iOS 18 added and iOS 16 does not have; iOS 16 then read past the end of a witness table. The profile now marks Gemini's 97 Failure witnesses, and ZirconSwiftRuntimeCompat answers those lookups the way iOS 18 does. Tested in the iOS 16.1 simulator only: the type that crashed now loads inside the running app. Not yet tested on a phone; please report how it goes.
+- Claude: rebuilt with the same Failure fix (17 witnesses). Without it, the new next(isolation:) would have stopped Claude when one of those iterators threw an error. Tested in the iOS 16.1 simulator only: it opens and keeps running, and Try again with no network shows the error screen again without a crash.
 - Universal engine: apps using AsyncSequence.Failure get the same fix automatically. A Failure type Zircon cannot work out stops the app with a message naming the type; nothing is guessed.
 - Swift: AsyncIteratorProtocol.next(isolation:) now works for iterators that do not implement it themselves, typed errors included (before, it stopped with "not available on this iOS version").
 - Universal engine: an app that needs a system symbol iOS 16 lacks and no Zircon framework provides is now refused with the symbol's name, instead of patched to crash where it uses it. `zircon patch --allow-missing` keeps the old behaviour and warns.
