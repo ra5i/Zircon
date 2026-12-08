@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Build the Other Tweaks packages. Each package is built only when it has a working payload.
-#   zsh othertweaks/build-packages.sh [rc|safari|all] [rootless|rootful|roothide|all]
-# Output: othertweaks/build/debs/  (git-ignored)
+#   zsh othertweaks/build-packages.sh [rc|mac|safari|all] [rootless|rootful|roothide|all]
+# Output: othertweaks/build/debs/ and othertweaks/build/mac/  (git-ignored)
 set -euo pipefail
 R=${0:A:h}; cd $R
 WHAT=${1:-all}; SCHEMES=${2:-all}
@@ -56,6 +56,24 @@ C
   done
 }
 
+build_mac() {
+  # Zircon RC Helper for the Mac: the zremote package plus a `zircon-rc` launcher (/usr/bin/python3).
+  local M=$R/build/mac; mkdir -p $M
+  local EPOCH=$(git -C $R log -1 --format=%ct -- remote/mac 2>/dev/null); EPOCH=${EPOCH:-0}
+  local N=zircon-rc-mac-$V; local ST=$M/stage-$(date +%s); mkdir -p $ST/$N/zremote
+  cp remote/mac/zremote/*.py $ST/$N/zremote/
+  cat > $ST/$N/zircon-rc <<'S'
+#!/bin/sh
+# Zircon RC Helper. Usage: ./zircon-rc setup | doctor | devices | ssh [command]
+cd "$(dirname "$0")" && exec /usr/bin/python3 -m zremote "$@"
+S
+  chmod 755 $ST/$N/zircon-rc
+  find $ST -exec touch -h -t $(date -r $EPOCH +%Y%m%d%H%M.%S) {} +
+  (cd $ST && rm -f $M/$N.zip && zip -qrX $M/$N.zip $N)
+  mv $ST $M/.prev-${ST:t}
+  echo $M/$N.zip
+}
+
 build_safari() {
   # Package: com.ra5i.safari-ios18, Name: Safari iOS 18 Compatibility Pack, Section: Other Tweaks.
   # Its payload is the ported WebKit (Safari-18-iOS-18.0, 5a55dc21) plus the Safari loader. Neither
@@ -67,5 +85,6 @@ build_safari() {
 
 rc=0
 [[ $WHAT == rc || $WHAT == all ]] && build_rc
+[[ $WHAT == mac || $WHAT == all ]] && build_mac
 if [[ $WHAT == safari || $WHAT == all ]]; then build_safari || rc=$?; fi
 exit $rc
