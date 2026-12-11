@@ -8,8 +8,8 @@ WHAT=${1:-all}; SCHEMES=${2:-all}
 [[ $SCHEMES == all ]] && SCHEMES=(rootless rootful roothide) || SCHEMES=($SCHEMES)
 OUT=$R/build/debs; mkdir -p $OUT
 V=0.0.1
-MACV=0.1.0
-RCV=0.1.0
+MACV=0.2.0
+RCV=0.2.0
 
 # Homebrew ldid 2.1.5 links libplist-2.0.4, which a libplist upgrade removes. Use the older
 # keg if it is still installed rather than changing Homebrew.
@@ -33,9 +33,9 @@ build_rc() {
   local B=$R/build/rc; mkdir -p $B
   local P=remote/phone
   local EPOCH=$(git -C $R log -1 --format=%ct -- $P 2>/dev/null); EPOCH=${EPOCH:-0}
-  xcrun -sdk iphoneos clang -target arm64e-apple-ios15.0 -Wall -O2 \
-    -framework CoreFoundation -framework IOSurface -framework VideoToolbox -framework CoreMedia -framework CoreVideo \
-    $B/QuartzCorePrivate.tbd -o $B/zircon-rcd $P/rcd.c $P/hid.c $P/wire.c
+  xcrun -sdk iphoneos clang -target arm64e-apple-ios15.0 -Wall -O2 -fobjc-arc \
+    -framework Foundation -framework AVFoundation -framework AudioToolbox -framework CoreFoundation -framework IOSurface -framework VideoToolbox -framework CoreMedia -framework CoreVideo \
+    $B/QuartzCorePrivate.tbd -o $B/zircon-rcd $P/rcd.c $P/hid.c $P/wire.c $P/air.c $P/snd.m
   ldid -S$P/rcd.entitlements $B/zircon-rcd
   local APP=$B/ZirconRC.app; [[ -e $APP ]] && mv $APP $B/.prev-app-$(date +%s)
   mkdir -p $APP

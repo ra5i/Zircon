@@ -1,3 +1,4 @@
+import AppKit
 import CryptoKit
 import Foundation
 import Testing
@@ -76,4 +77,24 @@ private extension Data {
         }
         self = d
     }
+}
+
+@Test func flickSpeed() {
+    let h = [(t: 1.0, p: CGPoint(x: 0.5, y: 0.8)), (t: 1.05, p: CGPoint(x: 0.5, y: 0.7))]
+    #expect(abs(ScreenView.speed(h, now: 1.06).dy + 2) < 0.001)
+    #expect(ScreenView.speed(h, now: 1.5) == .zero)
+}
+
+@Test func soundRing() {
+    let a = Audio()
+    var out = [Int32](repeating: 9, count: 512)
+    a.take(&out, 512)
+    #expect(out.allSatisfy { $0 == 0 })
+    for k in 0..<4 {
+        let b = [Int32](repeating: Int32(k + 1), count: 512)
+        a.feed(b.withUnsafeBytes { Data($0) })
+    }
+    a.take(&out, 512)
+    #expect(out.allSatisfy { $0 == 1 })
+    #expect(a.fill == 1536)
 }

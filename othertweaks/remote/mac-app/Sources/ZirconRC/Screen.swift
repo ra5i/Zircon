@@ -10,6 +10,9 @@ final class ScreenView: NSView {
     private var at = CGPoint.zero
     private var clock: Timer?
     private var held = false
+    private var base = CGPoint.zero
+    private var hist = [(t: TimeInterval, p: CGPoint)]()
+    private var tail: (id: UInt8, p: CGPoint)?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -56,45 +59,108 @@ final class ScreenView: NSView {
 
     override func mouseDown(with e: NSEvent) {
         window?.makeFirstResponder(self)
+        flush()
         guard let p = norm(loc(e)) else { return }
         held = true
+        hist = [(e.timestamp, p)]
         model?.tap(.down, id: 0, p, at: e.timestamp)
     }
 
     override func mouseDragged(with e: NSEvent) {
         guard held, let p = norm(loc(e), clamp: true) else { return }
+        note(p, e.timestamp)
         model?.tap(.move, id: 0, p, at: e.timestamp)
     }
 
     override func mouseUp(with e: NSEvent) {
         guard held else { return }
         held = false
-        model?.tap(.up, id: 0, norm(loc(e), clamp: true) ?? .zero, at: e.timestamp)
+        fling(0, norm(loc(e), clamp: true) ?? hist.last?.p ?? .zero, e.timestamp, gain: 1.25, least: 0.7)
     }
 
     override func scrollWheel(with e: NSEvent) {
         if !e.momentumPhase.isEmpty { return }
         let r = area
         guard r.width > 0 else { return }
-        let k: CGFloat = e.hasPreciseScrollingDeltas ? 1 : 12
+        if e.phase.contains(.ended) {
+            release(e.timestamp)
+            return
+        }
+        if e.phase.contains(.cancelled) {
+            lift()
+            return
+        }
+        let k: CGFloat = e.hasPreciseScrollingDeltas ? 1.4 : 14
         let dx = e.scrollingDeltaX * k / r.width
         let dy = e.scrollingDeltaY * k / r.height
-        if e.phase.contains(.began) || (e.phase.isEmpty && from == nil) {
-            guard let p = norm(loc(e)) else { return }
+        if from == nil {
+            guard e.phase.isEmpty || e.phase.contains(.began) || e.phase.contains(.changed), dx != 0 || dy != 0 else { return }
+            guard let q = norm(loc(e)) else { return }
+            flush()
+            let p = CGPoint(x: min(max(q.x, 0.12), 0.88), y: min(max(q.y, 0.12), 0.88))
             from = p
+            base = p
             at = p
+            hist = [(e.timestamp, p)]
             model?.tap(.down, id: 1, p, at: e.timestamp)
         }
-        guard from != nil else { return }
-        at.x = min(max(at.x + dx, 0), 1)
-        at.y = min(max(at.y + dy, 0), 1)
-        model?.tap(.move, id: 1, at, at: e.timestamp)
-        if e.phase.contains(.ended) || e.phase.contains(.cancelled) {
-            lift()
-        } else if e.phase.isEmpty {
-            clock?.invalidate()
-            clock = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: false) { [weak self] _ in self?.lift() }
+        let nx = at.x + dx, ny = at.y + dy
+        if nx < 0.03 || nx > 0.97 || ny < 0.03 || ny > 0.97 {
+            model?.tap(.up, id: 1, at, at: e.timestamp)
+            at = base
+            hist = [(e.timestamp, base)]
+            model?.tap(.down, id: 1, at, at: e.timestamp)
         }
+        at = CGPoint(x: min(max(at.x + dx, 0.03), 0.97), y: min(max(at.y + dy, 0.03), 0.97))
+        note(at, e.timestamp)
+        model?.tap(.move, id: 1, at, at: e.timestamp)
+        if e.phase.isEmpty {
+            clock?.invalidate()
+            clock = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: false) { [weak self] _ in self?.lift() }
+        }
+    }
+
+    private func note(_ p: CGPoint, _ t: TimeInterval) {
+        hist.append((t, p))
+        hist.removeAll { t - $0.t > 0.08 }
+    }
+
+    static func speed(_ h: [(t: TimeInterval, p: CGPoint)], now: TimeInterval) -> CGVector {
+        guard let a = h.first, let b = h.last, b.t - a.t > 0.004, now - b.t < 0.06 else { return .zero }
+        return CGVector(dx: (b.p.x - a.p.x) / (b.t - a.t), dy: (b.p.y - a.p.y) / (b.t - a.t))
+    }
+
+    private func release(_ t: TimeInterval) {
+        clock?.invalidate()
+        guard from != nil else { return }
+        from = nil
+        fling(1, at, t, gain: 1.5, least: 0.15)
+    }
+
+    private func fling(_ id: UInt8, _ p: CGPoint, _ t: TimeInterval, gain: CGFloat, least: CGFloat) {
+        let v = Self.speed(hist, now: t)
+        hist = []
+        guard hypot(v.dx, v.dy) > least else {
+            model?.tap(.up, id: id, p, at: t)
+            return
+        }
+        let step = 0.008, n = 3
+        tail = (id, p)
+        for i in 1...n {
+            DispatchQueue.main.asyncAfter(deadline: .now() + step * Double(i)) { [weak self] in
+                guard let self, let q = self.tail, q.id == id else { return }
+                let w = CGPoint(x: min(max(q.p.x + v.dx * gain * step, 0), 1), y: min(max(q.p.y + v.dy * gain * step, 0), 1))
+                self.tail = (id, w)
+                self.model?.tap(.move, id: id, w)
+                if i == n { self.flush() }
+            }
+        }
+    }
+
+    private func flush() {
+        guard let q = tail else { return }
+        tail = nil
+        model?.tap(.up, id: q.id, q.p)
     }
 
     private func lift() {
@@ -124,6 +190,7 @@ final class ScreenView: NSView {
         model?.relall()
         held = false
         from = nil
+        tail = nil
         return true
     }
 }

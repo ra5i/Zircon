@@ -9,13 +9,24 @@ struct Ident {
 
     private static let svc = "Zircon RC pairing"
 
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var kept: Ident?
+
+    static func fetch() async -> Ident? {
+        await Task.detached { load() }.value
+    }
+
     static func load() -> Ident? {
+        lock.lock()
+        defer { lock.unlock() }
+        if let k = kept { return k }
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: svc,
                                 kSecReturnAttributes as String: true, kSecReturnData as String: true]
         var out: CFTypeRef?
         guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? [String: Any],
               let id = d[kSecAttrAccount as String] as? String, let k = d[kSecValueData as String] as? Data, k.count == 32 else { return nil }
-        return Ident(id: id, key: SymmetricKey(data: k))
+        kept = Ident(id: id, key: SymmetricKey(data: k))
+        return kept
     }
 
     static func make() throws -> Ident {
@@ -33,6 +44,9 @@ struct Ident {
     }
 
     static func drop() {
+        lock.lock()
+        kept = nil
+        lock.unlock()
         SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: svc] as CFDictionary)
     }
 }

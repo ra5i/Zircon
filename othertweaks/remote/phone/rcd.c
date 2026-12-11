@@ -21,16 +21,22 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
+#include "air.h"
 #include "hid.h"
+#include "snd.h"
 #include "wire.h"
 
 extern bool CARenderServerRenderDisplay(mach_port_t, CFStringRef, IOSurfaceRef, int32_t, int32_t);
 
 #define POOL 4
 #define QMAX 3
+#define AMAX 12
+#define FARQ (48 * 1024)
+#define USBQ (256 * 1024)
 #define NAMEMAX 60
 #define IDLE 1800
 #define GUEST 8
@@ -67,15 +73,21 @@ static IOSurfaceRef surf[POOL];
 static CVPixelBufferRef pix[POOL];
 static atomic_int busy[POOL];
 static VTCompressionSessionRef vt;
-static int vw, vh;
+static int vw, vh, sw, sh;
+static int full = 30000000;
+static atomic_int mode;
+static int cur, rate;
 static bool hevc;
 static uint32_t fno;
 
 static Item que[QMAX * 2];
 static int qn;
+static Item aq[AMAX];
+static int an;
 static pthread_mutex_t qlock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t qcond = PTHREAD_COND_INITIALIZER;
-static atomic_ullong nsent, ndrop, nbyte, ncap, nfresh, nfull, capus;
+static atomic_ullong nsent, ndrop, nbyte, ncap, nfresh, nfull, capus, nskip, nasent, nadrop;
+extern atomic_int sndre;
 
 static dispatch_queue_t hq;
 static atomic_int guest;
@@ -170,7 +182,52 @@ static void drop(uint32_t e, const char *why)
         pthread_mutex_unlock(&wlock);
     }
     relall();
+    snddn();
+    airset(false);
+    atomic_store(&mode, 0);
     pub();
+}
+
+static void aenq(const void *src, uint32_t len)
+{
+    uint8_t *p = malloc(len + ZR_TAG);
+    memcpy(p, src, len);
+    pthread_mutex_lock(&qlock);
+    if (an == AMAX) {
+        free(aq[0].data);
+        atomic_fetch_add(&nadrop, 1);
+        memmove(aq, aq + 1, sizeof(Item) * (size_t)--an);
+    }
+    aq[an++] = (Item){p, len, ZR_AUDIO};
+    pthread_cond_signal(&qcond);
+    pthread_mutex_unlock(&qlock);
+}
+
+static void idle(void)
+{
+    uint8_t *p = malloc(ZR_TAG);
+    pthread_mutex_lock(&qlock);
+    if (qn || an) {
+        free(p);
+    } else {
+        aq[an++] = (Item){p, 0, ZR_IDLE};
+        pthread_cond_signal(&qcond);
+    }
+    pthread_mutex_unlock(&qlock);
+}
+
+static int backed(bool *far)
+{
+    int n = 0;
+    socklen_t l = sizeof n;
+    pthread_mutex_lock(&slock);
+    *far = wifi;
+    if (mfd >= 0) getsockopt(mfd, SOL_SOCKET, SO_NWRITE, &n, &l);
+    pthread_mutex_unlock(&slock);
+    pthread_mutex_lock(&qlock);
+    int q = qn;
+    pthread_mutex_unlock(&qlock);
+    return q ? 1 << 30 : n;
 }
 
 static void enq(uint8_t kind, uint8_t *data, uint32_t len, bool key)
@@ -198,9 +255,15 @@ static void *pump(void *arg)
 {
     for (;;) {
         pthread_mutex_lock(&qlock);
-        while (!qn) pthread_cond_wait(&qcond, &qlock);
-        Item it = que[0];
-        memmove(que, que + 1, sizeof(Item) * (size_t)--qn);
+        while (!qn && !an) pthread_cond_wait(&qcond, &qlock);
+        Item it;
+        if (an) {
+            it = aq[0];
+            memmove(aq, aq + 1, sizeof(Item) * (size_t)--an);
+        } else {
+            it = que[0];
+            memmove(que, que + 1, sizeof(Item) * (size_t)--qn);
+        }
         pthread_mutex_unlock(&qlock);
         pthread_mutex_lock(&wlock);
         pthread_mutex_lock(&slock);
@@ -217,6 +280,7 @@ static void *pump(void *arg)
             tagof(k, hd, it.data, it.len, it.data + it.len);
             if (putf(fd, it.kind, e, sq, it.data, it.len + ZR_TAG) == 0) {
                 atomic_fetch_add(&nsent, 1);
+                if (it.kind == ZR_AUDIO) atomic_fetch_add(&nasent, 1);
                 atomic_fetch_add(&nbyte, it.len);
             } else {
                 shutdown(fd, SHUT_RDWR);
@@ -307,10 +371,10 @@ static void propn(CFStringRef k, int32_t v)
     CFRelease(n);
 }
 
-static bool encup(int w, int h, int rate)
+static bool surfup(int w, int h)
 {
-    vw = w;
-    vh = h;
+    sw = w;
+    sh = h;
     for (int i = 0; i < POOL; i++) {
         CFMutableDictionaryRef p = CFDictionaryCreateMutable(NULL, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
         setn(p, kIOSurfaceWidth, w);
@@ -329,6 +393,28 @@ static bool encup(int w, int h, int rate)
             return false;
         }
     }
+    return true;
+}
+
+static int top(int m) { return m ? full * 3 / 5 : full; }
+
+static bool encup(int m)
+{
+    if (vt) {
+        VTCompressionSessionCompleteFrames(vt, kCMTimeInvalid);
+        VTCompressionSessionInvalidate(vt);
+        CFRelease(vt);
+        vt = NULL;
+    }
+    int w = sw, h = sh;
+    if (m && w > 1080) {
+        h = (int)((int64_t)sh * 1080 / sw) & ~1;
+        w = 1080;
+    }
+    vw = w;
+    vh = h;
+    cur = m;
+    rate = top(m);
     CFMutableDictionaryRef spec = CFDictionaryCreateMutable(NULL, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
     if (!hevc) CFDictionarySetValue(spec, kVTVideoEncoderSpecification_EnableLowLatencyRateControl, kCFBooleanTrue);
     OSStatus s = VTCompressionSessionCreate(NULL, w, h, hevc ? kCMVideoCodecType_HEVC : kCMVideoCodecType_H264, spec, NULL, NULL, onenc, NULL, &vt);
@@ -357,8 +443,8 @@ static uint64_t grid(IOSurfaceRef s)
     const uint8_t *b = IOSurfaceGetBaseAddress(s);
     size_t stride = IOSurfaceGetBytesPerRow(s);
     uint64_t x = 1469598103934665603ULL;
-    for (int y = 3; y < vh; y += 20)
-        for (int c = 3; c < vw; c += 20) {
+    for (int y = 3; y < sh; y += 20)
+        for (int c = 3; c < sw; c += 20) {
             x ^= *(const uint32_t *)(b + (size_t)y * stride + (size_t)c * 4);
             x *= 1099511628211ULL;
         }
@@ -370,7 +456,7 @@ static void *grab(void *arg)
 {
     CFStringRef lcd = CFSTR("LCD");
     uint64_t last = 0;
-    double sent = 0;
+    double sent = 0, mark = nowms(), held = 0, ping = 0;
     int slot = 0;
     for (;;) {
         pthread_mutex_lock(&slock);
@@ -379,9 +465,39 @@ static void *grab(void *arg)
         if (!live) {
             usleep(50000);
             last = 0;
+            mark = nowms();
+            held = 0;
             continue;
         }
         double beg = nowms();
+        int m = atomic_load(&mode);
+        if (m != cur) {
+            if (!encup(m)) exit(1);
+            atomic_store(&want, true);
+        }
+        if (beg - mark > 1000) {
+            int up = top(cur), now = rate;
+            if (held > 250) now = now * 3 / 4 < 4000000 ? 4000000 : now * 3 / 4;
+            else if (held < 60 && now < up) now = now * 11 / 10 > up ? up : now * 11 / 10;
+            if (now != rate) {
+                rate = now;
+                propn(kVTCompressionPropertyKey_AverageBitRate, rate);
+            }
+            mark = beg;
+            held = 0;
+        }
+        bool far;
+        int left = backed(&far);
+        if (left > (far ? FARQ : USBQ)) {
+            atomic_fetch_add(&nskip, 1);
+            usleep(2000);
+            held += nowms() - beg;
+            continue;
+        }
+        if (far && beg - ping > 25) {
+            ping = beg;
+            idle();
+        }
         int s = -1;
         for (int i = 0; i < POOL; i++) {
             int k = (slot + i) % POOL;
@@ -427,8 +543,8 @@ static void *grab(void *arg)
 
 static void stats(char *out, size_t n)
 {
-    snprintf(out, n, "{\"pool_full\":%llu,\"cap_us\":%llu,\"captures\":%llu,\"fresh\":%llu,\"sent\":%llu,\"dropped\":%llu,\"bytes\":%llu,\"width\":%d,\"height\":%d}",
-             atomic_load(&nfull), atomic_load(&capus), atomic_load(&ncap), atomic_load(&nfresh), atomic_load(&nsent),
+    snprintf(out, n, "{\"pool_full\":%llu,\"cap_us\":%llu,\"re\":%d,\"rev\":3,\"asent\":%llu,\"adrop\":%llu,\"skip\":%llu,\"rate\":%d,\"captures\":%llu,\"fresh\":%llu,\"sent\":%llu,\"dropped\":%llu,\"bytes\":%llu,\"width\":%d,\"height\":%d}",
+             atomic_load(&nfull), atomic_load(&capus), atomic_load(&sndre), atomic_load(&nasent), atomic_load(&nadrop), atomic_load(&nskip), rate, atomic_load(&ncap), atomic_load(&nfresh), atomic_load(&nsent),
              atomic_load(&ndrop), atomic_load(&nbyte), vw, vh);
 }
 
@@ -481,6 +597,7 @@ static bool login(int fd, bool far, uint8_t skey[32], uint8_t mkey[32], uint32_t
     memcpy(mk, mkey, 32);
     pthread_mutex_unlock(&slock);
     atomic_store(&halt, false);
+    if (far) airset(true);
     hidrst();
     uint8_t ok[36];
     memcpy(ok, proof, 32);
@@ -542,9 +659,15 @@ static void *ctl(void *arg)
             relall();
         } else if (k == ZR_KEYFRAME) {
             atomic_store(&want, true);
+        } else if (k == ZR_MODE) {
+            if (body == 2) {
+                atomic_store(&mode, buf[0] ? 1 : 0);
+                if (buf[1]) sndup(aenq);
+                else snddn();
+            }
         } else if (k == ZR_PING) {
-            uint8_t pong[16 + 512];
-            char js[512];
+            uint8_t pong[16 + 2048];
+            char js[2048];
             memcpy(pong, buf, body < 8 ? body : 8);
             pq(pong + 8, (uint64_t)(nowms() * 1000));
             stats(js, sizeof js);
@@ -594,7 +717,7 @@ static void *med(void *arg)
     if (ok) {
         prev = mfd;
         mfd = fd;
-        int one = 1, bufsz = 4 << 20;
+        int one = 1, bufsz = 1 << 20;
         setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
         setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &bufsz, sizeof bufsz);
         tv.tv_sec = 2;
@@ -714,9 +837,11 @@ static void *watch(void *arg)
 {
     int tick = 0;
     for (;;) {
+        if (tick % 10 == 9) sndchk();
         if (++tick % 40 == 0) {
             atomic_fetch_add(&beat, 1);
             pub();
+            airchk();
         }
         if (atomic_load(&halt)) {
             relall();
@@ -814,15 +939,16 @@ int main(int argc, char **argv)
         return 2;
     }
     signal(SIGPIPE, SIG_IGN);
+    airup();
     if (!hidup()) {
         say("HID event system unavailable");
         return 1;
     }
     hevc = !getenv("ZRC_H264");
-    int rate = getenv("ZRC_BITRATE") ? atoi(getenv("ZRC_BITRATE")) : 24000000;
+    if (getenv("ZRC_BITRATE")) full = atoi(getenv("ZRC_BITRATE"));
     int w, h;
     dims(&w, &h);
-    if (!encup(w, h, rate)) return 1;
+    if (!surfup(w, h) || !encup(0)) return 1;
     rooth();
     if (!jbfn) {
         say("libroothide not found");

@@ -14,7 +14,7 @@ enum ZR {
 
     enum Kind: UInt8 {
         case hello = 1, ack, err, rel, auth, ok, ping, pong
-        case open = 16, fmt, vid, key
+        case open = 16, fmt, vid, key, mode, snd, idle
         case tap = 32, kbd
     }
 

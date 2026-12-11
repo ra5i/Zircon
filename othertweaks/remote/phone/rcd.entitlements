@@ -8,5 +8,16 @@
 	<true/>
 	<key>com.apple.private.hid.client.service-protected</key>
 	<true/>
+	<key>com.apple.coreaudio.app-tap</key>
+	<true/>
+	<key>com.apple.coreaudio.private.SystemWideTap</key>
+	<true/>
+	<key>com.apple.private.audio.interprocess-tap</key>
+	<true/>
+	<key>com.apple.private.tcc.allow</key>
+	<array>
+		<string>kTCCServiceMicrophone</string>
+		<string>kTCCServiceScreenCapture</string>
+	</array>
 </dict>
 </plist>

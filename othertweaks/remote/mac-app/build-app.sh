@@ -1,7 +1,7 @@
 #!/bin/zsh
 set -e
 cd ${0:A:h}
-VERSION=0.1.0 BUILD=4
+VERSION=0.2.0 BUILD=5
 out=../../build/mac; app="$out/Zircon RC.app"
 mkdir -p $out
 swift build -c release --arch arm64 --arch x86_64

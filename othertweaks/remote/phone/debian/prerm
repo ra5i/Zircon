@@ -8,6 +8,7 @@ elif [ -d /var/jb ]; then
     job=/var/jb$job
     app=/var/jb$app
 fi
+killall -USR1 zircon-rcd 2>/dev/null && sleep 1
 launchctl unload "$job" 2>/dev/null
 uicache -u "$app" >/dev/null 2>&1
 exit 0

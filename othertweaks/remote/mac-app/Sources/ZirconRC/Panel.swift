@@ -23,23 +23,29 @@ struct Panel: View {
 
     @ViewBuilder private var extra: some View {
         switch (model.tab, model.st) {
-        case (_, .nopair) where model.tab == .usb:
+        case (.show, _):
+            if !model.cast {
+                Button("Open AirPlay Settings") { NSWorkspace.shared.open(Cast.pane) }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+            }
+        case (_, .nopair) where model.wire:
             Button("Pair with iPhone") { model.pair() }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-        case (.wifi, .nopair):
+        case (_, .nopair):
             Button("Use USB") { model.pick(.usb) }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-        case (.wifi, .joining):
+        case (_, .joining) where model.find:
             ProgressView().controlSize(.small)
-        case (.wifi, .fail) where model.more:
+        case (_, .fail) where model.find && model.more:
             ProgressView().controlSize(.small)
-        case (.usb, .off):
+        case (_, .off) where model.wire:
             Button("Connect") { model.again() }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-        case (.wifi, _):
+        case _ where model.find:
             Finds(model: model)
         case (.usb, .looking), (.usb, .joining), (.usb, .pairing):
             ProgressView().controlSize(.small)
@@ -49,20 +55,26 @@ struct Panel: View {
     }
 
     private var icon: String {
+        if model.tab == .show { return "airplay.video" }
+        return face
+    }
+
+    private var face: String {
         switch model.st {
         case .nodev: "cable.connector"
         case .nopair, .pairing: "lock"
         case .off: "pause.circle"
         case .fail: "exclamationmark.triangle"
-        default: model.tab == .wifi ? "wifi" : "iphone"
+        default: model.find ? "wifi" : "iphone"
         }
     }
 
     private var title: String {
-        switch model.st {
+        if model.tab == .show { return model.cast ? "Ready to mirror" : "Turn on AirPlay Receiver" }
+        return switch model.st {
         case .looking: "Looking for your iPhone"
         case .nodev: "Connect your iPhone"
-        case .nopair: model.tab == .wifi ? "Pair over USB first" : "Pair this Mac"
+        case .nopair: model.find ? "Pair over USB first" : "Pair this Mac"
         case .pairing: "Pairing"
         case .joining: "Connecting"
         case .idle: "Connect over Wi-Fi"
@@ -73,15 +85,20 @@ struct Panel: View {
     }
 
     private var info: String {
-        switch model.st {
-        case .looking, .joining: model.tab == .wifi ? "Over Wi-Fi" : "Over USB"
+        if model.tab == .show {
+            return model.cast
+                ? "On the iPhone, open Control Center, tap Screen Mirroring and choose \(Host.current().localizedName ?? "this Mac"). Type the code from this screen if it asks. Sound plays on the speaker picked above."
+                : "This Mac can't be seen by your iPhone yet. Open the settings and turn on AirPlay Receiver. You only do this once."
+        }
+        return switch model.st {
+        case .looking, .joining: model.find ? "Over Wi-Fi" : "Over USB"
         case .nodev: "Use a data cable, unlock the iPhone and tap Trust"
-        case .nopair where model.tab == .wifi: "A Mac pairs once with a cable. After that Wi-Fi works without it."
+        case .nopair where model.find: "A Mac pairs once with a cable. After that Wi-Fi works without it."
         case .nopair: "Zircon RC only accepts Macs you pair. Pairing uses your USB access key and works once per Mac."
         case .pairing: "Installing this Mac's key on the iPhone"
         case .idle: wifiInfo
         case .off(let m): m == "Disconnected" ? "Nothing is being shown or controlled" : m
-        case .fail(let m): model.tab == .wifi && !model.more ? m : m + (m.hasSuffix(".") ? "" : ".") + " Retrying."
+        case .fail(let m): model.find && !model.more ? m : m + (m.hasSuffix(".") ? "" : ".") + " Retrying."
         case .live: ""
         }
     }
@@ -160,15 +177,16 @@ struct Diag: View {
     var body: some View {
         Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
             row("Video", "\(s.w)×\(s.h) HEVC")
-            row("Received", String(format: "%.0f fps · %.1f Mbit/s", s.fps, s.mbps))
+            row("Received", String(format: "%.0f fps · %.1f of %.0f Mbit/s", s.fps, s.mbps, s.rate))
             row("Round trip", String(format: "%.1f ms", s.rtt))
-            row("Phone", "\(s.fresh) fresh of \(s.cap) captures, \(s.drop) dropped")
+            row("Phone", "\(s.fresh) fresh of \(s.cap) captures, \(s.drop) dropped, \(s.skip) waits")
             row("Recovery", "\(s.keys) keyframes, \(s.errs) decode errors")
+            row("Sound", s.snd)
             row("Last frame", String(format: "%.2f s ago", age))
         }
         .font(.caption.monospacedDigit())
-        .padding(12)
-        .modifier(Glass())
+        .padding(16)
+        .fixedSize()
     }
 
     private func row(_ k: String, _ v: String) -> some View {
