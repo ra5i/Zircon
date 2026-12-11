@@ -28,7 +28,7 @@ Architecture: $ARCH
 Description: Patch unsupported apps for your older iOS device.
 Maintainer: ra5i
 Author: ra5i
-Section: Utilities
+Section: Zircon Tweaks
 Depends: python3, ldid, uikittools, com.ra5i.zircon-libraries (>= $LIBV)
 Homepage: https://github.com/ra5i/Zircon
 Depiction: https://ra5i.github.io/Zircon/depiction/$PKG.html

@@ -31,7 +31,7 @@ Architecture: $ARCH
 Description: Frameworks, patch profiles, the universal patching engine and the iOS symbol database Zircon uses to run newer apps on iOS 16 (iOS 16.2 to 18 APIs).
 Maintainer: ra5i
 Author: ra5i
-Section: Development
+Section: Zircon Tweaks
 Replaces: com.ra5i.zircon (<= 0.0.1)
 Homepage: https://github.com/ra5i/Zircon
 Depiction: https://ra5i.github.io/Zircon/depiction/$PKG.html
