@@ -11,9 +11,9 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "ra5i"
       VALUE "FileDescription", "Zircon RC"
-      VALUE "FileVersion", "0.1.0"
+      VALUE "FileVersion", "0.1.1"
       VALUE "ProductName", "Zircon RC"
-      VALUE "ProductVersion", "0.1.0"
+      VALUE "ProductVersion", "0.1.1"
       VALUE "OriginalFilename", "Zircon RC.exe"
     END
   END

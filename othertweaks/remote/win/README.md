@@ -1,11 +1,11 @@
-# Zircon RC 0.1.0 for Windows
+# Zircon RC 0.1.1 for Windows
 
 See, hear and control a jailbroken iPhone from a Windows PC, over USB or Wi-Fi.
 
 ## What you need
 
 - Windows 10 or 11, 64-bit.
-- Zircon RC 0.1.0 or newer on the iPhone, from the Zircon source `https://ra5i.github.io/Zircon/`.
+- Zircon RC 0.1.1 or newer on the iPhone, from the Zircon source `https://ra5i.github.io/Zircon/`.
 - **Apple Devices** from the Microsoft Store (or iTunes). Windows uses it to talk to an iPhone over USB. Pairing needs USB once.
 
 ## Set up

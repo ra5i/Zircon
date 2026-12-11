@@ -1113,7 +1113,7 @@ struct App {
     void gearbox()
     {
         std::wstring a = L"iPhone\nOver\nAddress\nPorts\nRound trip\nVersion";
-        std::wstring b = fstr(L"%s\n%s\n%s\n47101 control, 47102 video\n%.1f ms\n0.1.0", W(ses ? ses->name : std::string()).c_str(), ses && ses->wifi ? L"Wi-Fi" : L"USB", ses && ses->wifi ? W(host).c_str() : L"USB cable", rtt);
+        std::wstring b = fstr(L"%s\n%s\n%s\n47101 control, 47102 video\n%.1f ms\n0.1.1", W(ses ? ses->name : std::string()).c_str(), ses && ses->wifi ? L"Wi-Fi" : L"USB", ses && ses->wifi ? W(host).c_str() : L"USB cable", rtt);
         float w = 320, x = 12, y = BAR + 12, h = gfx.text(b, Small, 0, 0, 210, FG, 0, true);
         gfx.box({x, y, x + w, y + h + 24 + 76}, 12, pal.card, 0.95f);
         gfx.text(a, Small, x + 14, y + 12, 90, DIM);

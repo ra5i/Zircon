@@ -1,4 +1,4 @@
-# Zircon RC 0.1.0
+# Zircon RC 0.1.1
 
 See, hear and control a jailbroken iPhone from your computer, over USB or Wi-Fi.
 

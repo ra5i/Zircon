@@ -1,4 +1,4 @@
-# Zircon RC 0.1.0
+# Zircon RC 0.1.1
 
 Mirror and control a jailbroken iPhone from a Mac or a Windows PC, over USB or over Wi-Fi. This page covers the Mac; the Windows download has its own.
 
@@ -67,3 +67,5 @@ AirDrop on the iPhone is off during a Wireless session and comes back when it en
 Zircon RC never logs screen images, typed text or the clipboard. Screens that iOS protects, such as DRM video and secure fields, stay protected. Any app on the iPhone can ask the service to start hosting, because the Host switch is a system notification; a computer still cannot connect without its pairing key.
 
 Wire format and key derivation are in `PROTOCOL.md`.
+
+Also new in 0.1.1: the iPhone service can answer Zircon AI requests. Install the Zircon AI package from the same source and use the `zai` command (built from `mac-app`) to read the iPhone's screen layout and system state. It is off until you allow it in Settings on the iPhone.

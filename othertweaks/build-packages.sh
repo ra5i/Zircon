@@ -8,9 +8,9 @@ WHAT=${1:-all}; SCHEMES=${2:-all}
 [[ $SCHEMES == all ]] && SCHEMES=(rootless rootful roothide) || SCHEMES=($SCHEMES)
 OUT=$R/build/debs; mkdir -p $OUT
 V=0.0.1
-MACV=0.1.0
-RCV=0.1.0
-WINV=0.1.0
+MACV=0.1.1
+RCV=0.1.1
+WINV=0.1.1
 
 # Homebrew ldid 2.1.5 links libplist-2.0.4, which a libplist upgrade removes. Use the older
 # keg if it is still installed rather than changing Homebrew.
