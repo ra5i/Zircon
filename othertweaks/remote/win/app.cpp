@@ -28,7 +28,7 @@ static Pal pal = night;
 #define LIFT pal.lift
 
 enum St { Look, Nodev, Nomux, Nopair, Pairing, Join, Wait, Off, Live, Fail, Show };
-enum Id { None, IClose, IMin, IMax, IMir, IUsb, IWifi, ISpk, IApps, IHome, ITyp, IInfo, IMain, IFind, IField, IGo, IPeer = 100 };
+enum Id { None, IClose, IMin, IMax, IMir, IUsb, IWifi, ISpk, IApps, IHome, ITyp, IInfo, IGear, IWasd, IFlip, IMain, IFind, IField, IGo, IPeer = 100 };
 
 struct Hit { D2D1_RECT_F r; int id; };
 
@@ -164,7 +164,7 @@ struct App {
     std::string want;
     double t0 = 0, tt = 0, ox = 0, oy = 0;
     float selx = -1;
-    bool typing = false, more = false;
+    bool typing = false, more = false, wasd = true, flip = false, gear = false;
     std::set<WPARAM> navd;
 
     void post(std::function<void()> f)
@@ -557,7 +557,10 @@ struct App {
             break;
         case IApps: menu(2); break;
         case IHome: menu(1); break;
-        case IInfo: info = !info; break;
+        case IInfo: info = !info, gear = false; break;
+        case IGear: gear = !gear, info = false; break;
+        case IWasd: wasd = !wasd; cfg.set(L"wasd", wasd ? L"1" : L"0"); break;
+        case IFlip: flip = !flip; cfg.set(L"flip", flip ? L"1" : L"0"); break;
         case IFind: seek(); break;
         case IField: foc = IField; break;
         case IGo:
@@ -855,13 +858,13 @@ struct App {
         if (st == Live && ses) {
             if (!dn && navd.erase(vk)) return true;
             bool rep = lp & 0x40000000;
-            if (!c && !a && !s && !typing && (vk == 'W' || vk == 'A' || vk == 'S' || vk == 'D')) {
+            if (wasd && !c && !a && !s && !typing && (vk == 'W' || vk == 'A' || vk == 'S' || vk == 'D')) {
                 if (dn) {
                     navd.insert(vk);
                     if (!rep) {
                         if (vk == 'W') act(IApps);
                         else if (vk == 'S') act(IHome);
-                        else swipe(vk == 'D' ? 1 : -1);
+                        else swipe((vk == 'D') != flip ? -1 : 1);
                     }
                 }
                 return true;
@@ -913,7 +916,7 @@ struct App {
     void tips()
     {
         if (!tip) return;
-        struct { int id; const wchar_t *t; } all[] = {{IMir, L"Mirror (Alt+1)"}, {IUsb, L"USB (Alt+2)"}, {IWifi, L"Wireless (Alt+3)"}, {ISpk, L"Play sound on"}, {IHome, L"Home (Ctrl+Shift+H)"}, {ITyp, L"Typing mode. Off: W A S D swipe and navigate. Esc leaves it"}};
+        struct { int id; const wchar_t *t; } all[] = {{IMir, L"Mirror (Alt+1)"}, {IUsb, L"USB (Alt+2)"}, {IWifi, L"Wireless (Alt+3)"}, {ISpk, L"Play sound on"}, {IHome, L"Home (Ctrl+Shift+H)"}, {ITyp, L"Typing mode. Off: W A S D swipe and navigate. Esc leaves it"}, {IGear, L"Settings and connection details"}};
         for (auto &e : all) {
             TOOLINFOW t = {};
             t.cbSize = TTTOOLINFOW_V1_SIZE;
@@ -1107,6 +1110,26 @@ struct App {
         gfx.text(b, Small, x + 94, y + 12, 200, FG);
     }
 
+    void gearbox()
+    {
+        std::wstring a = L"iPhone\nOver\nAddress\nPorts\nRound trip\nVersion";
+        std::wstring b = fstr(L"%s\n%s\n%s\n47101 control, 47102 video\n%.1f ms\n0.1.0", W(ses ? ses->name : std::string()).c_str(), ses && ses->wifi ? L"Wi-Fi" : L"USB", ses && ses->wifi ? W(host).c_str() : L"USB cable", rtt);
+        float w = 320, x = 12, y = BAR + 12, h = gfx.text(b, Small, 0, 0, 210, FG, 0, true);
+        gfx.box({x, y, x + w, y + h + 24 + 76}, 12, pal.card, 0.95f);
+        gfx.text(a, Small, x + 14, y + 12, 90, DIM);
+        gfx.text(b, Small, x + 104, y + 12, 210, FG);
+        float yy = y + h + 24;
+        struct { int id; const wchar_t *t; bool on; } rows[] = {{IWasd, L"W A S D keys", wasd}, {IFlip, L"Reverse A and D", flip}};
+        for (auto &q : rows) {
+            D2D1_RECT_F r = {x + 10, yy, x + w - 10, yy + 30};
+            gfx.box(r, 9, hot == q.id ? pal.sel : pal.seg, down == q.id ? 0.7f : 1);
+            gfx.text(q.t, Small, r.left + 12, r.top + 8, 160, FG);
+            gfx.text(q.on ? L"On" : L"Off", Small, r.right - 52, r.top + 8, 40, q.on ? BLUE : DIM, 2);
+            hits.push_back({r, q.id});
+            yy += 34;
+        }
+    }
+
     void draw()
     {
         dirty = false;
@@ -1152,6 +1175,7 @@ struct App {
         cell(IWifi, L"\xE701", {176, 9, 218, 31}, free, tab == 2);
         pill(ISpk, mute ? L"\xE74F" : L"\xE767", {w - 98, 7, w - 46, 33}, true, true);
         pill(IHome, L"\xE80F", {w - 40, 7, w - 10, 33}, l, false);
+        pill(IGear, L"\xE713", {w - 172, 7, w - 142, 33}, l, false);
         {
             D2D1_RECT_F r = {w - 136, 7, w - 104, 33};
             gfx.box(r, 13, typing ? BLUE : hot == ITyp && l ? pal.sel : pal.seg, down == ITyp ? 0.7f : 1);
@@ -1175,6 +1199,7 @@ struct App {
                 gfx.mid(L"Waiting for the iPhone", Body, r, FG);
             }
             if (info) diag();
+            if (gear) gearbox();
             float e = (float)std::min(1.0, (now() - t0) / 0.45);
             if (e < 1) {
                 gfx.box({0, BAR, w, ch / k}, 0, 0x000000, 1 - e * e);
@@ -1217,7 +1242,7 @@ struct App {
         GetMonitorInfoW(MonitorFromWindow(wnd, MONITOR_DEFAULTTONEAREST), &m);
         int rh = m.rcWork.bottom - m.rcWork.top - fh - t;
         int w = std::min<int>(c.right, rh * vw / vh);
-        int lo = (int)(372 * k);
+        int lo = (int)(400 * k);
         if (w < lo) w = std::min(lo, (int)(m.rcWork.right - m.rcWork.left) - fw);
         int h = std::min(w * vh / vw, rh);
         int y = std::max<int>(m.rcWork.top, std::min<int>(r.top, m.rcWork.bottom - (h + t + fh)));
@@ -1448,6 +1473,8 @@ int WINAPI wWinMain(HINSTANCE in, HINSTANCE, PWSTR, int show)
     std::wstring tb = z.cfg.get(L"tab", L"usb");
     z.tab = tb == L"wifi" ? 2 : tb == L"mirror" ? 0 : 1;
     z.mute = z.cfg.get(L"mute") == L"1";
+    z.wasd = z.cfg.get(L"wasd", L"1") == L"1";
+    z.flip = z.cfg.get(L"flip") == L"1";
     z.out = z.cfg.get(L"out");
     z.addr = U(z.cfg.get(L"host"));
     int n = 0;

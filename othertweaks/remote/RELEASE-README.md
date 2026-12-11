@@ -49,7 +49,8 @@ AirDrop on the iPhone is off during a Wireless session and comes back when it en
 
 - Click to tap. Drag to swipe. A two-finger trackpad scroll scrolls the phone.
 - Type on the Mac keyboard to send keys.
-- **W A S D:** A swipes left, D swipes right, W shows the app switcher and S goes Home. The app cannot see the iPhone's keyboard, so when you press any other letter or number it switches to typing and W A S D type letters until you press Esc or the keyboard button. Click the keyboard button before you start a word with W, A, S or D.
+- **Settings:** the gear button (Mac: also Cmd+comma) shows how you are connected, the iPhone address, ports 47101 and 47102 and this app's version. It also has switches to turn the W A S D keys off and to reverse A and D.
+- **W A S D:** A swipes right, D swipes left, W shows the app switcher and S goes Home. The app cannot see the iPhone's keyboard, so when you press any other letter or number it switches to typing and W A S D type letters until you press Esc or the keyboard button. Click the keyboard button before you start a word with W, A, S or D.
 - Home is ⇧⌘H and the App Switcher is ⇧⌘A. Both are also in the toolbar.
 - Mirror is ⌘1, USB is ⌘2 and Wireless is ⌘3. Connection details are under ⌥⌘D.
 - Phone → Disconnect ends the session.

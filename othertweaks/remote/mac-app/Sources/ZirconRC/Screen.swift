@@ -182,7 +182,7 @@ final class ScreenView: NSView {
         if e.modifierFlags.contains(.command) { super.keyDown(with: e); return }
         guard let m = model, let u = KeyMap.use(e.keyCode) else { return }
         let bare = e.modifierFlags.intersection([.control, .option, .command, .shift]).isEmpty
-        if bare, !m.typing, let go = Self.nav[e.keyCode] {
+        if bare, !m.typing, UserDefaults.standard.object(forKey: "wasd") as? Bool ?? true, let go = Self.nav[e.keyCode] {
             navd.insert(e.keyCode)
             if !e.isARepeat { go(m) }
             return
@@ -193,7 +193,7 @@ final class ScreenView: NSView {
     }
 
     static let nav: [UInt16: (Model) -> Void] = [
-        13: { $0.apps() }, 1: { $0.home() }, 0: { $0.swipe(-1, 0) }, 2: { $0.swipe(1, 0) },
+        13: { $0.apps() }, 1: { $0.home() }, 0: { $0.swipe(UserDefaults.standard.bool(forKey: "flipad") ? -1 : 1, 0) }, 2: { $0.swipe(UserDefaults.standard.bool(forKey: "flipad") ? 1 : -1, 0) },
     ]
 
     override func keyUp(with e: NSEvent) {

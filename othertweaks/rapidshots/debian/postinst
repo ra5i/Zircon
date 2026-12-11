@@ -1,0 +1,3 @@
+#!/bin/sh
+if command -v sbreload >/dev/null 2>&1; then sbreload >/dev/null 2>&1 || true; else killall -9 SpringBoard >/dev/null 2>&1 || true; fi
+exit 0

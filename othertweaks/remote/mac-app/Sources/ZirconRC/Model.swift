@@ -47,7 +47,7 @@ final class Model: ObservableObject {
     private var told: [UInt8] = []
     private var shape = CGSize.zero
     private var sess: Sess?
-    private var peer: Peer?
+    private(set) var peer: Peer?
     private var tries = 0
     private var gen = 0
     private var work = false

@@ -25,7 +25,8 @@ This build is not signed, so Windows may ask before it opens it the first time.
 
 - Click to tap, drag to swipe, use the wheel or touchpad to scroll.
 - Type on the PC keyboard. Ctrl works as the iPhone's Command key, so Ctrl+C and Ctrl+V copy and paste on the iPhone.
-- **W A S D:** A swipes left, D swipes right, W shows the app switcher and S goes Home. The app cannot see the iPhone's keyboard, so when you press any other letter or number it switches to typing and W A S D type letters until you press Esc or the keyboard button. Click the keyboard button before you start a word with W, A, S or D.
+- **Settings:** the gear button shows how you are connected, the iPhone address, ports 47101 and 47102 and this app's version. It also has switches to turn the W A S D keys off and to reverse A and D.
+- **W A S D:** A swipes right, D swipes left, W shows the app switcher and S goes Home. The app cannot see the iPhone's keyboard, so when you press any other letter or number it switches to typing and W A S D type letters until you press Esc or the keyboard button. Click the keyboard button before you start a word with W, A, S or D.
 - Home is Ctrl+Shift+H, App Switcher Ctrl+Shift+A, Connection Details Ctrl+Shift+D. Right-click the top bar for the same list.
 - The speaker button picks where sound plays, or mutes it.
 - Alt+1, Alt+2 and Alt+3 switch between Mirror, USB and Wi-Fi.

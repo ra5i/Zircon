@@ -9,4 +9,6 @@ Install **Zircon RC** on the iPhone first, from the Zircon source `https://ra5i.
 
 ## Keys
 
-With the iPhone showing, **A** swipes left, **D** swipes right, **W** shows the app switcher and **S** goes Home. The app cannot see the iPhone's keyboard: press the keyboard button before typing a word that starts with W, A, S or D. After any other letter it switches to typing by itself, until you press **Esc** or the button.
+The gear button opens Settings: connection details, ports, and switches for the W A S D keys.
+
+With the iPhone showing, **A** swipes right, **D** swipes left, **W** shows the app switcher and **S** goes Home. The app cannot see the iPhone's keyboard: press the keyboard button before typing a word that starts with W, A, S or D. After any other letter it switches to typing by itself, until you press **Esc** or the button.

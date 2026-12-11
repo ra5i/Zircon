@@ -13,12 +13,14 @@ struct ZirconRCApp: App {
     var body: some Scene {
         WindowGroup("Zircon RC") {
             Main(model: model)
-                .frame(minWidth: 420, idealWidth: 420, minHeight: 520, idealHeight: 844)
+                .frame(minWidth: 470, idealWidth: 470, minHeight: 520, idealHeight: 844)
         }
         .windowToolbarStyle(.unifiedCompact(showsTitle: false))
         .windowResizability(.contentMinSize)
-        .defaultSize(width: 420, height: 866)
+        .defaultSize(width: 470, height: 866)
         .commands { Cmds(model: model) }
+
+        Settings { Prefs(model: model) }
 
         Window("Connection Details", id: "diag") {
             Diag(s: model.stat, age: model.age)
@@ -124,6 +126,9 @@ struct Main: View {
                 .help(model.typing ? "Typing: W A S D type letters. Press Esc to use them as arrows" : "W A S D move: A and D swipe, W shows apps, S goes home. Click to type")
                 .accessibilityLabel("Typing mode")
                 .disabled(model.st != .live)
+                SettingsLink { Image(systemName: "gearshape") }
+                    .help("Settings (⌘,)")
+                    .accessibilityLabel("Settings")
                 Button { model.home() } label: { Image(systemName: "house").symbolEffect(.bounce, value: model.tick_) }
                     .help("Home (⇧⌘H)")
                     .accessibilityLabel("Home")
