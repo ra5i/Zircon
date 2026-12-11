@@ -71,7 +71,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>Rapid Shots 1.0. Works on iOS 15 to 17 with Dopamine roothide. Tested on iOS 16.1.2.</string>
+			<string>Rapid Shots 1.0. Made for iOS 15 to 17 with Dopamine roothide. Tested on iOS 16.1.2.</string>
 		</dict>
 	</array>
 </dict>

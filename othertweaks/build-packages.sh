@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Build the Other Tweaks packages. Each package is built only when it has a working payload.
-#   zsh othertweaks/build-packages.sh [rc|mac|win|zip|rapidshots|safari|all] [rootless|rootful|roothide|all]
+#   zsh othertweaks/build-packages.sh [rc|mac|win|zip|rapidshots|zai|safari|all] [rootless|rootful|roothide|all]
 # Output: othertweaks/build/debs/ and othertweaks/build/mac/  (git-ignored)
 set -euo pipefail
 R=${0:A:h}; cd $R
@@ -174,6 +174,50 @@ C
   done
 }
 
+build_zai() {
+  local B=$R/build/zai; mkdir -p $B
+  local FV=0.0.1
+  local EPOCH=$(git -C $R log -1 --format=%ct -- zai 2>/dev/null); EPOCH=${EPOCH:-0}
+  local A
+  for A in arm64 arm64e; do
+    xcrun -sdk iphoneos clang -target $A-apple-ios15.0 -dynamiclib -fobjc-arc -Os -framework Foundation -framework UIKit -Wno-deprecated-declarations \
+      -install_name @loader_path/.jbroot/Library/MobileSubstrate/DynamicLibraries/ZirconAI.dylib -o $B/ZirconAI.$A zai/zai.m
+  done
+  rm -f $B/ZirconAI.dylib; lipo -create $B/ZirconAI.arm64 $B/ZirconAI.arm64e -output $B/ZirconAI.dylib
+  ldid -S $B/ZirconAI.dylib
+  local s
+  for s in $SCHEMES; do
+    if [[ $s != roothide ]]; then echo "Zircon AI $FV: $s is untested on a device; not built" >&2; continue; fi
+    scheme_paths $s
+    local ST=$B/stage-$s-$(date +%s)
+    local D=$ST/$PREFIX/Library/MobileSubstrate/DynamicLibraries
+    mkdir -p $ST/DEBIAN $D $ST/$PREFIX/Library/PreferenceLoader/Preferences
+    install -m 755 $B/ZirconAI.dylib $D/ZirconAI.dylib
+    install -m 644 zai/ZirconAI.plist $D/ZirconAI.plist
+    ln -s /usr/lib/DynamicPatches/AutoPatches.dylib $D/ZirconAI.dylib.roothidepatch
+    install -m 644 zai/ZirconAIPrefs.plist $ST/$PREFIX/Library/PreferenceLoader/Preferences/ZirconAI.plist
+    install -m 644 zai/ZirconAI.png zai/ZirconAI@2x.png zai/ZirconAI@3x.png $ST/$PREFIX/Library/PreferenceLoader/Preferences/
+    for f in postinst postrm; do install -m 755 zai/debian/$f $ST/DEBIAN/$f; done
+    cat > $ST/DEBIAN/control <<C
+Package: com.ra5i.zircon-ai
+Name: Zircon AI
+Version: $FV
+Architecture: $ARCH
+Description: Lets a paired Mac read this iPhone's screen layout, system state and crash reports so an AI model can help build and debug tweaks. Off until you turn it on in Settings.
+Maintainer: ra5i
+Author: ra5i
+Section: Zircon Tweaks
+Icon: https://ra5i.github.io/Zircon/icons/zircon-ai.png
+Depends: firmware (>= 16.0), mobilesubstrate, preferenceloader, com.ra5i.zircon-rc (>= 0.1.1)
+Homepage: https://github.com/ra5i/Zircon
+C
+    find $ST -exec touch -h -t $(date -r $EPOCH +%Y%m%d%H%M.%S) {} +
+    SOURCE_DATE_EPOCH=$EPOCH dpkg-deb -Zxz --root-owner-group -b $ST $OUT/com.ra5i.zircon-ai_${FV}_$ARCH.deb >/dev/null
+    mv $ST $B/.prev-${ST:t}
+    echo $OUT/com.ra5i.zircon-ai_${FV}_$ARCH.deb
+  done
+}
+
 build_safari() {
   # Package: com.ra5i.safari-ios18, Name: Safari iOS 18 Compatibility Pack, Section: Other Tweaks.
   # Its payload is the ported WebKit (Safari-18-iOS-18.0, 5a55dc21) plus the Safari loader. Neither
@@ -189,5 +233,6 @@ rc=0
 [[ $WHAT == mac || $WHAT == all ]] && build_mac
 [[ $WHAT == zip || $WHAT == all ]] && build_zip
 [[ $WHAT == rapidshots || $WHAT == all ]] && build_rapidshots
+[[ $WHAT == zai || $WHAT == all ]] && build_zai
 if [[ $WHAT == safari || $WHAT == all ]]; then build_safari || rc=$?; fi
 exit $rc

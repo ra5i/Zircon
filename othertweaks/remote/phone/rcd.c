@@ -1,3 +1,4 @@
+#include <sys/un.h>
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreVideo/CoreVideo.h>
 #include <IOSurface/IOSurfaceRef.h>
@@ -687,6 +688,44 @@ static bool isfar(int fd)
     return (ntohl(a.sin_addr.s_addr) >> 24) != 127;
 }
 
+typedef struct { uint8_t *q; uint32_t n; } Ask;
+
+static void *aiask(void *arg)
+{
+    Ask *a = arg;
+    int s = socket(AF_UNIX, SOCK_STREAM, 0);
+    struct sockaddr_un u = {.sun_family = AF_UNIX};
+    strcpy(u.sun_path, "/var/tmp/zai.sock");
+    uint32_t cap = 4u << 20, n = 0;
+    uint8_t *r = malloc(cap + ZR_TAG);
+    if (s >= 0 && connect(s, (struct sockaddr *)&u, sizeof u) == 0) {
+        struct timeval tv = {8, 0};
+        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+        (void)!write(s, a->q, a->n);
+        (void)!write(s, "\n", 1);
+        ssize_t k;
+        while (n < cap && (k = read(s, r + n, cap - n)) > 0) n += (uint32_t)k;
+    }
+    if (s >= 0) close(s);
+    if (!n) {
+        const char *m = "{\"err\":\"Zircon AI is not running on the iPhone\"}";
+        n = (uint32_t)strlen(m);
+        memcpy(r, m, n);
+    }
+    pthread_mutex_lock(&qlock);
+    if (an == AMAX) {
+        free(aq[0].data);
+        atomic_fetch_add(&nadrop, 1);
+        memmove(aq, aq + 1, sizeof(Item) * (size_t)--an);
+    }
+    aq[an++] = (Item){r, n, ZR_AIR};
+    pthread_cond_signal(&qcond);
+    pthread_mutex_unlock(&qlock);
+    free(a->q);
+    free(a);
+    return NULL;
+}
+
 static void *ctl(void *arg)
 {
     int fd = (int)(intptr_t)arg;
@@ -735,6 +774,20 @@ static void *ctl(void *arg)
                 atomic_store(&mode, (buf[0] ? FHD : 0) | (body == 3 && buf[2] ? AVC : 0));
                 if (buf[1]) sndup(aenq);
                 else snddn();
+            }
+        } else if (k == ZR_AI) {
+            if (body > 0 && body <= 4096) {
+                Ask *a = malloc(sizeof *a);
+                a->q = malloc(body);
+                memcpy(a->q, buf, body);
+                a->n = body;
+                pthread_t t;
+                if (pthread_create(&t, NULL, aiask, a)) {
+                    free(a->q);
+                    free(a);
+                } else {
+                    pthread_detach(t);
+                }
             }
         } else if (k == ZR_PING) {
             uint8_t pong[16 + 2048];

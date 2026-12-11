@@ -38,6 +38,7 @@ final class Sess {
     var onfmt: ((Fmt) -> Void)?
     var onvid: ((CMSampleBuffer, Bool) -> Void)?
     var onsnd: ((Data) -> Void)?
+    var onair: ((Data) -> Void)?
     var onpong: ((Double, [String: Any]) -> Void)?
     var onend: ((Error?) -> Void)?
 
@@ -178,13 +179,15 @@ final class Sess {
                 return
             }
             if f.kind == ZR.Kind.err.rawValue { stop(Fail.phone("The iPhone refused the video stream")); return }
-            guard [ZR.Kind.fmt, .vid, .snd].contains(where: { $0.rawValue == f.kind }) else { continue }
+            guard [ZR.Kind.fmt, .vid, .snd, .air].contains(where: { $0.rawValue == f.kind }) else { continue }
             guard f.ep == ep, f.seq > last, let body = ZR.unseal(f, ring: ring) else {
                 stop(Fail.phone("The video stream failed its check"))
                 return
             }
             last = f.seq
-            if f.kind == ZR.Kind.snd.rawValue {
+            if f.kind == ZR.Kind.air.rawValue {
+                onair?(body)
+            } else if f.kind == ZR.Kind.snd.rawValue {
                 onsnd?(body)
             } else if f.kind == ZR.Kind.fmt.rawValue {
                 guard let (d, w, h) = Self.fmtof(body) else { continue }

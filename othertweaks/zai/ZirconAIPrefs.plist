@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>entry</key>
+	<dict>
+		<key>cell</key>
+		<string>PSLinkCell</string>
+		<key>detail</key>
+		<string>PSListController</string>
+		<key>isController</key>
+		<true/>
+		<key>label</key>
+		<string>Zircon AI</string>
+		<key>icon</key>
+		<string>ZirconAI.png</string>
+	</dict>
+	<key>title</key>
+	<string>Zircon AI</string>
+	<key>items</key>
+	<array>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Lets a paired computer read this iPhone's screen layout, system state, class names and crash reports, to help build tweaks. A pill shows at the top while it is in use, and tapping it turns this off. It cannot unlock the iPhone or read secure text fields.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>label</key>
+			<string>Allow AI access</string>
+			<key>key</key>
+			<string>on</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.ra5i.zai</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Zircon AI 0.0.1. Needs Zircon RC with Host on. Made for iOS 16 with Dopamine roothide.</string>
+		</dict>
+	</array>
+</dict>
+</plist>
