@@ -173,3 +173,20 @@ Description: Mirror and control this iPhone from a paired Mac or Windows PC over
 Author: ra5i
 Name: Zircon RC
 
+Package: com.ra5i.rapidshots
+Version: 1.0
+Architecture: iphoneos-arm64e
+Depends: firmware (>= 15.0), mobilesubstrate, preferenceloader
+Filename: debs/com.ra5i.rapidshots_1.0_iphoneos-arm64e.deb
+Size: 8940
+MD5sum: eb683d1f5d18badcf6f1103392d29dd0
+SHA1: 7c80682f464b2d55b18dd6c84e8b335f21699172
+SHA256: 3e04774c0f9acb041942daf68690d54a98fd0a5f3c5e6208d662daa0cab44143
+Section: Other Tweaks
+Icon: https://ra5i.github.io/Zircon/icons/rapidshots.png
+Homepage: https://github.com/ra5i/Zircon
+Description: Every press of the screenshot buttons takes a screenshot. Removes the delay iOS adds between screenshots, with a delay setting in Settings.
+Author: ra5i
+Maintainer: ra5i
+Name: Rapid Shots
+
