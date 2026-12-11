@@ -7,6 +7,8 @@
 #include <mach-o/dyld.h>
 #include <dirent.h>
 #include <pthread.h>
+#include <notify.h>
+#include <dlfcn.h>
 #include <unistd.h>
 #include <fcntl.h>
 
@@ -276,54 +278,43 @@ static NSDictionary *handle(NSDictionary *q)
     return @{@"err": @"unknown op"};
 }
 
-static void serve(int c)
+static char mb[1100];
+
+static void serve(void)
 {
-    struct timeval tv = {5, 0};
-    setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
-    NSMutableData *in = [NSMutableData data];
-    char b[4096];
-    for (;;) {
-        ssize_t n = read(c, b, sizeof b);
-        if (n <= 0) break;
-        [in appendBytes:b length:n];
-        if (memchr(b, '\n', n) || in.length > 65536) break;
-    }
-    id q = in.length ? [NSJSONSerialization JSONObjectWithData:in options:0 error:nil] : nil;
+    char rq[1200], rs[1200], tp[1200];
+    snprintf(rq, sizeof rq, "%s.req", mb);
+    snprintf(rs, sizeof rs, "%s.res", mb);
+    snprintf(tp, sizeof tp, "%s.tmp", mb);
+    NSData *in = [NSData dataWithContentsOfFile:@(rq)];
+    unlink(rq);
+    if (!in.length || in.length > 65536) return;
+    id q = [NSJSONSerialization JSONObjectWithData:in options:0 error:nil];
     NSMutableDictionary *r = [([q isKindOfClass:[NSDictionary class]] ? handle(q) : @{@"err": @"bad request"}) mutableCopy];
     if ([q isKindOfClass:[NSDictionary class]] && q[@"id"]) r[@"id"] = q[@"id"];
     NSData *o = [NSJSONSerialization dataWithJSONObject:r options:0 error:nil] ?: [@"{\"err\":\"not json\"}" dataUsingEncoding:NSUTF8StringEncoding];
-    NSMutableData *w = [o mutableCopy];
-    [w appendBytes:"\n" length:1];
-    const char *p = w.bytes;
-    size_t left = w.length;
-    while (left) {
-        ssize_t n = write(c, p, left);
-        if (n <= 0) break;
-        p += n;
-        left -= n;
-    }
-    close(c);
-}
-
-static void *loop(void *a)
-{
-    unlink(SOCK);
-    int s = socket(AF_UNIX, SOCK_STREAM, 0);
-    struct sockaddr_un u = {.sun_family = AF_UNIX};
-    strcpy(u.sun_path, SOCK);
-    if (s < 0 || bind(s, (void *)&u, sizeof u) || listen(s, 4)) return a;
-    chmod(SOCK, 0666);
-    for (;;) {
-        int c = accept(s, NULL, NULL);
-        if (c < 0) continue;
-        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ serve(c); });
-    }
+    [o writeToFile:@(tp) atomically:NO];
+    chmod(tp, 0666);
+    rename(tp, rs);
 }
 
 __attribute__((constructor)) static void go(void)
 {
     if (![[[NSBundle mainBundle] bundleIdentifier] isEqualToString:@"com.apple.springboard"]) return;
-    pthread_t t;
-    pthread_create(&t, NULL, loop, NULL);
-    pthread_detach(t);
+    Dl_info di;
+    if (!dladdr((void *)go, &di) || !di.dli_fname) return;
+    const char *cut = strstr(di.dli_fname, "/usr/lib/TweakInject/");
+    if (!cut) cut = strstr(di.dli_fname, "/Library/MobileSubstrate/");
+    if (!cut) return;
+    snprintf(mb, sizeof mb, "%.*s/var/mobile/Library/Preferences/com.ra5i.zai", (int)(cut - di.dli_fname), di.dli_fname);
+    dispatch_source_t tm = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0));
+    dispatch_source_set_timer(tm, DISPATCH_TIME_NOW, 300 * NSEC_PER_MSEC, 100 * NSEC_PER_MSEC);
+    dispatch_source_set_event_handler(tm, ^{
+        char rq[1200];
+        snprintf(rq, sizeof rq, "%s.req", mb);
+        if (access(rq, F_OK) == 0) serve();
+    });
+    dispatch_resume(tm);
+    static dispatch_source_t keep;
+    keep = tm;
 }

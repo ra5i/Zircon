@@ -1,4 +1,3 @@
-#include <sys/un.h>
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreVideo/CoreVideo.h>
 #include <IOSurface/IOSurfaceRef.h>
@@ -9,6 +8,7 @@
 #include <dns_sd.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <mach-o/dyld.h>
 #include <mach/mach_time.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
@@ -690,27 +690,53 @@ static bool isfar(int fd)
 
 typedef struct { uint8_t *q; uint32_t n; } Ask;
 
+static pthread_mutex_t ailock = PTHREAD_MUTEX_INITIALIZER;
+
 static void *aiask(void *arg)
 {
     Ask *a = arg;
-    int s = socket(AF_UNIX, SOCK_STREAM, 0);
-    struct sockaddr_un u = {.sun_family = AF_UNIX};
-    strcpy(u.sun_path, "/var/tmp/zai.sock");
-    uint32_t cap = 4u << 20, n = 0;
-    uint8_t *r = malloc(cap + ZR_TAG);
-    if (s >= 0 && connect(s, (struct sockaddr *)&u, sizeof u) == 0) {
-        struct timeval tv = {8, 0};
-        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
-        (void)!write(s, a->q, a->n);
-        (void)!write(s, "\n", 1);
-        ssize_t k;
-        while (n < cap && (k = read(s, r + n, cap - n)) > 0) n += (uint32_t)k;
+    uint32_t n = 0;
+    uint8_t *r = NULL;
+    int oe = 0, saw = 0;
+    char ex[1024], rq[1200], rs[1200];
+    uint32_t xl = sizeof ex;
+    ex[0] = 0;
+    _NSGetExecutablePath(ex, &xl);
+    char *cut = strstr(ex, "/usr/bin/");
+    if (cut) *cut = 0;
+    else ex[0] = 0;
+    snprintf(rq, sizeof rq, "%s/var/mobile/Library/Preferences/com.ra5i.zai.req", ex);
+    snprintf(rs, sizeof rs, "%s/var/mobile/Library/Preferences/com.ra5i.zai.res", ex);
+    unlink(rs);
+    int f = open(rq, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    if (f < 0) oe = errno;
+    if (f >= 0) {
+        fchmod(f, 0666);
+        (void)!write(f, a->q, a->n);
+        close(f);
+        for (int i = 0; i < 400 && !r; i++) {
+            usleep(20000);
+            int g = open(rs, O_RDONLY);
+            if (g < 0) continue;
+            saw = 1;
+            struct stat st;
+            if (fstat(g, &st) == 0 && st.st_size > 0 && st.st_size < (4 << 20)) {
+                r = malloc((size_t)st.st_size + ZR_TAG);
+                ssize_t k = read(g, r, (size_t)st.st_size);
+                if (k > 0) n = (uint32_t)k;
+                else {
+                    free(r);
+                    r = NULL;
+                }
+            }
+            close(g);
+        }
+        unlink(rs);
     }
-    if (s >= 0) close(s);
-    if (!n) {
-        const char *m = "{\"err\":\"Zircon AI is not running on the iPhone\"}";
-        n = (uint32_t)strlen(m);
-        memcpy(r, m, n);
+    pthread_mutex_unlock(&ailock);
+    if (!r) {
+        r = malloc(300);
+        n = (uint32_t)snprintf((char *)r, 260, "{\"err\":\"Zircon AI is not running on the iPhone (open %d, saw %d)\"}", oe, saw);
     }
     pthread_mutex_lock(&qlock);
     if (an == AMAX) {
