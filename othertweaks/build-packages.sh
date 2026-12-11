@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Build the Other Tweaks packages. Each package is built only when it has a working payload.
-#   zsh othertweaks/build-packages.sh [rc|mac|safari|all] [rootless|rootful|roothide|all]
+#   zsh othertweaks/build-packages.sh [rc|mac|win|zip|safari|all] [rootless|rootful|roothide|all]
 # Output: othertweaks/build/debs/ and othertweaks/build/mac/  (git-ignored)
 set -euo pipefail
 R=${0:A:h}; cd $R
@@ -8,8 +8,9 @@ WHAT=${1:-all}; SCHEMES=${2:-all}
 [[ $SCHEMES == all ]] && SCHEMES=(rootless rootful roothide) || SCHEMES=($SCHEMES)
 OUT=$R/build/debs; mkdir -p $OUT
 V=0.0.1
-MACV=0.2.0
-RCV=0.2.0
+MACV=0.1.0
+RCV=0.1.0
+WINV=0.1.0
 
 # Homebrew ldid 2.1.5 links libplist-2.0.4, which a libplist upgrade removes. Use the older
 # keg if it is still installed rather than changing Homebrew.
@@ -39,7 +40,7 @@ build_rc() {
   ldid -S$P/rcd.entitlements $B/zircon-rcd
   local APP=$B/ZirconRC.app; [[ -e $APP ]] && mv $APP $B/.prev-app-$(date +%s)
   mkdir -p $APP
-  xcrun -sdk iphoneos clang -target arm64e-apple-ios15.0 -O2 -Wall -fobjc-arc -framework UIKit -framework Foundation \
+  xcrun -sdk iphoneos clang -target arm64e-apple-ios15.0 -O2 -Wall -fobjc-arc -framework UIKit -framework Foundation -framework QuartzCore -framework CoreGraphics \
     -o $APP/ZirconRC $P/app/main.m
   xcrun actool $P/app/Assets.xcassets --compile $APP --platform iphoneos --minimum-deployment-target 15.0 \
     --app-icon AppIcon --output-partial-info-plist $B/app-icon.plist >/dev/null
@@ -61,7 +62,7 @@ Package: com.ra5i.zircon-rc
 Name: Zircon RC
 Version: $RCV
 Architecture: $ARCH
-Description: Mirror and control this iPhone from a paired Mac over USB or Wi-Fi. Open the app and tap Host for Wi-Fi.
+Description: Mirror and control this iPhone from a paired Mac or Windows PC over USB or Wi-Fi. Open the app and tap Host for Wi-Fi.
 Maintainer: ra5i
 Author: ra5i
 Section: Other Tweaks
@@ -97,6 +98,38 @@ S
   echo $M/$N.zip
 }
 
+build_win() {
+  local W=$R/build/win; mkdir -p $W
+  zsh remote/win/build.sh $W
+  local N=Zircon-RC-Windows-$WINV; local ST=$W/stage-$(date +%s); mkdir -p $ST/$N
+  cp "$W/Zircon RC.exe" remote/win/README.md $ST/$N/
+  mkdir -p "$ST/$N/32-bit"; cp "$W/i686/Zircon RC.exe" "$ST/$N/32-bit/"
+  rm -f $W/$N.zip
+  (cd $ST && zip -qrX $W/$N.zip $N)
+  mv $ST $W/.prev-${ST:t}
+  echo $W/$N.zip
+}
+
+build_zip() {
+  # One download for both computers: Zircon RC/Mac and Zircon RC/Windows.
+  local B=$R/build/zip; mkdir -p $B
+  local N="Zircon RC $RCV"; local ST=$B/stage-$(date +%s); mkdir -p "$ST/$N/Mac" "$ST/$N/Windows"
+  ditto "$R/build/mac/Zircon RC.app" "$ST/$N/Mac/Zircon RC.app"
+  mkdir -p "$ST/$N/Mac/helper/zremote"; cp remote/mac/zremote/*.py "$ST/$N/Mac/helper/zremote/"
+  cp $R/build/mac/.helper-zircon-rc "$ST/$N/Mac/helper/zircon-rc" 2>/dev/null || {
+    printf '#!/bin/sh\ncd "$(dirname "$0")" && exec /usr/bin/python3 -m zremote "$@"\n' > "$ST/$N/Mac/helper/zircon-rc"; }
+  chmod 755 "$ST/$N/Mac/helper/zircon-rc"
+  cp remote/RELEASE-README.md "$ST/$N/Mac/README.md"
+  cp remote/PROTOCOL.md "$ST/$N/Mac/PROTOCOL.md"
+  cp "$R/build/win/x86_64/Zircon RC.exe" remote/win/README.md "$ST/$N/Windows/"
+  mkdir -p "$ST/$N/Windows/32-bit"; cp "$R/build/win/i686/Zircon RC.exe" "$ST/$N/Windows/32-bit/"
+  cp remote/START-HERE.md "$ST/$N/START-HERE.md"
+  rm -f "$B/Zircon-RC-$RCV.zip"
+  (cd $ST && ditto -c -k --norsrc --noextattr --noqtn --keepParent "$N" "$B/Zircon-RC-$RCV.zip")
+  mv $ST $B/.prev-${ST:t}
+  echo "$B/Zircon-RC-$RCV.zip"
+}
+
 build_safari() {
   # Package: com.ra5i.safari-ios18, Name: Safari iOS 18 Compatibility Pack, Section: Other Tweaks.
   # Its payload is the ported WebKit (Safari-18-iOS-18.0, 5a55dc21) plus the Safari loader. Neither
@@ -108,6 +141,8 @@ build_safari() {
 
 rc=0
 [[ $WHAT == rc || $WHAT == all ]] && build_rc
+[[ $WHAT == win || $WHAT == all ]] && build_win
 [[ $WHAT == mac || $WHAT == all ]] && build_mac
+[[ $WHAT == zip || $WHAT == all ]] && build_zip
 if [[ $WHAT == safari || $WHAT == all ]]; then build_safari || rc=$?; fi
 exit $rc

@@ -10,5 +10,5 @@ elif [ -d /var/jb ]; then
 fi
 killall -USR1 zircon-rcd 2>/dev/null && sleep 1
 launchctl unload "$job" 2>/dev/null
-uicache -u "$app" >/dev/null 2>&1
+case "$1" in remove | purge) uicache -u "$app" >/dev/null 2>&1 ;; esac
 exit 0

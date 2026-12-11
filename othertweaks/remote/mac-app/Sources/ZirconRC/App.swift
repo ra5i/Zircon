@@ -10,11 +10,11 @@ struct ZirconRCApp: App {
     var body: some Scene {
         WindowGroup("Zircon RC") {
             Main(model: model)
-                .frame(minWidth: 360, idealWidth: 400, minHeight: 520, idealHeight: 844)
+                .frame(minWidth: 420, idealWidth: 420, minHeight: 520, idealHeight: 844)
         }
         .windowToolbarStyle(.unifiedCompact(showsTitle: false))
         .windowResizability(.contentMinSize)
-        .defaultSize(width: 400, height: 866)
+        .defaultSize(width: 420, height: 866)
         .commands { Cmds(model: model) }
 
         Window("Connection Details", id: "diag") {
@@ -32,7 +32,7 @@ struct Cmds: Commands {
 
     var body: some Commands {
         CommandMenu("Phone") {
-            Button("Home") { model.home() }.keyboardShortcut("h", modifiers: [.command, .shift])
+            Button("Home") { model.home(); model.tick_ += 1 }.keyboardShortcut("h", modifiers: [.command, .shift])
             Button("App Switcher") { model.apps() }.keyboardShortcut("a", modifiers: [.command, .shift])
             Divider()
             Button("Mirror") { model.pick(.show) }.keyboardShortcut("1", modifiers: .command)
@@ -77,8 +77,11 @@ struct Main: View {
             Color.black.ignoresSafeArea()
             Phone(model: model)
                 .opacity(model.st == .live ? 1 : 0)
+                .scaleEffect(model.st == .live ? 1 : 0.97)
+                .blur(radius: model.st == .live ? 0 : 6)
             if model.st != .live {
                 Panel(model: model).padding(24)
+                    .transition(.asymmetric(insertion: .scale(scale: 0.94).combined(with: .opacity), removal: .scale(scale: 1.04).combined(with: .opacity)))
             }
             if model.st == .live && model.age > 3 {
                 Text("Waiting for the iPhone")
@@ -86,19 +89,23 @@ struct Main: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
                     .modifier(Glass())
+                    .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
+        .animation(.spring(duration: 0.5, bounce: 0.12), value: model.st == .live)
+        .animation(.smooth(duration: 0.3), value: model.age > 3)
         .toolbar {
             ToolbarItem(placement: .navigation) {
                 Picker("Connection", selection: Binding(get: { model.tab }, set: { model.pick($0) })) {
-                    Text("Mirror").tag(Model.Tab.show)
-                    Text("USB").tag(Model.Tab.usb)
-                    Text("Wireless").tag(Model.Tab.wifi)
+                    Image(systemName: "airplay.video").accessibilityLabel("Mirror").tag(Model.Tab.show)
+                    Image(systemName: "cable.connector").accessibilityLabel("USB").tag(Model.Tab.usb)
+                    Image(systemName: "wifi").accessibilityLabel("Wireless").tag(Model.Tab.wifi)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .controlSize(.small)
-                .frame(width: 164)
+                .frame(width: 144)
+                .animation(.smooth, value: model.tab)
+                .help("Mirror, USB or Wireless")
                 .disabled(model.st == .pairing)
             }
             ToolbarItemGroup(placement: .primaryAction) {
@@ -107,7 +114,14 @@ struct Main: View {
                 }
                 .help("Play sound on")
                 .accessibilityLabel("Play sound on")
-                Button { model.home() } label: { Image(systemName: "house") }
+                Button { model.typing ? model.plain() : model.typed() } label: {
+                    Image(systemName: model.typing ? "keyboard.fill" : "keyboard")
+                        .symbolEffect(.bounce, value: model.typing)
+                }
+                .help(model.typing ? "Typing: W A S D type letters. Press Esc to use them as arrows" : "W A S D move: A and D swipe, W shows apps, S goes home. Click to type")
+                .accessibilityLabel("Typing mode")
+                .disabled(model.st != .live)
+                Button { model.home() } label: { Image(systemName: "house").symbolEffect(.bounce, value: model.tick_) }
                     .help("Home (⇧⌘H)")
                     .accessibilityLabel("Home")
                     .disabled(model.st != .live)

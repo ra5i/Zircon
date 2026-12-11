@@ -13,6 +13,7 @@ final class ScreenView: NSView {
     private var base = CGPoint.zero
     private var hist = [(t: TimeInterval, p: CGPoint)]()
     private var tail: (id: UInt8, p: CGPoint)?
+    private var o0 = CGPoint.zero
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -63,6 +64,7 @@ final class ScreenView: NSView {
         guard let p = norm(loc(e)) else { return }
         held = true
         hist = [(e.timestamp, p)]
+        o0 = p
         model?.tap(.down, id: 0, p, at: e.timestamp)
     }
 
@@ -138,8 +140,12 @@ final class ScreenView: NSView {
     }
 
     private func fling(_ id: UInt8, _ p: CGPoint, _ t: TimeInterval, gain: CGFloat, least: CGFloat) {
-        let v = Self.speed(hist, now: t)
+        var v = Self.speed(hist, now: t)
         hist = []
+        if id == 0 {
+            let dx = p.x - o0.x, dy = p.y - o0.y, d = hypot(dx, dy), sp = hypot(v.dx, v.dy)
+            if d > 0.12, sp > 0.25, sp < 1.4, (v.dx * dx + v.dy * dy) / (sp * d) > 0.5 { v = CGVector(dx: dx / d * 1.4, dy: dy / d * 1.4) }
+        }
         guard hypot(v.dx, v.dy) > least else {
             model?.tap(.up, id: id, p, at: t)
             return
@@ -170,13 +176,28 @@ final class ScreenView: NSView {
         model?.tap(.up, id: 1, at)
     }
 
+    private var navd = Set<UInt16>()
+
     override func keyDown(with e: NSEvent) {
         if e.modifierFlags.contains(.command) { super.keyDown(with: e); return }
-        guard !e.isARepeat, let u = KeyMap.use(e.keyCode) else { return }
-        model?.key(use: u, down: true)
+        guard let m = model, let u = KeyMap.use(e.keyCode) else { return }
+        let bare = e.modifierFlags.intersection([.control, .option, .command, .shift]).isEmpty
+        if bare, !m.typing, let go = Self.nav[e.keyCode] {
+            navd.insert(e.keyCode)
+            if !e.isARepeat { go(m) }
+            return
+        }
+        if e.keyCode == 53 { m.plain() } else if u >= 0x04, u <= 0x38, !Self.nav.keys.contains(e.keyCode) || m.typing { m.typed() }
+        guard !e.isARepeat else { return }
+        m.key(use: u, down: true)
     }
 
+    static let nav: [UInt16: (Model) -> Void] = [
+        13: { $0.apps() }, 1: { $0.home() }, 0: { $0.swipe(-1, 0) }, 2: { $0.swipe(1, 0) },
+    ]
+
     override func keyUp(with e: NSEvent) {
+        if navd.remove(e.keyCode) != nil { return }
         guard let u = KeyMap.use(e.keyCode) else { return }
         model?.key(use: u, down: false)
     }

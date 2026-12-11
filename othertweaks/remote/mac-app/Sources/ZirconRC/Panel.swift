@@ -8,14 +8,19 @@ struct Panel: View {
             Image(systemName: icon)
                 .font(.system(size: 28))
                 .foregroundStyle(.secondary)
-            Text(title).font(.headline)
+                .contentTransition(.symbolEffect(.replace))
+                .symbolEffect(.pulse, isActive: busyNow)
+            Text(title).font(.headline).contentTransition(.opacity)
             Text(info)
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+                .contentTransition(.opacity)
             extra
         }
+        .animation(.smooth(duration: 0.35), value: title)
+        .animation(.smooth(duration: 0.35), value: info)
         .padding(24)
         .frame(maxWidth: 300)
         .modifier(Glass())
@@ -51,6 +56,13 @@ struct Panel: View {
             ProgressView().controlSize(.small)
         default:
             EmptyView()
+        }
+    }
+
+    private var busyNow: Bool {
+        switch model.st {
+        case .looking, .joining, .pairing: true
+        default: model.busy
         }
     }
 
@@ -139,8 +151,10 @@ struct Finds: View {
 extension Finds {
     var list: some View {
         VStack(spacing: 0) {
-            ForEach(model.peers) { p in
+            ForEach(Array(model.peers.enumerated()), id: \.element.id) { i, p in
                 Row(peer: p) { model.join(p) }
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .animation(.spring(duration: 0.45, bounce: 0.15).delay(0.06 * Double(i)), value: model.peers.count)
                 if p != model.peers.last { Divider() }
             }
         }
@@ -165,7 +179,7 @@ struct Row: View {
             .padding(.vertical, 8)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Press())
         .accessibilityLabel("Connect to \(peer.name)")
     }
 }
@@ -204,5 +218,14 @@ struct Glass: ViewModifier {
         } else {
             content.background(.regularMaterial, in: .rect(cornerRadius: 16))
         }
+    }
+}
+
+struct Press: ButtonStyle {
+    func makeBody(configuration c: Configuration) -> some View {
+        c.label
+            .opacity(c.isPressed ? 0.55 : 1)
+            .scaleEffect(c.isPressed ? 0.98 : 1)
+            .animation(.spring(duration: 0.25, bounce: 0.2), value: c.isPressed)
     }
 }

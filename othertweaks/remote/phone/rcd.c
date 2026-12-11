@@ -396,7 +396,10 @@ static bool surfup(int w, int h)
     return true;
 }
 
-static int top(int m) { return m ? full * 3 / 5 : full; }
+#define FHD 1
+#define AVC 2
+
+static int top(int m) { return m & FHD ? full * 3 / 5 : full; }
 
 static bool encup(int m)
 {
@@ -407,9 +410,14 @@ static bool encup(int m)
         vt = NULL;
     }
     int w = sw, h = sh;
-    if (m && w > 1080) {
+    if (m & FHD && w > 1080) {
         h = (int)((int64_t)sh * 1080 / sw) & ~1;
         w = 1080;
+    }
+    hevc = !(m & AVC);
+    if (!hevc && h > 2304) {
+        w = (int)((int64_t)w * 2304 / h) & ~1;
+        h = 2304;
     }
     vw = w;
     vh = h;
@@ -543,16 +551,78 @@ static void *grab(void *arg)
 
 static void stats(char *out, size_t n)
 {
-    snprintf(out, n, "{\"pool_full\":%llu,\"cap_us\":%llu,\"re\":%d,\"rev\":3,\"asent\":%llu,\"adrop\":%llu,\"skip\":%llu,\"rate\":%d,\"captures\":%llu,\"fresh\":%llu,\"sent\":%llu,\"dropped\":%llu,\"bytes\":%llu,\"width\":%d,\"height\":%d}",
+    snprintf(out, n, "{\"pool_full\":%llu,\"cap_us\":%llu,\"re\":%d,\"rev\":4,\"asent\":%llu,\"adrop\":%llu,\"skip\":%llu,\"rate\":%d,\"captures\":%llu,\"fresh\":%llu,\"sent\":%llu,\"dropped\":%llu,\"bytes\":%llu,\"width\":%d,\"height\":%d}",
              atomic_load(&nfull), atomic_load(&capus), atomic_load(&sndre), atomic_load(&nasent), atomic_load(&nadrop), atomic_load(&nskip), rate, atomic_load(&ncap), atomic_load(&nfresh), atomic_load(&nsent),
              atomic_load(&ndrop), atomic_load(&nbyte), vw, vh);
+}
+
+static uint8_t newpc(const uint8_t *p)
+{
+    static atomic_bool busy;
+    CFTypeRef (*mk)(CFAllocatorRef, CFTimeInterval, CFOptionFlags, SInt32 *, CFDictionaryRef) = dlsym(RTLD_DEFAULT, "CFUserNotificationCreate");
+    SInt32 (*hear)(CFTypeRef, CFTimeInterval, CFOptionFlags *) = dlsym(RTLD_DEFAULT, "CFUserNotificationReceiveResponse");
+    SInt32 (*hide)(CFTypeRef) = dlsym(RTLD_DEFAULT, "CFUserNotificationCancel");
+    char id[33];
+    uint8_t h[32], got[32];
+    memcpy(id, p, 32);
+    id[32] = 0;
+    if (!okid(id) || !mk || !hear || !hide) return 3;
+    if (atomic_exchange(&busy, true)) return 2;
+    const void *q[] = {"zrc-pair", id};
+    size_t l[] = {8, 32};
+    hm(p + 32, q, l, 2, h);
+    uint8_t st = 3;
+    CFStringRef msg = CFStringCreateWithFormat(NULL, NULL, CFSTR("It will be able to see and control this iPhone. Allow only if the computer shows the code %06u."), gd(h) % 1000000);
+    const void *k[] = {CFSTR("AlertHeader"), CFSTR("AlertMessage"), CFSTR("DefaultButtonTitle"), CFSTR("AlternateButtonTitle"), CFSTR("AlertTopMost")};
+    const void *v[] = {CFSTR("Pair a computer with Zircon RC?"), msg, CFSTR("Don't Allow"), CFSTR("Allow"), kCFBooleanTrue};
+    CFDictionaryRef d = CFDictionaryCreate(NULL, k, v, 5, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    SInt32 err = 0;
+    CFTypeRef n = mk(NULL, 45, 1, &err, d);
+    if (n && !err) {
+        CFOptionFlags r = 0;
+        if (hear(n, 45, &r)) {
+            hide(n);
+            st = 4;
+        } else {
+            st = (r & 3) == 1 ? 0 : (r & 3) == 3 ? 4 : 1;
+        }
+    } else {
+        say("pairing alert: %d", (int)err);
+    }
+    if (n) CFRelease(n);
+    CFRelease(d);
+    CFRelease(msg);
+    if (!st) {
+        char o[129];
+        for (int i = 0; i < 32; i++) snprintf(o + i * 4, 5, "\\%03o", p[32 + i]);
+        printf("%s %s\n", id, o);
+        fflush(stdout);
+        memset(o, 0, sizeof o);
+        st = 3;
+        for (int i = 0; i < 40 && st; i++) {
+            usleep(100000);
+            if (loadk(id, got) && !timingsafe_bcmp(got, p + 32, 32)) st = 0;
+        }
+        memset(got, 0, sizeof got);
+    }
+    say("pairing a computer: %d", st);
+    usleep(1000000);
+    atomic_store(&busy, false);
+    return st;
 }
 
 static bool login(int fd, bool far, uint8_t skey[32], uint8_t mkey[32], uint32_t *ep)
 {
     uint8_t hd[ZR_HEADER], buf[ZR_CONTROL_MAX], nc[32], np[32], key[32];
     uint32_t len;
-    if (getf(fd, hd, buf, sizeof buf, &len) != ZR_HELLO || len != 64) return false;
+    int k = getf(fd, hd, buf, sizeof buf, &len);
+    if (k == ZR_PAIR && len == 64 && !far) {
+        uint8_t st = newpc(buf);
+        memset(buf, 0, 64);
+        putf(fd, ZR_PAIRED, 0, 0, &st, 1);
+        return false;
+    }
+    if (k != ZR_HELLO || len != 64) return false;
     char cid[33];
     memcpy(cid, buf, 32);
     cid[32] = 0;
@@ -596,6 +666,7 @@ static bool login(int fd, bool far, uint8_t skey[32], uint8_t mkey[32], uint32_t
     memcpy(sk, skey, 32);
     memcpy(mk, mkey, 32);
     pthread_mutex_unlock(&slock);
+    atomic_fetch_and(&mode, ~AVC);
     atomic_store(&halt, false);
     if (far) airset(true);
     hidrst();
@@ -660,8 +731,8 @@ static void *ctl(void *arg)
         } else if (k == ZR_KEYFRAME) {
             atomic_store(&want, true);
         } else if (k == ZR_MODE) {
-            if (body == 2) {
-                atomic_store(&mode, buf[0] ? 1 : 0);
+            if (body == 2 || body == 3) {
+                atomic_store(&mode, (buf[0] ? FHD : 0) | (body == 3 && buf[2] ? AVC : 0));
                 if (buf[1]) sndup(aenq);
                 else snddn();
             }
@@ -944,11 +1015,11 @@ int main(int argc, char **argv)
         say("HID event system unavailable");
         return 1;
     }
-    hevc = !getenv("ZRC_H264");
     if (getenv("ZRC_BITRATE")) full = atoi(getenv("ZRC_BITRATE"));
     int w, h;
     dims(&w, &h);
-    if (!surfup(w, h) || !encup(0)) return 1;
+    if (getenv("ZRC_H264")) atomic_store(&mode, AVC);
+    if (!surfup(w, h) || !encup(atomic_load(&mode))) return 1;
     rooth();
     if (!jbfn) {
         say("libroothide not found");

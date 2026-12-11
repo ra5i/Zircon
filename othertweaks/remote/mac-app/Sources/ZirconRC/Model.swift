@@ -32,6 +32,8 @@ final class Model: ObservableObject {
     @Published var busy = false
     @Published var done = false
     @Published var deny = false
+    @Published var typing = false
+    @Published var tick_ = 0
 
     weak var screen: ScreenView? {
         didSet {
@@ -395,6 +397,29 @@ final class Model: ObservableObject {
     }
 
     func leave() { sess?.stop() }
+
+    func typed() {
+        typing = true
+    }
+
+    func plain() {
+        typing = false
+    }
+
+    func swipe(_ dx: Double, _ dy: Double) {
+        guard sess != nil else { return }
+        let a = CGPoint(x: 0.5 - dx * 0.3, y: 0.5 - dy * 0.3), b = CGPoint(x: 0.5 + dx * 0.3, y: 0.5 + dy * 0.3)
+        Task { [weak self] in
+            let t0 = ProcessInfo.processInfo.systemUptime, n = 9
+            self?.tap(.down, id: 1, a, at: t0)
+            for i in 1...n {
+                try? await Task.sleep(for: .milliseconds(8))
+                let k = Double(i) / Double(n), e = k * (2 - k)
+                self?.tap(.move, id: 1, CGPoint(x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e), at: t0 + 0.008 * Double(i))
+            }
+            self?.tap(.up, id: 1, b, at: t0 + 0.008 * Double(n + 1))
+        }
+    }
 
     func tap(_ ph: ZR.Phase, id: UInt8, _ p: CGPoint, at: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         sess?.tap(ph, id: id, x: p.x, y: p.y, at: at)
