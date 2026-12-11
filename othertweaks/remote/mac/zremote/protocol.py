@@ -18,7 +18,6 @@ CONTROL_MAX = 64 * 1024
 MEDIA_MAX = 8 * 1024 * 1024
 MAX_CAPS = 32
 
-# Capabilities this side implements. Required ones the peer names but we lack end the session.
 SUPPORTED = {"probe.hello"}
 
 

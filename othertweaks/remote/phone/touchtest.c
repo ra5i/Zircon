@@ -1,6 +1,3 @@
-// zircon-rc-touchtest: inject one tap or a drag through the HID event system.
-//   zircon-rc-touchtest tap X Y          (X, Y in 0..1 of the portrait screen)
-//   zircon-rc-touchtest drag X0 Y0 X1 Y1 MS
 #include <CoreFoundation/CoreFoundation.h>
 #include <dlfcn.h>
 #include <mach/mach_time.h>
@@ -25,9 +22,6 @@ static IOHIDEventRef (*KeyEvent)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, B
 static void (*SetFloat)(IOHIDEventRef, uint32_t, IOHIDFloat);
 static void (*Dispatch)(IOHIDEventSystemClientRef, IOHIDEventRef);
 
-// Event layout: a hand event marked built-in and display-integrated, with one finger child.
-// Coordinates are normalized to the portrait screen. The sender ID is one the HID system accepts
-// for synthetic touches on iOS 14.8+ (documented by TrollVNC; facts only, no code taken).
 enum { MASK_TOUCH = 1 << 1, MASK_POSITION = 1 << 2, MASK_IDENTITY = 1 << 5, MASK_ATTRIBUTE = 1 << 6 };
 #define FIELD_IS_BUILT_IN 4
 #define FIELD_DISPLAY_INTEGRATED 0xB0019

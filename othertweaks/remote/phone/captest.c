@@ -1,11 +1,3 @@
-// zircon-rc-captest: does whole-display capture work on this iPhone, and how fast?
-//
-//   zircon-rc-captest WIDTH HEIGHT FRAMES [OUT.bmp|-] [DISPLAY] [WAIT_MS]
-//
-// Signature of CARenderServerRenderDisplay, from disassembly of QuartzCore in the iOS 16.1.2
-// (20B110) dyld cache: five arguments (mach_port_t server, 0 = look it up; CFStringRef display,
-// non-null; IOSurfaceRef surface, type-checked; int32 x; int32 y) and a bool result.
-// The BMP is a one-off diagnostic image, not the streaming path.
 #include <CoreFoundation/CoreFoundation.h>
 #include <IOSurface/IOSurfaceRef.h>
 #include <mach/mach.h>
@@ -37,7 +29,7 @@ static int write_bmp(const char *path, IOSurfaceRef s, int w, int h) {
     uint32_t row = (uint32_t)w * 4, size = 54 + row * (uint32_t)h;
     uint8_t hdr[54] = {'B', 'M'};
     *(uint32_t *)(hdr + 2) = size; *(uint32_t *)(hdr + 10) = 54; *(uint32_t *)(hdr + 14) = 40;
-    *(int32_t *)(hdr + 18) = w; *(int32_t *)(hdr + 22) = -h;  // top-down
+    *(int32_t *)(hdr + 18) = w; *(int32_t *)(hdr + 22) = -h;
     *(uint16_t *)(hdr + 26) = 1; *(uint16_t *)(hdr + 28) = 32;
     fwrite(hdr, 1, 54, f);
     const uint8_t *base = IOSurfaceGetBaseAddress(s);
@@ -71,7 +63,7 @@ int main(int argc, char **argv) {
         total += d; if (d > worst) worst = d;
         okcount += ok;
     }
-    if (wait_ms > 0) usleep((useconds_t)wait_ms * 1000);  // the render may complete after the call returns
+    if (wait_ms > 0) usleep((useconds_t)wait_ms * 1000);
     IOSurfaceLock(s, kIOSurfaceLockReadOnly, NULL);
     const uint8_t *base = IOSurfaceGetBaseAddress(s);
     size_t stride = IOSurfaceGetBytesPerRow(s), nonzero = 0;

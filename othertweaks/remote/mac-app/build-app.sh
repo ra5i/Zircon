@@ -1,10 +1,9 @@
 #!/bin/zsh
-# Build "Zircon RC.app" (Release, arm64 + x86_64) into ../../build/mac/.
-#   zsh build-app.sh
 set -e
 cd ${0:A:h}
-VERSION=0.1.0 BUILD=2
+VERSION=0.1.0 BUILD=4
 out=../../build/mac; app="$out/Zircon RC.app"
+mkdir -p $out
 swift build -c release --arch arm64 --arch x86_64
 bin=$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/ZirconRC
 [ -e "$app" ] && mv "$app" "$out/.prev-$(date +%s).app"
@@ -29,7 +28,9 @@ cat > "$app/Contents/Info.plist" <<PLIST
 	<key>LSMinimumSystemVersion</key><string>15.0</string>
 	<key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
 	<key>NSHighResolutionCapable</key><true/>
-	<key>NSHumanReadableCopyright</key><string>Zircon RC 0.1 beta</string>
+	<key>NSHumanReadableCopyright</key><string>Zircon RC</string>
+	<key>NSLocalNetworkUsageDescription</key><string>Zircon RC looks for iPhones on your Wi-Fi that are hosting, and connects to the one you choose.</string>
+	<key>NSBonjourServices</key><array><string>_zrc._tcp</string></array>
 </dict>
 </plist>
 PLIST

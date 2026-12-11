@@ -1,5 +1,3 @@
-// zircon-rc-symcheck: report which capture/input/encoder symbols the running iOS resolves, and
-// from which image. Diagnostic only: it calls nothing it looks up.
 #include <dlfcn.h>
 #include <stdio.h>
 

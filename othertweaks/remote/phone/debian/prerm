@@ -1,5 +1,13 @@
 #!/bin/sh
-P=/Library/LaunchDaemons/com.ra5i.zircon-rcd.plist
-command -v jbroot >/dev/null 2>&1 && P=$(jbroot $P) || { [ -d /var/jb ] && P=/var/jb$P; }
-launchctl unload "$P" 2>/dev/null
+job=/Library/LaunchDaemons/com.ra5i.zircon-rcd.plist
+app=/Applications/ZirconRC.app
+if command -v jbroot >/dev/null 2>&1; then
+    job=$(jbroot $job)
+    app=$(jbroot $app)
+elif [ -d /var/jb ]; then
+    job=/var/jb$job
+    app=/var/jb$app
+fi
+launchctl unload "$job" 2>/dev/null
+uicache -u "$app" >/dev/null 2>&1
 exit 0

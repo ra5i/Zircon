@@ -1,10 +1,3 @@
-// zircon-rc-probe: phone side of the Zircon RC USB probe (protocol 1, probe subset).
-//
-// Listens on 127.0.0.1 only, so the Mac reaches it through usbmuxd and the network cannot. It
-// answers HELLO with HELLO_ACK and does nothing else: no screen capture, no input, no state.
-// It runs only while started by hand; nothing launches it at boot.
-//
-//   zircon-rc-probe [port]        default port 47100
 #include <arpa/inet.h>
 #include <errno.h>
 #include <netinet/in.h>
@@ -52,7 +45,6 @@ static int send_frame(int fd, uint8_t kind, uint32_t epoch, uint32_t seq, const 
     return write_all(fd, (const uint8_t *)payload, len);
 }
 
-// Serve one connection until it closes or sends something invalid.
 static void serve(int fd) {
     static uint8_t payload[CONTROL_MAX];
     uint8_t h[HEADER];
@@ -69,7 +61,7 @@ static void serve(int fd) {
             if (send_frame(fd, HELLO_ACK, epoch, seq, ACK) < 0) return;
             fprintf(stderr, "probe: hello answered (epoch %u)\n", epoch);
             break;
-        case RELEASE_ALL:  // the probe never holds input, so there is nothing to release
+        case RELEASE_ALL:
             break;
         default:
             send_frame(fd, ERROR, epoch, seq, "{\"error\":\"unsupported frame kind\"}");
@@ -95,7 +87,7 @@ int main(int argc, char **argv) {
     for (;;) {
         int c = accept(s, NULL, NULL);
         if (c < 0) { if (errno == EINTR) continue; perror("accept"); return 1; }
-        struct timeval tv = {30, 0};  // drop a silent peer instead of holding the only slot
+        struct timeval tv = {30, 0};
         setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
         serve(c);
         close(c);

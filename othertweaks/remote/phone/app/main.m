@@ -1,0 +1,180 @@
+#import <UIKit/UIKit.h>
+#include <arpa/inet.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <notify.h>
+#include "../rcproto.h"
+
+static NSString *lanip(void)
+{
+    struct ifaddrs *all = NULL, *p;
+    NSString *found = nil;
+    if (getifaddrs(&all)) return nil;
+    for (p = all; p; p = p->ifa_next) {
+        if (!p->ifa_addr || p->ifa_addr->sa_family != AF_INET || !(p->ifa_flags & IFF_UP)) continue;
+        if (strncmp(p->ifa_name, "en", 2) && strncmp(p->ifa_name, "bridge", 6)) continue;
+        char buf[INET_ADDRSTRLEN];
+        struct in_addr a = ((struct sockaddr_in *)p->ifa_addr)->sin_addr;
+        inet_ntop(AF_INET, &a, buf, sizeof buf);
+        if (!strncmp(buf, "169.254.", 8)) continue;
+        found = @(buf);
+        if (!strcmp(p->ifa_name, "en0")) break;
+    }
+    freeifaddrs(all);
+    return found;
+}
+
+@interface Home : UIViewController
+@end
+
+@implementation Home {
+    UILabel *head, *line, *addr, *note;
+    UIView *dot;
+    UIButton *btn;
+    int cmdt, stt;
+    uint64_t last;
+    uint64_t seen;
+    int shape;
+    double until;
+    NSDate *beat;
+    NSTimer *tick;
+}
+
+- (UILabel *)label:(UIFontTextStyle)style color:(UIColor *)c
+{
+    UILabel *l = [UILabel new];
+    l.font = [UIFont preferredFontForTextStyle:style];
+    l.adjustsFontForContentSizeCategory = YES;
+    l.textColor = c;
+    l.numberOfLines = 0;
+    l.translatesAutoresizingMaskIntoConstraints = NO;
+    return l;
+}
+
+- (void)viewDidLoad
+{
+    [super viewDidLoad];
+    self.view.backgroundColor = UIColor.systemBackgroundColor;
+    head = [self label:UIFontTextStyleLargeTitle color:UIColor.labelColor];
+    head.text = @"Zircon RC";
+    head.font = [UIFont systemFontOfSize:34 weight:UIFontWeightSemibold];
+    line = [self label:UIFontTextStyleHeadline color:UIColor.labelColor];
+    addr = [self label:UIFontTextStyleCallout color:UIColor.secondaryLabelColor];
+    addr.font = [UIFont monospacedSystemFontOfSize:17 weight:UIFontWeightRegular];
+    note = [self label:UIFontTextStyleFootnote color:UIColor.secondaryLabelColor];
+    dot = [UIView new];
+    dot.translatesAutoresizingMaskIntoConstraints = NO;
+    dot.layer.cornerRadius = 5;
+    dot.isAccessibilityElement = NO;
+    btn = [UIButton buttonWithType:UIButtonTypeSystem];
+    btn.translatesAutoresizingMaskIntoConstraints = NO;
+    [btn addTarget:self action:@selector(flip) forControlEvents:UIControlEventTouchUpInside];
+
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[dot, line]];
+    row.axis = UILayoutConstraintAxisHorizontal;
+    row.spacing = 10;
+    row.alignment = UIStackViewAlignmentCenter;
+    UIStackView *col = [[UIStackView alloc] initWithArrangedSubviews:@[head, row, addr, btn, note]];
+    col.axis = UILayoutConstraintAxisVertical;
+    col.spacing = 16;
+    col.translatesAutoresizingMaskIntoConstraints = NO;
+    [col setCustomSpacing:28 afterView:head];
+    [col setCustomSpacing:28 afterView:addr];
+    [self.view addSubview:col];
+    UILayoutGuide *g = self.view.safeAreaLayoutGuide;
+    [NSLayoutConstraint activateConstraints:@[
+        [col.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:24],
+        [col.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-24],
+        [col.topAnchor constraintEqualToAnchor:g.topAnchor constant:48],
+        [dot.widthAnchor constraintEqualToConstant:10],
+        [dot.heightAnchor constraintEqualToConstant:10],
+        [btn.heightAnchor constraintGreaterThanOrEqualToConstant:52],
+    ]];
+
+    notify_register_check(ZR_NOTE_CMD, &cmdt);
+    notify_register_check(ZR_NOTE_STATE, &stt);
+    __weak Home *me = self;
+    int tok;
+    notify_register_dispatch(ZR_NOTE_STATE, &tok, dispatch_get_main_queue(), ^(int t) { [me pull]; });
+    tick = [NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t) { [me pull]; }];
+    [self pull];
+}
+
+- (void)flip
+{
+    BOOL on = last & ZR_ST_HOST;
+    notify_set_state(cmdt, on ? ZR_CMD_OFF : ZR_CMD_ON);
+    notify_post(ZR_NOTE_CMD);
+    [UIImpactFeedbackGenerator.new impactOccurred];
+    btn.enabled = NO;
+    until = NSDate.date.timeIntervalSinceReferenceDate + 0.8;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [self pull]; });
+}
+
+- (void)pull
+{
+    uint64_t v = 0;
+    notify_get_state(stt, &v);
+    uint64_t b = v >> 8;
+    if (b != seen || !beat) {
+        seen = b;
+        beat = NSDate.date;
+    }
+    BOOL up = (v & ZR_ST_UP) && -[beat timeIntervalSinceNow] < 6;
+    last = v;
+    NSString *ip = lanip();
+    BOOL host = up && (v & ZR_ST_HOST), live = up && (v & ZR_ST_LIVE), wifi = live && (v & ZR_ST_WIFI);
+
+    int look = host ? 2 : 1;
+    if (look != shape) {
+        shape = look;
+        UIButtonConfiguration *c = host ? UIButtonConfiguration.tintedButtonConfiguration : UIButtonConfiguration.filledButtonConfiguration;
+        c.title = host ? @"Stop hosting" : @"Host";
+        c.cornerStyle = UIButtonConfigurationCornerStyleLarge;
+        btn.configuration = c;
+    }
+    if (NSDate.date.timeIntervalSinceReferenceDate > until) btn.enabled = up && (host || ip);
+    dot.backgroundColor = live ? UIColor.systemGreenColor : host ? UIColor.systemBlueColor : UIColor.tertiaryLabelColor;
+
+    if (!up) {
+        line.text = @"Service not running";
+        addr.text = nil;
+        note.text = @"The Zircon RC service did not answer. Reinstall the package or respring.";
+    } else if (live) {
+        line.text = wifi ? @"A Mac is connected over Wi-Fi" : @"A Mac is connected over USB";
+        addr.text = host ? ip : nil;
+        note.text = wifi ? @"Stop hosting to disconnect it." : host ? @"Hosting is also on." : @"Unplug the cable or quit Zircon RC on the Mac to disconnect. Tap Host to allow Wi-Fi too.";
+    } else if (host) {
+        line.text = @"Hosting";
+        addr.text = ip;
+        note.text = @"On your Mac, open Zircon RC, pick Wireless and press Search. Hosting turns itself off after 30 minutes with no one connected.";
+    } else {
+        line.text = @"Not hosting";
+        addr.text = ip ? nil : @"No Wi-Fi";
+        note.text = ip ? @"Tap Host to let a paired Mac on this Wi-Fi find this iPhone. A Mac pairs once, over USB." : @"Join a Wi-Fi network to host.";
+    }
+    line.accessibilityLabel = [NSString stringWithFormat:@"%@. %@", line.text, addr.text ?: @""];
+}
+
+@end
+
+@interface Del : UIResponder <UIApplicationDelegate>
+@property(nonatomic, strong) UIWindow *window;
+@end
+
+@implementation Del
+- (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)o
+{
+    self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+    self.window.rootViewController = [Home new];
+    [self.window makeKeyAndVisible];
+    return YES;
+}
+@end
+
+int main(int argc, char **argv)
+{
+    @autoreleasepool {
+        return UIApplicationMain(argc, argv, nil, NSStringFromClass(Del.class));
+    }
+}

@@ -8,7 +8,7 @@ import socket
 import struct
 
 SOCKET_PATH = "/var/run/usbmuxd"
-HEADER = struct.Struct("<IIII")  # length (incl. header), version, message type, tag
+HEADER = struct.Struct("<IIII")
 VERSION = 1
 MESSAGE_PLIST = 8
 MAX_REPLY = 1 << 20

@@ -60,7 +60,7 @@ def spin(msg, fn, *a):
 def _try(fn, *a):
     try:
         return ("ok", fn(*a))
-    except Exception as e:  # handed back to the caller's thread
+    except Exception as e:
         return ("err", e)
 
 

@@ -1,7 +1,3 @@
-// zircon-rc-fpstest: how many distinct frames per second can whole-display capture deliver?
-//   zircon-rc-fpstest SECONDS [WIDTH HEIGHT]
-// Captures back to back and hashes a sparse pixel grid; a frame counts as fresh when its hash
-// differs from the previous one. Only meaningful while the screen changes every refresh.
 #include <CoreFoundation/CoreFoundation.h>
 #include <IOSurface/IOSurfaceRef.h>
 #include <mach/mach.h>
