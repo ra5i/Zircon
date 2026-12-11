@@ -8,7 +8,7 @@ Size: 489856
 MD5sum: 97e435691fc3c0be96d6ab22311c686c
 SHA1: cc83c3c1cb100d9bb06a191a653b28cbf1e9c7b1
 SHA256: bfd8620561a7f450f885132a7b86e770a7b91ac5c65994a8073a4d699b2ee588
-Section: Utilities
+Section: Zircon Tweaks
 Homepage: https://github.com/ra5i/Zircon
 Description: Patch unsupported apps for your older iOS device.
 Author: ra5i
@@ -27,7 +27,7 @@ Size: 489348
 MD5sum: ae6c98a7fab987f3b0244f6874ed64df
 SHA1: 49e07eedd70711857564cb8c8093f1a6dfa79bf1
 SHA256: bb73e7c2b4ea723f0d6fb7fa2033a059d41a64e286ff817bd6603e7df0e2ce34
-Section: Utilities
+Section: Zircon Tweaks
 Homepage: https://github.com/ra5i/Zircon
 Description: Patch unsupported apps for your older iOS device.
 Author: ra5i
@@ -46,7 +46,7 @@ Size: 489288
 MD5sum: e55db8f3638256e63a23374c25ddd5dd
 SHA1: 4bc3e011e2f40800b679e68a46b4b1e13b81aefa
 SHA256: 8bc2e04a75df3dbe6e5fd9edf2ce3621a6c9fa4e93bdbf2118341a4fb86a0205
-Section: Utilities
+Section: Zircon Tweaks
 Homepage: https://github.com/ra5i/Zircon
 Description: Patch unsupported apps for your older iOS device.
 Author: ra5i
@@ -65,7 +65,7 @@ Size: 3239996
 MD5sum: d7dac4446c1a62375ce35ed7bb260873
 SHA1: 2c5f69171d419ac10e530176c83272ca791f9506
 SHA256: e49ba3c3b3e978bc52274a07c878b2b31abb6da3c8b4a0edccf2bc6842f3cbdf
-Section: Development
+Section: Zircon Tweaks
 Homepage: https://github.com/ra5i/Zircon
 Description: Frameworks, patch profiles, the universal patching engine and the iOS symbol database Zircon uses to run newer apps on iOS 16 (iOS 16.2 to 18 APIs).
 Author: ra5i
@@ -84,7 +84,7 @@ Size: 3240288
 MD5sum: 0b406c8384581acc1006a5b2cee81ec8
 SHA1: b162e895b4fe99bb57843b337056844ac3b18de8
 SHA256: 978cb514aed733146bd45d655882f8167015d5e2f3c0c46a42b907b1a57c93ef
-Section: Development
+Section: Zircon Tweaks
 Homepage: https://github.com/ra5i/Zircon
 Description: Frameworks, patch profiles, the universal patching engine and the iOS symbol database Zircon uses to run newer apps on iOS 16 (iOS 16.2 to 18 APIs).
 Author: ra5i
@@ -103,7 +103,7 @@ Size: 3240092
 MD5sum: 91f3374cc0b8c41f1fdd83524f1a050f
 SHA1: 77b5471b4fe72457139ff14dea71be1445d6dfa8
 SHA256: 896c0cad1161011d55c8e050d5d55fe51ce63d5d7754df880e88683297c9bb0d
-Section: Development
+Section: Zircon Tweaks
 Homepage: https://github.com/ra5i/Zircon
 Description: Frameworks, patch profiles, the universal patching engine and the iOS symbol database Zircon uses to run newer apps on iOS 16 (iOS 16.2 to 18 APIs).
 Author: ra5i
@@ -121,7 +121,7 @@ Size: 3256
 MD5sum: c04949e83d24b44ba16c4fff6c4507af
 SHA1: 7a59cf929445a7d27726b18a3691512a2fb33e51
 SHA256: 9eea893ef062769b9a255a1799fc389fc23d9271389dc65528bf2c012c16eb9f
-Section: Other Tweaks
+Section: Zircon Tweaks
 Homepage: https://github.com/ra5i/Zircon
 Description: Probe stage: checks the USB link to the Zircon RC Mac tool. No screen view or control yet.
 Author: ra5i
@@ -136,7 +136,7 @@ Size: 3236
 MD5sum: 28c8856ce14ff39aa16e52e4f6aff38c
 SHA1: 269de42a464f90148810bc083b332e50ab57e16b
 SHA256: a8e180938852b51142c3445b6e1ae1ef712fda7cbc001d81c21ac359f06885c2
-Section: Other Tweaks
+Section: Zircon Tweaks
 Homepage: https://github.com/ra5i/Zircon
 Description: Probe stage: checks the USB link to the Zircon RC Mac tool. No screen view or control yet.
 Author: ra5i
@@ -151,7 +151,7 @@ Size: 3232
 MD5sum: 47ba12362c37dd1dfed62a78d62c4172
 SHA1: a53974f00b0a2137d810650bd07a3940756d6e93
 SHA256: 9159dd9f57b57c234621d7e1ebdf1e08d974179b0b24e0cdaa01803e0a9542f8
-Section: Other Tweaks
+Section: Zircon Tweaks
 Homepage: https://github.com/ra5i/Zircon
 Description: Probe stage: checks the USB link to the Zircon RC Mac tool. No screen view or control yet.
 Author: ra5i
@@ -163,11 +163,11 @@ Architecture: iphoneos-arm64e
 Maintainer: ra5i
 Depends: firmware (>= 16.0)
 Filename: debs/com.ra5i.zircon-rc_0.1.0_iphoneos-arm64e.deb
-Size: 64780
-MD5sum: 1557840b0a5ce9108f287e18c2317b85
-SHA1: dd69f6e74895e71c65b6f2bcbb7f3202d5ed9f88
-SHA256: 04ccea2a69559a148926d6ce117a7dab58ed7aff7985462dd8e8bb270a9a7ef6
-Section: Other Tweaks
+Size: 64788
+MD5sum: f9f54578b54fdaf9e426f15c851cbfff
+SHA1: 371af02712317e4ae4f1aa554e9e66930fa9195b
+SHA256: ca2dd386c11053f0116a5e12a805d8b5bcffbbd47ff7b72addedbcc5cd14fbb6
+Section: Zircon Tweaks
 Homepage: https://github.com/ra5i/Zircon
 Description: Mirror and control this iPhone from a paired Mac or Windows PC over USB or Wi-Fi. Open the app and tap Host for Wi-Fi.
 Author: ra5i
