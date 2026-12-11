@@ -5,7 +5,10 @@ import SwiftUI
 struct ZirconRCApp: App {
     @StateObject private var model = Model()
 
-    init() { NSEvent.isMouseCoalescingEnabled = false }
+    init() {
+        NSEvent.isMouseCoalescingEnabled = false
+        if let u = Bundle.main.url(forResource: "Zircon RC", withExtension: "icns"), let i = NSImage(contentsOf: u) { NSApplication.shared.applicationIconImage = i }
+    }
 
     var body: some Scene {
         WindowGroup("Zircon RC") {

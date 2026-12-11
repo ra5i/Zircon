@@ -65,7 +65,7 @@ Architecture: $ARCH
 Description: Mirror and control this iPhone from a paired Mac or Windows PC over USB or Wi-Fi. Open the app and tap Host for Wi-Fi.
 Maintainer: ra5i
 Author: ra5i
-Section: Other Tweaks
+Section: Zircon Tweaks
 Depends: firmware (>= 16.0)
 Homepage: https://github.com/ra5i/Zircon
 C
