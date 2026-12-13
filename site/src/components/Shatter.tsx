@@ -1,75 +1,50 @@
 import { useEffect, useRef } from "react";
-import { ACESFilmicToneMapping, Color, DirectionalLight, ExtrudeGeometry, Group, Mesh, MeshPhysicalMaterial, PerspectiveCamera, PMREMGenerator, Scene, Shape, Vector2, WebGLRenderer } from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import {
+  ACESFilmicToneMapping, BoxGeometry, BufferAttribute, BufferGeometry, Color, DataTexture, FloatType, Mesh, MeshBasicMaterial,
+  MeshPhysicalMaterial, PerspectiveCamera, Plane, PMREMGenerator, Raycaster, RGBAFormat, Scene, Vector2, Vector3, WebGLRenderer,
+} from "three";
 import { calm, gsap, ScrollTrigger } from "../motion";
+import { HIT, N, P, shards, sim } from "./gem";
 
-type P = [number, number];
-const QUADS: P[][] = [
-  [[2.5, 5.5], [13.4, 5.5], [11.65, 12.4], [2.5, 12.4]],
-  [[2.5, 14.4], [11.15, 14.4], [9.6, 20.5], [2.5, 20.5]],
-  [[15.4, 3.5], [21.5, 3.5], [21.5, 9.4], [13.9, 9.4]],
-  [[13.4, 11.4], [21.5, 11.4], [21.5, 18.5], [11.6, 18.5]],
-];
-const HIT: P = [1.2, 0.6];
-const N = 150;
-const DT = 1 / 60;
-const FLOOR = -13.5;
-
-let seed = 7;
-const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-
-function cut(poly: P[], a: P, b: P): P[] {
-  const nx = b[0] - a[0], ny = b[1] - a[1], c = (nx * (a[0] + b[0]) + ny * (a[1] + b[1])) / 2;
-  const out: P[] = [];
-  poly.forEach((p, i) => {
-    const q = poly[(i + 1) % poly.length];
-    const dp = p[0] * nx + p[1] * ny - c, dq = q[0] * nx + q[1] * ny - c;
-    if (dp <= 0) out.push(p);
-    if (dp * dq < 0) {
-      const t = dp / (dp - dq);
-      out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
-    }
-  });
-  return out;
+function studio(gl: WebGLRenderer) {
+  const room = new Scene();
+  room.background = new Color("#424957");
+  const lamp = (color: string, power: number, w: number, h: number, x: number, y: number, z: number) => {
+    const m = new Mesh(new BoxGeometry(w, h, 0.1), new MeshBasicMaterial({ color: new Color(color).multiplyScalar(power) }));
+    m.position.set(x, y, z);
+    m.lookAt(0, 0, 0);
+    room.add(m);
+  };
+  lamp("#ffffff", 5, 9, 1.4, -2, 7, 6);
+  lamp("#ffffff", 3, 1, 9, -8, 0, 3);
+  lamp("#7fb2ff", 4, 2.5, 7, 8, 1, 2);
+  lamp("#ffc59a", 2.5, 7, 1.2, 3, -7, 4);
+  lamp("#c9a6ff", 2, 1.5, 4, 5, 5, 8);
+  lamp("#ffffff", 2.2, 6, 6, -4, -2, 10);
+  lamp("#dfe9ff", 1.6, 4, 8, 6, -1, 10);
+  lamp("#ffffff", 2.5, 12, 3, 0, 2, -9);
+  const pm = new PMREMGenerator(gl);
+  const map = pm.fromScene(room, 0.02).texture;
+  pm.dispose();
+  return map;
 }
 
-function shards(): P[][] {
-  return QUADS.flatMap((raw) => {
-    const q = raw.map(([x, y]): P => [x - 12, 12 - y]);
-    const xs = q.map((p) => p[0]), ys = q.map((p) => p[1]);
-    const x0 = Math.min(...xs), w = Math.max(...xs) - x0, y0 = Math.min(...ys), h = Math.max(...ys) - y0;
-    const cols = 3, rows = 2;
-    const pts: P[] = [];
-    for (let i = 0; i < cols; i++)
-      for (let j = 0; j < rows; j++) pts.push([x0 + ((i + 0.15 + rnd() * 0.7) * w) / cols, y0 + ((j + 0.15 + rnd() * 0.7) * h) / rows]);
-    return pts.map((a) => pts.reduce((poly, b) => (a === b || !poly.length ? poly : cut(poly, a, b)), q)).filter((p) => p.length > 2);
-  });
+const VERT = `
+attribute vec3 aC;
+attribute float aId;
+attribute float aSide;
+attribute float aWait;
+uniform highp sampler2D uPos;
+uniform highp sampler2D uRot;
+uniform float uT;
+uniform float uHover;
+uniform vec2 uPtr;
+varying float vSide;
+mat3 spin(vec3 a) {
+  vec3 s = sin(a), c = cos(a);
+  return mat3(1., 0., 0., 0., c.x, s.x, 0., -s.x, c.x) * mat3(c.y, 0., -s.y, 0., 1., 0., s.y, 0., c.y) * mat3(c.z, s.z, 0., -s.z, c.z, 0., 0., 0., 1.);
 }
-
-function sim(cx: number, cy: number, r: number) {
-  const dx = cx - HIT[0], dy = cy - HIT[1], d = Math.hypot(dx, dy) || 1;
-  const push = 24 / (d + 3);
-  const p = [cx, cy, 0], a = [0, 0, 0];
-  const v = [(dx / d) * push + (rnd() - 0.5) * 1.5, (dy / d) * push * 0.4 + rnd(), push * 0.5 + rnd() * 2];
-  const s = [(rnd() - 0.5) * 4, (rnd() - 0.5) * 4, (rnd() - 0.5) * 3];
-  const wait = Math.round(d * 2.6 + rnd() * 6);
-  const frames = new Float32Array(N * 6);
-  for (let f = 0; f < N; f++) {
-    frames.set([...p, ...a], f * 6);
-    if (f < wait) continue;
-    v[1] -= 30 * DT;
-    for (let k = 0; k < 3; k++) { p[k] += v[k] * DT; a[k] += s[k] * DT; }
-    if (p[1] < FLOOR + r) {
-      p[1] = FLOOR + r;
-      v[1] = Math.abs(v[1]) > 2 ? -v[1] * 0.3 : 0;
-      v[0] *= 0.82; v[2] *= 0.82;
-      for (let k = 0; k < 3; k++) s[k] *= 0.7;
-      a[0] += (Math.round(a[0] / Math.PI) * Math.PI - a[0]) * 0.12;
-      a[1] += (Math.round(a[1] / Math.PI) * Math.PI - a[1]) * 0.12;
-    }
-  }
-  return frames;
-}
+`;
 
 export default function Shatter() {
   const host = useRef<HTMLDivElement>(null);
@@ -83,56 +58,67 @@ export default function Shatter() {
       el.innerHTML = '<img src="./favicon.svg" alt="" style="width:60%;margin:auto;height:100%">';
       return;
     }
-    seed = 7;
     gl.setPixelRatio(Math.min(devicePixelRatio, 2));
     gl.toneMapping = ACESFilmicToneMapping;
     el.appendChild(gl.domElement);
     const scene = new Scene();
-    const pm = new PMREMGenerator(gl);
-    scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
-    pm.dispose();
-    const sun = new DirectionalLight(0xffffff, 1.6);
-    sun.position.set(-8, 12, 14);
-    scene.add(sun);
+    scene.environment = studio(gl);
     const cam = new PerspectiveCamera(28, 1, 1, 300);
-    const dark = matchMedia("(prefers-color-scheme: dark)");
-    const mat = new MeshPhysicalMaterial({ roughness: 0.3, metalness: 0.2, clearcoat: 0.7, clearcoatRoughness: 0.2 });
-    const paint = () => mat.color.copy(new Color(dark.matches ? "#e6e6e2" : "#1b1c20"));
-    paint();
-    const obj = new Group();
-    scene.add(obj);
 
-    const bits = shards().map((poly) => {
-      const cx = poly.reduce((n, p) => n + p[0], 0) / poly.length;
-      const cy = poly.reduce((n, p) => n + p[1], 0) / poly.length;
-      const geo = new ExtrudeGeometry(new Shape(poly.map(([x, y]) => new Vector2(x - cx, y - cy))), { depth: 1.4, bevelEnabled: false });
-      geo.translate(0, 0, -0.7);
-      const mesh = new Mesh(geo, mat);
-      const r = Math.sqrt(Math.max(...poly.map(([x, y]) => (x - cx) ** 2 + (y - cy) ** 2))) * 0.5;
-      obj.add(mesh);
-      return { mesh, geo, frames: sim(cx, cy, r) };
+    const list = shards();
+    const count = list.reduce((n, s) => n + s.side.length, 0);
+    const position = new Float32Array(count * 3), centre = new Float32Array(count * 3);
+    const id = new Float32Array(count), side = new Float32Array(count), wait = new Float32Array(count);
+    let o = 0;
+    list.forEach((s, i) => {
+      position.set(s.pos, o * 3);
+      s.side.forEach((v, k) => { centre.set(s.c, (o + k) * 3); id[o + k] = i; side[o + k] = v; });
+      o += s.side.length;
     });
+    const geo = new BufferGeometry();
+    geo.setAttribute("position", new BufferAttribute(position, 3));
+    geo.setAttribute("aC", new BufferAttribute(centre, 3));
+    geo.setAttribute("aId", new BufferAttribute(id, 1));
+    geo.setAttribute("aSide", new BufferAttribute(side, 1));
+    geo.setAttribute("aWait", new BufferAttribute(wait, 1));
+    geo.computeVertexNormals();
 
-    const auto = { t: 0 }, scroll = { t: 0 }, look = { x: 0, y: 0 };
-    let last = -1, dirty = true;
-    const draw = () => {
-      const t = Math.min(1, Math.max(auto.t, scroll.t));
-      const ry = -0.32 + look.x, rx = 0.14 + look.y;
-      if (!dirty && t === last && Math.abs(obj.rotation.y - ry) < 0.001 && Math.abs(obj.rotation.x - rx) < 0.001) return;
-      dirty = false;
-      last = t;
-      obj.rotation.y += (ry - obj.rotation.y) * 0.08;
-      obj.rotation.x += (rx - obj.rotation.x) * 0.08;
-      const at = t * (N - 1), i = Math.floor(at), j = Math.min(N - 1, i + 1), k = at - i;
-      const gap = Math.min(1, t * 14);
-      bits.forEach(({ mesh, frames }) => {
-        const v = (n: number) => frames[i * 6 + n] * (1 - k) + frames[j * 6 + n] * k;
-        mesh.position.set(v(0), v(1), v(2));
-        mesh.rotation.set(v(3), v(4), v(5));
-        mesh.scale.set(1 - 0.05 * gap, 1 - 0.05 * gap, 1);
-      });
-      gl.render(scene, cam);
+    const pos = new Float32Array(N * list.length * 4), rot = new Float32Array(N * list.length * 4);
+    const uPos = new DataTexture(pos, N, list.length, RGBAFormat, FloatType);
+    const uRot = new DataTexture(rot, N, list.length, RGBAFormat, FloatType);
+    const waits = new Float32Array(list.length);
+    const strike = (hit: P) => {
+      sim(list, hit, pos, rot, waits);
+      for (let i = 0; i < count; i++) wait[i] = waits[id[i]];
+      geo.attributes.aWait.needsUpdate = uPos.needsUpdate = uRot.needsUpdate = true;
     };
+    strike(HIT);
+
+    const u = { uPos: { value: uPos }, uRot: { value: uRot }, uT: { value: 0 }, uHover: { value: 0 }, uPtr: { value: new Vector2() } };
+    const mat = new MeshPhysicalMaterial({ metalness: 0.92, roughness: 0.14, iridescence: 0.55, iridescenceIOR: 1.7, iridescenceThicknessRange: [180, 620], clearcoat: 1, clearcoatRoughness: 0.06, flatShading: true });
+    mat.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, u);
+      sh.vertexShader = VERT + sh.vertexShader.replace("#include <begin_vertex>", `
+        float f = uT * ${N - 1}.0;
+        int i = int(floor(f)), j = min(i + 1, ${N - 1}), row = int(aId + 0.5);
+        float k = fract(f);
+        vec3 off = mix(texelFetch(uPos, ivec2(i, row), 0).xyz, texelFetch(uPos, ivec2(j, row), 0).xyz, k);
+        vec3 ang = mix(texelFetch(uRot, ivec2(i, row), 0).xyz, texelFetch(uRot, ivec2(j, row), 0).xyz, k);
+        float crack = smoothstep(aWait - 9.0, aWait, f) * step(0.5, f);
+        float near = uHover * exp(-dot(aC.xy - uPtr, aC.xy - uPtr) / 5.0) * (1.0 - smoothstep(0.0, 4.0, f));
+        vec3 transformed = spin(ang) * ((position - aC) * (1.0 - 0.09 * crack - 0.1 * near)) + aC + off + vec3(0.0, 0.0, near * 1.3);
+        vSide = aSide;
+      `);
+      sh.fragmentShader = "varying float vSide;\n" + sh.fragmentShader
+        .replace("#include <color_fragment>", "#include <color_fragment>\n diffuseColor.rgb *= mix(1.0, 0.78, vSide);")
+        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.38, vSide);");
+    };
+    const dark = matchMedia("(prefers-color-scheme: dark)");
+    const paint = () => { mat.color.set(dark.matches ? "#dfe6f2" : "#aab6d0"); mat.envMapIntensity = dark.matches ? 1 : 1.5; gl.toneMappingExposure = dark.matches ? 1.15 : 1.1; };
+    paint();
+    const mesh = new Mesh(geo, mat);
+    mesh.frustumCulled = false;
+    scene.add(mesh);
 
     const size = () => {
       const { width: w, height: h } = el.getBoundingClientRect();
@@ -140,58 +126,91 @@ export default function Shatter() {
       gl.setSize(w, h, false);
       gl.domElement.style.cssText = "width:100%;height:100%;display:block";
       cam.aspect = w / h;
-      const tall = Math.max(34, 33 / cam.aspect);
+      const tall = Math.max(32, 31 / cam.aspect);
       cam.position.set(0, -3, tall / (2 * Math.tan((14 * Math.PI) / 180)));
       cam.updateProjectionMatrix();
-      dirty = true;
     };
     const ro = new ResizeObserver(size);
     ro.observe(el);
     size();
 
+    const auto = { t: 0 }, scroll = { t: 0 }, hover = { v: 0 }, look = { x: 0, y: 0 };
+    const draw = (time: number) => {
+      u.uT.value = Math.min(1, Math.max(auto.t, scroll.t));
+      u.uHover.value = hover.v;
+      const sway = calm ? 0 : Math.sin(time * 0.45) * 0.09;
+      mesh.rotation.y += (-0.3 + sway + look.x - mesh.rotation.y) * 0.06;
+      mesh.rotation.x += (0.12 + look.y - mesh.rotation.x) * 0.06;
+      gl.render(scene, cam);
+    };
+
     let tl: gsap.core.Timeline | undefined;
     const smash = () => {
       tl?.kill();
       tl = gsap.timeline()
-        .to(auto, { t: 0.035, duration: 0.5, ease: "power2.in" })
-        .to(obj.position, { x: 0.25, duration: 0.04, repeat: 7, yoyo: true }, "<0.2")
-        .to(auto, { t: 1, duration: 2.4, ease: "none" })
-        .to(auto, { t: 0, duration: 1.5, ease: "expo.inOut" }, "+=0.9");
+        .to(auto, { t: 0.04, duration: 0.45, ease: "power3.in" })
+        .to(mesh.position, { x: 0.22, duration: 0.035, repeat: 7, yoyo: true }, "<0.15")
+        .to(auto, { t: 1, duration: (N / 60) * 0.95, ease: "none" })
+        .to(auto, { t: 0, duration: 1.7, ease: "expo.inOut" }, "+=1.1");
     };
+
+    const ray = new Raycaster(), ndc = new Vector2(), at = new Vector3(), face = new Plane(new Vector3(0, 0, 1), -1);
+    const point = (e: { clientX: number; clientY: number }): P | null => {
+      const r = gl.domElement.getBoundingClientRect();
+      ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2);
+      ray.setFromCamera(ndc, cam);
+      return ray.ray.intersectPlane(face, at) ? [at.x, at.y] : null;
+    };
+    const move = (e: PointerEvent) => {
+      if (calm) return;
+      if (e.pointerType === "mouse") {
+        look.x = (e.clientX / innerWidth - 0.5) * 0.45;
+        look.y = (e.clientY / innerHeight - 0.5) * 0.28;
+      }
+      const p = point(e);
+      if (!p) return;
+      const on = Math.abs(p[0]) < 11 && Math.abs(p[1]) < 10;
+      u.uPtr.value.set(p[0], p[1]);
+      gsap.to(hover, { v: on ? 1 : 0, duration: 0.3, overwrite: true });
+    };
+    const leave = () => gsap.to(hover, { v: 0, duration: 0.4, overwrite: true });
+    const tap = (e: MouseEvent) => {
+      if (calm || auto.t > 0.02 || scroll.t > 0.02) return;
+      const p = point(e);
+      strike(p ? [Math.max(-9, Math.min(9, p[0])), Math.max(-8, Math.min(8, p[1]))] : HIT);
+      smash();
+    };
+    addEventListener("pointermove", move, { passive: true });
+    el.addEventListener("pointerleave", leave);
+    el.addEventListener("click", tap);
+    dark.addEventListener("change", paint);
+
     let st: ScrollTrigger | undefined;
-    let wait: gsap.core.Tween | undefined;
+    let first: gsap.core.Tween | undefined;
     if (!calm) {
-      wait = gsap.delayedCall(1, smash);
+      first = gsap.delayedCall(1.6, smash);
       st = ScrollTrigger.create({
         trigger: el.closest("section")!,
         start: "top top",
-        end: "bottom 25%",
+        end: "bottom 20%",
         onUpdate: (s) => gsap.to(scroll, { t: s.progress, duration: 0.6, ease: "power2.out", overwrite: true }),
       });
     }
-    const move = (e: globalThis.PointerEvent) => {
-      if (calm || e.pointerType !== "mouse") return;
-      look.x = (e.clientX / innerWidth - 0.5) * 0.5;
-      look.y = (e.clientY / innerHeight - 0.5) * 0.3;
-    };
-    const tap = () => !calm && smash();
-    addEventListener("pointermove", move);
-    el.addEventListener("click", tap);
-    dark.addEventListener("change", () => { paint(); dirty = true; });
 
     let seen = true;
-    const io = new IntersectionObserver(([x]) => { seen = x.isIntersecting; dirty = true; });
+    const io = new IntersectionObserver(([x]) => { seen = x.isIntersecting; });
     io.observe(el);
-    const tick = () => { if (seen) draw(); };
+    const tick = (time: number) => { if (seen) draw(time); };
     gsap.ticker.add(tick);
 
     return () => {
       gsap.ticker.remove(tick);
-      tl?.kill(); wait?.kill(); st?.kill(); ro.disconnect(); io.disconnect();
+      tl?.kill(); first?.kill(); st?.kill(); ro.disconnect(); io.disconnect();
       removeEventListener("pointermove", move);
+      el.removeEventListener("pointerleave", leave);
       el.removeEventListener("click", tap);
-      bits.forEach((b) => b.geo.dispose());
-      mat.dispose();
+      dark.removeEventListener("change", paint);
+      geo.dispose(); mat.dispose(); uPos.dispose(); uRot.dispose(); scene.environment?.dispose();
       gl.dispose();
       gl.domElement.remove();
     };

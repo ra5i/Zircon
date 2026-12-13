@@ -4,7 +4,6 @@ import { Hero } from "./components/Hero";
 import { Nav } from "./components/Nav";
 import { Packages } from "./components/Packages";
 import { Walk } from "./components/Walk";
-import { Get } from "./components/Get";
 import { calm, gsap, ScrollTrigger } from "./motion";
 
 export function App({ src }: { src: string }) {
@@ -27,11 +26,7 @@ export function App({ src }: { src: string }) {
         <Packages />
       </main>
       <footer className="mx-auto max-w-6xl px-5 pb-10">
-        <div className="rounded-3xl border border-fg/10 bg-card p-6 md:p-10">
-          <h2 className="mb-5 text-2xl font-medium tracking-tight md:text-4xl">Add the source</h2>
-          <Get src={src} />
-        </div>
-        <div className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-sm text-dim">
+        <div className="flex flex-wrap gap-x-5 gap-y-2 border-t border-fg/10 pt-6 text-sm text-dim">
           <a className="hover:text-fg" href="https://github.com/ra5i/Zircon/releases">Releases</a>
           <a className="hover:text-fg" href="https://github.com/ra5i/Zircon/issues/new">Report a problem</a>
           <a className="hover:text-fg" href="https://github.com/ra5i/Zircon">Source code</a>

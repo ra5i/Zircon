@@ -8,13 +8,13 @@ const GROUPS: { h: string; list: Pkg[] }[] = [
   {
     h: "Zircon Tweaks",
     list: [
-      { n: "Zircon", v: "0.0.1", d: "Patches a decrypted app so it opens on an older iOS", i: "zircon", span: "md:col-span-4", to: rel + "v0.0.1" },
-      { n: "Zircon Libraries", v: "0.0.5", d: "The newer iOS calls that patched apps need", i: "zircon", span: "md:col-span-2" },
-      { n: "Zircon RC", v: "0.1.1", d: "See and control your iPhone from a Mac or a Windows PC", i: "rc", span: "md:col-span-3", to: rel + "zircon-rc-v0.1.1" },
-      { n: "Zircon MCP", v: "0.0.2", d: "Lets a paired Mac read the screen and system state while you build tweaks", i: "mcp", span: "md:col-span-3", to: rel + "zircon-ai-v0.0.1" },
+      { n: "Zircon", v: "0.0.1", d: "Run newer apps on older iOS", i: "zircon", span: "md:col-span-4", to: rel + "v0.0.1" },
+      { n: "Zircon Libraries", v: "0.0.5", d: "What patched apps need", i: "zircon", span: "md:col-span-2" },
+      { n: "Zircon RC", v: "0.1.1", d: "Control your iPhone from a computer", i: "rc", span: "md:col-span-3", to: rel + "zircon-rc-v0.1.1" },
+      { n: "Zircon MCP", v: "0.0.2", d: "Let your Mac inspect your iPhone", i: "mcp", span: "md:col-span-3", to: rel + "zircon-ai-v0.0.1" },
     ],
   },
-  { h: "Other Tweaks", list: [{ n: "Rapid Shots", v: "1.0", d: "Every press of the screenshot buttons takes a screenshot", i: "shots", span: "md:col-span-6", to: rel + "rapid-shots-v1.0" }] },
+  { h: "Other Tweaks", list: [{ n: "Rapid Shots", v: "1.0", d: "Screenshots with no wait", i: "shots", span: "md:col-span-6", to: rel + "rapid-shots-v1.0" }] },
 ];
 
 const spot = (e: PointerEvent<HTMLElement>) => {

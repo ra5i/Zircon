@@ -19,3 +19,4 @@
   }
   .btn { @apply inline-flex h-12 items-center justify-center rounded-2xl px-6 text-[15px] font-medium transition-[transform,opacity] duration-150 active:scale-[0.97]; }
 }
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
