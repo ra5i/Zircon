@@ -19,7 +19,8 @@ static NSString *const dom = @"com.ra5i.zai";
 
 static char mb[1100];
 static char base[1100];
-static BOOL inapp, ended;
+static BOOL inapp;
+static __thread int deep;
 
 static NSDictionary *conf(void)
 {
@@ -46,13 +47,25 @@ static BOOL on_(void)
     if (inapp) {
         char m[1200];
         snprintf(m, sizeof m, "%s.on", mb);
-        return !ended && access(m, F_OK) == 0;
+        return access(m, F_OK) == 0;
     }
     CFPreferencesAppSynchronize((__bridge CFStringRef)dom);
     id v = CFBridgingRelease(CFPreferencesCopyAppValue(CFSTR("on"), (__bridge CFStringRef)dom));
     if (!v) v = CFBridgingRelease(CFPreferencesCopyValue(CFSTR("on"), (__bridge CFStringRef)dom, kCFPreferencesCurrentUser, kCFPreferencesAnyHost));
     if (!v) v = [[[NSUserDefaults alloc] initWithSuiteName:dom] objectForKey:@"on"];
     return [v boolValue];
+}
+
+static NSString *str(NSDictionary *q, NSString *k)
+{
+    id v = q[k];
+    return [v isKindOfClass:[NSString class]] ? v : @"";
+}
+
+static int num(NSDictionary *q, NSString *k)
+{
+    id v = q[k];
+    return [v isKindOfClass:[NSNumber class]] || [v isKindOfClass:[NSString class]] ? [v intValue] : 0;
 }
 
 static id call(id o, const char *s)
@@ -84,7 +97,9 @@ static id onmain(id (^b)(void))
 
 static NSString *cut(NSString *t, NSUInteger n)
 {
-    return t.length > n ? [t substringToIndex:n] : t;
+    if ([t isKindOfClass:[NSAttributedString class]]) t = ((NSAttributedString *)t).string;
+    if (![t isKindOfClass:[NSString class]]) return @"";
+    return t.length > n ? [t substringToIndex:[t rangeOfComposedCharacterSequenceAtIndex:n].location] : t;
 }
 
 static NSDictionary *dumpv(UIView *v, int d, int *n, int maxd)
@@ -101,13 +116,14 @@ static NSDictionary *dumpv(UIView *v, int d, int *n, int maxd)
     else if ([v isKindOfClass:[UITextField class]]) t = ((UITextField *)v).secureTextEntry ? @"[secure]" : ((UITextField *)v).text;
     else if ([v isKindOfClass:[UITextView class]]) t = ((UITextView *)v).secureTextEntry ? @"[secure]" : ((UITextView *)v).text;
     if (t.length) o[@"text"] = cut(t, 200);
-    NSString *al = v.accessibilityLabel;
-    if (al.length) o[@"label"] = cut(al, 120);
-    NSString *ai = v.accessibilityIdentifier;
-    if (ai.length) o[@"id"] = cut(ai, 120);
+    NSString *al = cut(v.accessibilityLabel, 120);
+    if (al.length) o[@"label"] = al;
+    NSString *ai = cut(v.accessibilityIdentifier, 120);
+    if (ai.length) o[@"id"] = ai;
     id r = v.nextResponder;
     if ([r isKindOfClass:[UIViewController class]]) o[@"vc"] = NSStringFromClass([r class]);
-    if (d < maxd && v.subviews.count) {
+    BOOL secure = ([v isKindOfClass:[UITextField class]] || [v isKindOfClass:[UITextView class]]) && [(id<UITextInputTraits>)v isSecureTextEntry];
+    if (!secure && d < maxd && v.subviews.count) {
         NSMutableArray *k = [NSMutableArray array];
         for (UIView *s in v.subviews) {
             NSDictionary *x = dumpv(s, d + 1, n, maxd);
@@ -120,7 +136,7 @@ static NSDictionary *dumpv(UIView *v, int d, int *n, int maxd)
 
 static NSDictionary *tree(NSDictionary *q)
 {
-    int maxd = [q[@"depth"] intValue] ?: 30;
+    int maxd = MIN(MAX(num(q, @"depth") ?: 30, 1), 60);
     return onmain(^id {
         NSMutableArray *ws = [NSMutableArray array];
         NSMutableArray *all = [NSMutableArray array];
@@ -178,7 +194,7 @@ static NSArray *meths(Class c)
 
 static NSDictionary *klass(NSDictionary *q)
 {
-    NSString *nm = q[@"name"], *fd = q[@"find"];
+    NSString *nm = str(q, @"name"), *fd = str(q, @"find");
     if (nm.length) {
         Class c = NSClassFromString(nm);
         if (!c) return @{@"err": @"no such class"};
@@ -187,8 +203,8 @@ static NSDictionary *klass(NSDictionary *q)
         return @{@"class": nm, @"super": chain, @"instance": meths(c), @"classm": meths(object_getClass(c))};
     }
     if (!fd.length) return @{@"err": @"give name or find"};
-    NSString *pre = q[@"prefix"] ?: (inapp ? @"" : @"SB");
-    BOOL sel = [q[@"in"] isEqual:@"sel"];
+    NSString *pre = q[@"prefix"] ? str(q, @"prefix") : (inapp ? @"" : @"SB");
+    BOOL sel = [str(q, @"in") isEqual:@"sel"];
     NSMutableArray *hit = [NSMutableArray array];
     unsigned n = 0;
     Class *cs = objc_copyClassList(&n);
@@ -199,8 +215,10 @@ static NSDictionary *klass(NSDictionary *q)
             if (strcasestr(cn, fd.UTF8String)) [hit addObject:@(cn)];
             continue;
         }
-        for (NSString *m in meths(cs[i]))
-            if ([m rangeOfString:fd options:NSCaseInsensitiveSearch].location != NSNotFound && hit.count < 200) [hit addObject:[NSString stringWithFormat:@"%s %@", cn, m]];
+        @autoreleasepool {
+            for (NSString *m in meths(cs[i]))
+                if ([m rangeOfString:fd options:NSCaseInsensitiveSearch].location != NSNotFound && hit.count < 200) [hit addObject:[NSString stringWithFormat:@"%s %@", cn, m]];
+        }
     }
     free(cs);
     return @{@"hits": hit, @"capped": @(hit.count >= 200)};
@@ -210,13 +228,14 @@ static NSDictionary *klass(NSDictionary *q)
 
 static NSDictionary *crashes(NSDictionary *q)
 {
-    NSString *nm = q[@"name"];
+    NSString *nm = str(q, @"name");
     if (nm.length) {
         if ([nm containsString:@"/"] || [nm hasPrefix:@"."]) return @{@"err": @"bad name"};
         NSData *d = [NSData dataWithContentsOfFile:[@CRASH "/" stringByAppendingString:nm]];
         if (!d) return @{@"err": @"cannot read"};
         if (d.length > 300000) d = [d subdataWithRange:NSMakeRange(0, 300000)];
-        return @{@"name": nm, @"text": [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] ?: @"(not text)"};
+        NSString *tx = [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] ?: [[NSString alloc] initWithData:d encoding:NSISOLatin1StringEncoding];
+        return @{@"name": nm, @"text": tx ?: @""};
     }
     NSMutableArray *l = [NSMutableArray array];
     DIR *dp = opendir(CRASH);
@@ -238,13 +257,16 @@ static NSDictionary *crashes(NSDictionary *q)
 
 static NSMutableArray *calls;
 static NSMutableDictionary *hooks;
-static NSLock *lk;
+static NSRecursiveLock *lk;
 
 static void unhook(NSString *key)
 {
     [lk lock];
     NSArray *h = hooks[key];
-    if (h) method_setImplementation((Method)[h[0] pointerValue], (IMP)[h[1] pointerValue]);
+    if (h) {
+        method_setImplementation((Method)[h[0] pointerValue], (IMP)[h[1] pointerValue]);
+        ((NSMutableData *)h[2]).length = 0;
+    }
     [hooks removeObjectForKey:key];
     [lk unlock];
 }
@@ -258,7 +280,8 @@ static BOOL plain(const char *t)
 static NSString *seen(const char *t, uintptr_t v)
 {
     while (*t && strchr("rnNoORV", *t)) t++;
-    if (*t == '@') return v ? NSStringFromClass([(__bridge id)(void *)v class]) : @"nil";
+    if (*t == '#') return v ? NSStringFromClass((__bridge Class)(void *)v) : @"nil";
+    if (*t == '@') return v ? NSStringFromClass(object_getClass((__bridge __unsafe_unretained id)(void *)v)) : @"nil";
     if (*t == ':') return v ? @(sel_getName((SEL)v)) : @"nil";
     if (*t == 'B' || *t == 'c') return [NSString stringWithFormat:@"%d", (int)(signed char)v];
     if (strchr("iIsSC", *t)) return [NSString stringWithFormat:@"%d", (int)v];
@@ -270,14 +293,14 @@ typedef uintptr_t (*Fn)(void *, SEL, uintptr_t, uintptr_t, uintptr_t, uintptr_t,
 
 static NSDictionary *trace(NSDictionary *q)
 {
-    NSString *cn = q[@"class"], *sn = q[@"sel"];
+    NSString *cn = str(q, @"class"), *sn = str(q, @"sel");
     Class c = cn.length ? NSClassFromString(cn) : nil;
     if (!c || !sn.length) return @{@"err": @"give a class and a selector that exist"};
-    if ([q[@"static"] boolValue]) c = object_getClass(c);
+    if (num(q, @"static")) c = object_getClass(c);
     SEL sel = NSSelectorFromString(sn);
     Method m = class_getInstanceMethod(c, sel);
     if (!m) return @{@"err": @"no such method"};
-    if ([@[@"retain", @"release", @"autorelease", @"dealloc", @"class", @"alloc", @"init"] containsObject:sn] || [sn hasPrefix:@"init"] || [sn hasPrefix:@"new"] || [sn hasPrefix:@"copy"])
+    if ([@[@"retain", @"release", @"autorelease", @"dealloc", @"retainCount", @"_tryRetain", @"_isDeallocating", @"retainWeakReference", @"allowsWeakReference", @".cxx_destruct", @"class", @"alloc", @"init"] containsObject:sn] || [sn hasPrefix:@"init"] || [sn hasPrefix:@"new"] || [sn hasPrefix:@"copy"])
         return @{@"err": @"this method cannot be traced safely"};
     unsigned n = method_getNumberOfArguments(m);
     NSMutableArray *types = [NSMutableArray array];
@@ -296,9 +319,9 @@ static NSDictionary *trace(NSDictionary *q)
     class_addMethod(c, sel, method_getImplementation(m), method_getTypeEncoding(m));
     m = class_getInstanceMethod(c, sel);
     IMP orig = method_getImplementation(m);
+    NSMutableData *live = [NSMutableData dataWithLength:1];
     IMP mine = imp_implementationWithBlock(^uintptr_t(void *me, uintptr_t a, uintptr_t b, uintptr_t c2, uintptr_t d, uintptr_t e, uintptr_t f) {
-        static __thread int deep;
-        if (!deep) {
+        if (!deep && live.length) {
             deep = 1;
             uintptr_t v[6] = {a, b, c2, d, e, f};
             NSMutableArray *args = [NSMutableArray array];
@@ -313,19 +336,19 @@ static NSDictionary *trace(NSDictionary *q)
     });
     [lk lock];
     method_setImplementation(m, mine);
-    hooks[key] = @[[NSValue valueWithPointer:m], [NSValue valueWithPointer:(void *)orig]];
+    hooks[key] = @[[NSValue valueWithPointer:m], [NSValue valueWithPointer:(void *)orig], live];
     [lk unlock];
-    int secs = [q[@"seconds"] intValue] ?: 60;
+    int secs = num(q, @"seconds") ?: 60;
     secs = MIN(MAX(secs, 1), 300);
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, secs * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ unhook(key); });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, secs * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ if (live.length) unhook(key); });
     return @{@"tracing": key, @"seconds": @(secs)};
 }
 
 static NSDictionary *traced(NSDictionary *q)
 {
-    if ([q[@"stop"] boolValue])
-        for (NSString *k in [hooks.allKeys copy]) unhook(k);
     [lk lock];
+    if (num(q, @"stop"))
+        for (NSString *k in [hooks.allKeys copy]) unhook(k);
     NSDictionary *r = @{@"calls": [calls copy], @"active": [hooks.allKeys copy]};
     [calls removeAllObjects];
     [lk unlock];
@@ -352,7 +375,7 @@ static NSDictionary *relay(NSString *app, NSDictionary *q)
     unlink(rs.UTF8String);
     if (![[NSJSONSerialization dataWithJSONObject:w options:0 error:nil] writeToFile:rq atomically:YES]) return @{@"err": @"cannot reach that app"};
     chmod(rq.UTF8String, 0666);
-    for (int i = 0; i < 300; i++) {
+    for (CFTimeInterval end = CACurrentMediaTime() + 5; CACurrentMediaTime() < end;) {
         usleep(20000);
         NSData *d = [NSData dataWithContentsOfFile:rs];
         if (!d.length) continue;
@@ -383,7 +406,6 @@ static NSTimer *pilltm;
 @implementation ZPT
 + (void)end
 {
-    ended = YES;
     CFPreferencesSetAppValue(CFSTR("on"), kCFBooleanFalse, (__bridge CFStringRef)dom);
     CFPreferencesAppSynchronize((__bridge CFStringRef)dom);
     pill.hidden = YES;
@@ -413,7 +435,7 @@ static void showpill(void)
             bt.frame = CGRectMake((b.size.width - 150) / 2, 50, 150, 26);
             bt.backgroundColor = [UIColor colorWithWhite:0.07 alpha:0.92];
             bt.layer.cornerRadius = 13;
-            [bt setTitle:@"AI connected. Tap to end" forState:UIControlStateNormal];
+            [bt setTitle:@"MCP connected. Tap to end" forState:UIControlStateNormal];
             [bt setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
             bt.titleLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightMedium];
             [bt addTarget:[ZPT class] action:@selector(end) forControlEvents:UIControlEventTouchUpInside];
@@ -428,9 +450,9 @@ static void showpill(void)
 static NSDictionary *handle(NSDictionary *q)
 {
     if (!on_()) return @{@"err": @"off. Turn on Zircon MCP in Settings on the iPhone"};
-    showpill();
-    NSString *op = q[@"op"], *app = q[@"app"];
-    if (!inapp && [app isKindOfClass:[NSString class]] && app.length) return relay(app, q);
+    if (!inapp) showpill();
+    NSString *op = str(q, @"op"), *app = str(q, @"app");
+    if (!inapp && app.length) return relay(app, q);
     if ([op isEqual:@"apps"]) return @{@"allowed": allowed()};
     if ([op isEqual:@"trace"]) return trace(q);
     if ([op isEqual:@"calls"]) return traced(q);
@@ -451,12 +473,20 @@ static void serve(void)
     unlink(rq);
     if (!in.length || in.length > 65536) return;
     id q = [NSJSONSerialization JSONObjectWithData:in options:0 error:nil];
-    NSMutableDictionary *r = [([q isKindOfClass:[NSDictionary class]] ? handle(q) : @{@"err": @"bad request"}) mutableCopy];
+    NSDictionary *h = @{@"err": @"bad request"};
+    deep = 1;
+    @try {
+        if ([q isKindOfClass:[NSDictionary class]]) h = handle(q);
+    } @catch (NSException *e) {
+        h = @{@"err": [NSString stringWithFormat:@"%@: %@", e.name, e.reason]};
+    }
+    NSMutableDictionary *r = [h mutableCopy];
     if ([q isKindOfClass:[NSDictionary class]] && q[@"id"]) r[@"id"] = q[@"id"];
     NSData *o = [NSJSONSerialization dataWithJSONObject:r options:0 error:nil] ?: [@"{\"err\":\"not json\"}" dataUsingEncoding:NSUTF8StringEncoding];
     [o writeToFile:@(tp) atomically:NO];
     chmod(tp, 0666);
     rename(tp, rs);
+    deep = 0;
 }
 
 __attribute__((constructor)) static void go(void)
@@ -480,7 +510,7 @@ __attribute__((constructor)) static void go(void)
         snprintf(mb, sizeof mb, "%s/var/mobile/Library/Preferences/com.ra5i.zai", strstr(base, ".jbroot-") ? base : "");
     calls = [NSMutableArray array];
     hooks = [NSMutableDictionary dictionary];
-    lk = [NSLock new];
+    lk = [NSRecursiveLock new];
     dispatch_source_t tm = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0));
     dispatch_source_set_timer(tm, DISPATCH_TIME_NOW, 300 * NSEC_PER_MSEC, 100 * NSEC_PER_MSEC);
     dispatch_source_set_event_handler(tm, ^{

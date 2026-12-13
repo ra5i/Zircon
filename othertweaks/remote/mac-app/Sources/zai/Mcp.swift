@@ -26,8 +26,17 @@ private let tools: [[String: Any]] = [
 private let ops = ["screen_tree": "tree", "system_state": "sys", "allowed_apps": "apps", "class_info": "class",
                    "find_in_runtime": "class", "trace_method": "trace", "read_calls": "calls", "crash_reports": "crashes"]
 
+private let cap = 80_000
+
+private func clip(_ s: String) -> String {
+    s.count <= cap ? s : String(s.prefix(cap)) + "\n[cut: the answer is too long. Use a smaller depth, a longer search text or a class prefix]"
+}
+
 func serve(host: String?) {
+    var idle: DispatchWorkItem?
+    defer { hang() }
     while let line = readLine() {
+        idle?.cancel()
         guard let m = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any],
               let method = m["method"] as? String, let id = m["id"] else { continue }
         let p = m["params"] as? [String: Any] ?? [:]
@@ -48,7 +57,7 @@ func serve(host: String?) {
                 q["id"] = 1
                 do {
                     let d = try ask(q, host: host)
-                    reply = String(decoding: d, as: UTF8.self)
+                    reply = clip(String(decoding: d, as: UTF8.self))
                     bad = ((try? JSONSerialization.jsonObject(with: d)) as? [String: Any])?["err"] != nil
                 } catch let e as Fail { reply = e.msg } catch { reply = error.localizedDescription }
             } else {
@@ -60,5 +69,8 @@ func serve(host: String?) {
         if let d = try? JSONSerialization.data(withJSONObject: out) {
             FileHandle.standardOutput.write(d + Data("\n".utf8))
         }
+        let w = DispatchWorkItem { hang() }
+        idle = w
+        DispatchQueue.global().asyncAfter(deadline: .now() + 30, execute: w)
     }
 }
