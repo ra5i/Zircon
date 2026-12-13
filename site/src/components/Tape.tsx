@@ -1,4 +1,4 @@
-const WORDS = ["New bundle ID", "New app icon", "Open from AirDrop", "Rootless", "Rootful", "roothide", "Sileo", "Zebra"];
+const WORDS = ["Select", "Patch", "Install", "Rootless", "Rootful", "roothide"];
 
 export function Tape() {
   const run = (hide: boolean) => (

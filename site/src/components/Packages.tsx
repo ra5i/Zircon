@@ -10,11 +10,13 @@ const spot = (e: PointerEvent<HTMLElement>) => {
   e.currentTarget.style.setProperty("--y", `${e.clientY - r.top}px`);
 };
 
+const ICONS = ["zircon", "rc", "mcp", "shots"];
+
 const LIST: Pkg[] = [
-  { tab: "Zircon", n: "Zircon", v: "0.0.2", d: "Run newer apps on older iOS", i: "zircon", to: rel + "v0.0.2", cta: "Download", has: ["Change the bundle ID", "Change the app icon", "Open IPAs from AirDrop"] },
+  { tab: "Zircon", n: "Zircon", v: "0.0.2", d: "Run newer apps on older iOS", i: "zircon", to: rel + "v0.0.2", cta: "Download", has: ["Select an app", "Patch it on the iPhone", "Install the copy"] },
   { tab: "Libraries", n: "Zircon Libraries", v: "0.0.5", d: "What patched apps need", i: "zircon", to: rel + "v0.0.2", cta: "Download", has: ["Missing system frameworks", "App profiles", "Updates on its own"] },
   { tab: "RC", n: "Zircon RC", v: "0.1.1", d: "Control your iPhone from a computer", i: "rc", to: rel + "zircon-rc-v0.1.1", cta: "Download", has: ["Screen on your Mac or PC", "Mouse and keyboard", "USB or Wi-Fi"] },
-  { tab: "MCP", n: "Zircon MCP", v: "0.0.2", d: "Let your Mac inspect your iPhone", i: "mcp", to: rel + "zircon-ai-v0.0.1", cta: "Download", has: ["Read the screen", "Logs and crashes", "Off until you allow it"] },
+  { tab: "MCP", n: "Zircon MCP", v: "0.0.3", d: "Let your Mac inspect your iPhone", i: "mcp", to: rel + "zircon-mcp-v0.0.3", cta: "Download", has: ["Read screens and classes", "Trace method calls", "Off until you allow it"] },
   { tab: "Rapid Shots", n: "Rapid Shots", v: "1.0", d: "Screenshots with no wait", i: "shots", to: rel + "rapid-shots-v1.0", cta: "Download", has: ["One screenshot after another", "No thumbnail in the way"] },
 ];
 
@@ -37,7 +39,7 @@ export function Packages() {
     if (calm) return () => ro.disconnect();
     const cx = gsap.context(() => {
       gsap.fromTo(".part", { y: 26, opacity: 0 }, { y: 0, opacity: 1, duration: 0.6, ease: "expo.out", stagger: 0.05 });
-      gsap.fromTo(".icon", { rotate: -14, scale: 0.7 }, { rotate: 0, scale: 1, duration: 0.8, ease: "back.out(1.8)" });
+      gsap.fromTo(".icon", { scale: 0.9 }, { scale: 1, duration: 0.5, ease: "expo.out" });
     }, root);
     return () => { ro.disconnect(); cx.revert(); };
   }, [at]);
@@ -68,7 +70,9 @@ export function Packages() {
       <div id="panel" role="tabpanel" aria-labelledby={`tab-${at}`} onPointerMove={spot} className="group relative mt-4 grid min-h-[430px] content-between gap-8 overflow-hidden rounded-[32px] border border-fg/10 bg-card p-6 md:min-h-[360px] md:grid-cols-[1.3fr_1fr] md:p-12">
         <span aria-hidden className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100" style={{ background: "radial-gradient(360px circle at var(--x) var(--y), rgb(var(--fg) / 0.06), transparent 70%)" }} />
         <div className="relative flex flex-col items-start">
-          <img src={`./pkg/${p.i}.png`} width={88} height={88} alt="" className="icon mb-6 rounded-[22px]" />
+          <div className="icon relative mb-6 h-[88px] w-[88px]">
+            {ICONS.map((n) => <img key={n} src={`./pkg/${n}.png`} width={88} height={88} alt="" decoding="sync" className={`absolute inset-0 rounded-[22px] ${n === p.i ? "opacity-100" : "opacity-0"}`} />)}
+          </div>
           <h3 className="part text-4xl font-semibold tracking-[-0.04em] md:text-6xl" translate="no">{p.n}</h3>
           <p className="part mt-2 text-lg text-dim">{p.d}</p>
           <p className="part mt-6 flex items-center gap-4">

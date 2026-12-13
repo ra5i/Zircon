@@ -18,12 +18,6 @@
 <p align="center"><a href="https://ra5i.github.io/Zircon/">ra5i.github.io/Zircon</a> · <a href="https://github.com/ra5i/Zircon/releases">Releases</a></p>
 
 <p align="center">
-  <a href="https://ra5i.github.io/Zircon/"><img src="assets/media/break.gif" width="720" alt="The Zircon mark breaking into small pieces and coming back together"></a>
-</p>
-
-<br>
-
-<p align="center">
   <img src="assets/media/patching.gif" width="300" alt="Zircon patching a sample app that needs iOS 17">
 </p>
 
@@ -34,7 +28,7 @@
 | **Zircon** | Run newer apps on older iOS |
 | **Zircon Libraries** | What patched apps need |
 | [**Zircon RC**](https://github.com/ra5i/Zircon/releases/tag/zircon-rc-v0.1.1) | Control your iPhone from a computer |
-| [**Zircon MCP**](https://github.com/ra5i/Zircon/releases/tag/zircon-ai-v0.0.1) | Let your Mac inspect your iPhone |
+| [**Zircon MCP**](https://github.com/ra5i/Zircon/releases/tag/zircon-mcp-v0.0.3) | Let your Mac inspect your iPhone |
 | [**Rapid Shots**](https://github.com/ra5i/Zircon/releases/tag/rapid-shots-v1.0) | Screenshots with no wait |
 
 ## Patch an app
