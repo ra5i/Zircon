@@ -280,3 +280,120 @@ Icon: https://ra5i.github.io/Zircon/CydiaIcon.png
 Name: Zircon
 SileoDepiction: https://ra5i.github.io/Zircon/depiction/com.ra5i.zircon.json
 
+Package: com.ra5i.rapidshots
+Version: 1.0
+Architecture: iphoneos-arm
+Maintainer: ra5i
+Depends: firmware (>= 15.0), mobilesubstrate, preferenceloader
+Filename: debs/com.ra5i.rapidshots_1.0_iphoneos-arm.deb
+Size: 8956
+MD5sum: 7f614da2484e21a61755e0fe6ee031de
+SHA1: 5ec958b9debe2ca9be76bc5b9a0a9b50a2d34fda
+SHA256: 4fdfc18c269214b75af151d87325df81004685c53deb8cb1ab3df76267cab651
+Section: Other Tweaks
+Homepage: https://github.com/ra5i/Zircon
+Description: Every press of the screenshot buttons takes a screenshot. Removes the delay iOS adds between screenshots, with a delay setting in Settings. Not yet tested on rootful devices.
+Author: ra5i
+Icon: https://ra5i.github.io/Zircon/icons/rapidshots.png
+Name: Rapid Shots
+
+Package: com.ra5i.rapidshots
+Version: 1.0
+Architecture: iphoneos-arm64
+Maintainer: ra5i
+Depends: firmware (>= 15.0), mobilesubstrate, preferenceloader
+Filename: debs/com.ra5i.rapidshots_1.0_iphoneos-arm64.deb
+Size: 8992
+MD5sum: 1cf5cc068edbb13d8b3d4d80dea184e1
+SHA1: 9cffe9ba7d262c9bef5da5fb24525cdab43ae48c
+SHA256: 6cc5bc089ad56a88691d5b7ca8a7eff008611ee0c1481155b001db2460400daa
+Section: Other Tweaks
+Homepage: https://github.com/ra5i/Zircon
+Description: Every press of the screenshot buttons takes a screenshot. Removes the delay iOS adds between screenshots, with a delay setting in Settings. Not yet tested on rootless devices.
+Author: ra5i
+Icon: https://ra5i.github.io/Zircon/icons/rapidshots.png
+Name: Rapid Shots
+
+Package: com.ra5i.zircon-ai
+Version: 0.0.3
+Architecture: iphoneos-arm64
+Maintainer: ra5i
+Depends: firmware (>= 16.0), mobilesubstrate, preferenceloader, com.ra5i.zircon-rc (>= 0.1.1)
+Filename: debs/com.ra5i.zircon-ai_0.0.3_iphoneos-arm64.deb
+Size: 29108
+MD5sum: 0bca3290e8bef8b6151141ace91e3d59
+SHA1: 4e2e3337921d87927da0fa42e56a627ab3677f6e
+SHA256: 9ad5c7b8d2862958496317a8579782fd00f93b87d335ea69fbe0ba4a475d289d
+Section: Zircon Tweaks
+Homepage: https://github.com/ra5i/Zircon
+Description: MCP server support for a paired Mac: screen layout, system state, crash reports, class lists and method tracing, including inside apps you list. Off until you turn it on in Settings. Not yet tested on rootless devices.
+Author: ra5i
+Icon: https://ra5i.github.io/Zircon/icons/zircon-ai.png
+Name: Zircon MCP
+
+Package: com.ra5i.zircon-ai
+Version: 0.0.3
+Architecture: iphoneos-arm64e
+Maintainer: ra5i
+Depends: firmware (>= 16.0), mobilesubstrate, preferenceloader, com.ra5i.zircon-rc (>= 0.1.1)
+Filename: debs/com.ra5i.zircon-ai_0.0.3_iphoneos-arm64e.deb
+Size: 29032
+MD5sum: c5fbfee8b8d99a9b308e3b899ed6cc6f
+SHA1: a13d7cb09f48b70cc4efb3dfd05a23f29c3fb83d
+SHA256: 26b78ec58b427b2d1b2f7c6c4af9762da0718edb5ce11ea6517b2158e3c19e4d
+Section: Zircon Tweaks
+Homepage: https://github.com/ra5i/Zircon
+Description: MCP server support for a paired Mac: screen layout, system state, crash reports, class lists and method tracing, including inside apps you list. Off until you turn it on in Settings.
+Author: ra5i
+Icon: https://ra5i.github.io/Zircon/icons/zircon-ai.png
+Name: Zircon MCP
+
+Package: com.ra5i.zircon-ai
+Version: 0.0.3
+Architecture: iphoneos-arm
+Maintainer: ra5i
+Depends: firmware (>= 16.0), mobilesubstrate, preferenceloader, com.ra5i.zircon-rc (>= 0.1.1)
+Filename: debs/com.ra5i.zircon-ai_0.0.3_iphoneos-arm.deb
+Size: 29112
+MD5sum: 072bce3e2198df674a4e4be4fb714218
+SHA1: 1e4181c2d6a7c45f57dab4c47c02bb223fb958f8
+SHA256: 34ce108ef26babdfa892d664bc5b7717ae816940a7289fed5f10f51e8e0a5a79
+Section: Zircon Tweaks
+Homepage: https://github.com/ra5i/Zircon
+Description: MCP server support for a paired Mac: screen layout, system state, crash reports, class lists and method tracing, including inside apps you list. Off until you turn it on in Settings. Not yet tested on rootful devices.
+Author: ra5i
+Icon: https://ra5i.github.io/Zircon/icons/zircon-ai.png
+Name: Zircon MCP
+
+Package: com.ra5i.zircon-rc
+Version: 0.1.1
+Architecture: iphoneos-arm
+Maintainer: ra5i
+Depends: firmware (>= 16.0)
+Filename: debs/com.ra5i.zircon-rc_0.1.1_iphoneos-arm.deb
+Size: 75984
+MD5sum: 76644fe9d7d600eaee1e995b60d5d711
+SHA1: 0fabc4c2a491d42055d19960a53f4b2380327579
+SHA256: ff809ac48718c34fbdd502bfed102a7bae7cd85b4e0ecfa28a821c7af9a43e28
+Section: Zircon Tweaks
+Homepage: https://github.com/ra5i/Zircon
+Description: Mirror and control this iPhone from a paired Mac or Windows PC over USB or Wi-Fi. Open the app and tap Host for Wi-Fi. Not yet tested on rootful devices.
+Author: ra5i
+Name: Zircon RC
+
+Package: com.ra5i.zircon-rc
+Version: 0.1.1
+Architecture: iphoneos-arm64
+Maintainer: ra5i
+Depends: firmware (>= 16.0)
+Filename: debs/com.ra5i.zircon-rc_0.1.1_iphoneos-arm64.deb
+Size: 76152
+MD5sum: 3c034f3c49d22e71c5d1d2240b099e4c
+SHA1: e38ee96330eb8931beca0b501d213c763798a955
+SHA256: 9fdc448fed173710604e6ee5a89346bd1a580a522db2cd2aa411af4955dc428a
+Section: Zircon Tweaks
+Homepage: https://github.com/ra5i/Zircon
+Description: Mirror and control this iPhone from a paired Mac or Windows PC over USB or Wi-Fi. Open the app and tap Host for Wi-Fi. Not yet tested on rootless devices.
+Author: ra5i
+Name: Zircon RC
+
