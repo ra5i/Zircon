@@ -223,3 +223,60 @@ Author: ra5i
 Maintainer: ra5i
 Name: Zircon MCP
 
+Package: com.ra5i.zircon
+Version: 0.0.2
+Architecture: iphoneos-arm64e
+Maintainer: ra5i
+Depends: python3, ldid, uikittools, com.ra5i.zircon-libraries (>= 0.0.5)
+Filename: debs/com.ra5i.zircon_0.0.2_iphoneos-arm64e.deb
+Size: 514380
+MD5sum: dbc7f4e2eadafb83d6bb51dc5c27afa7
+SHA1: 80cc3f10b7e8ecd1a74006b141dd6084db9d273d
+SHA256: 0a58ce63de24fadf8c73285efd64ac19514a22d496fd049804104e3803cdd61a
+Section: Zircon Tweaks
+Homepage: https://github.com/ra5i/Zircon
+Description: Patch unsupported apps for your older iOS device.
+Author: ra5i
+Depiction: https://ra5i.github.io/Zircon/depiction/com.ra5i.zircon.html
+Icon: https://ra5i.github.io/Zircon/CydiaIcon.png
+Name: Zircon
+SileoDepiction: https://ra5i.github.io/Zircon/depiction/com.ra5i.zircon.json
+
+Package: com.ra5i.zircon
+Version: 0.0.2
+Architecture: iphoneos-arm
+Maintainer: ra5i
+Depends: python3, ldid, uikittools, com.ra5i.zircon-libraries (>= 0.0.5)
+Filename: debs/com.ra5i.zircon_0.0.2_iphoneos-arm.deb
+Size: 514788
+MD5sum: abe1c06a8b618fed67990a1aec8b05a6
+SHA1: f3cef080c2ecbb84eb01ed9b0de72918e11a53e4
+SHA256: 7160e540e7ce7ad228f6373c2a12950ffb04f7144959ee87f0690c9b37426d0b
+Section: Zircon Tweaks
+Homepage: https://github.com/ra5i/Zircon
+Description: Patch unsupported apps for your older iOS device.
+Author: ra5i
+Depiction: https://ra5i.github.io/Zircon/depiction/com.ra5i.zircon.html
+Icon: https://ra5i.github.io/Zircon/CydiaIcon.png
+Name: Zircon
+SileoDepiction: https://ra5i.github.io/Zircon/depiction/com.ra5i.zircon.json
+
+Package: com.ra5i.zircon
+Version: 0.0.2
+Architecture: iphoneos-arm64
+Maintainer: ra5i
+Depends: python3, ldid, uikittools, com.ra5i.zircon-libraries (>= 0.0.5)
+Filename: debs/com.ra5i.zircon_0.0.2_iphoneos-arm64.deb
+Size: 514560
+MD5sum: efd6fa62b64b2e172d8edcb51f342e47
+SHA1: bf02d3adf9fa01c234aee9944ed9ff723e6739a0
+SHA256: 9ce254b2f1c30c9f199d8f4e2c74b209b032cfac96262eae27ebfd46b3593ab3
+Section: Zircon Tweaks
+Homepage: https://github.com/ra5i/Zircon
+Description: Patch unsupported apps for your older iOS device.
+Author: ra5i
+Depiction: https://ra5i.github.io/Zircon/depiction/com.ra5i.zircon.html
+Icon: https://ra5i.github.io/Zircon/CydiaIcon.png
+Name: Zircon
+SileoDepiction: https://ra5i.github.io/Zircon/depiction/com.ra5i.zircon.json
+
