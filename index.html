@@ -4,33 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Zircon: newer apps on older iOS</title>
-<meta name="description" content="Patch unsupported apps for your older iPhone. Installs with TrollStore or TrollStore Lite.">
+<meta name="description" content="A Sileo and Zebra source for jailbroken iOS 16: the Zircon app patcher, screen control from a Mac or PC, and small tweaks.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#F4F3EF" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#101112" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="./favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="./CydiaIcon.png">
 <script>document.documentElement.classList.add("js")</script>
-  <script type="module" crossorigin src="./assets/index-BfMRY0u7.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CHCkaKjd.css">
+  <script type="module" crossorigin src="./assets/index-BoXLMKQs.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DlR9uZ88.css">
 </head>
-<body>
-<main>
+<body><main>
   <header class="top">
     <span class="wordmark" translate="no">Zircon</span>
-    <a href="https://github.com/ra5i/Zircon">GitHub</a>
+    <nav><a href="#how">How it works</a><a href="#packages">Packages</a><a href="https://github.com/ra5i/Zircon">GitHub</a></nav>
   </header>
 
   <section class="hero">
-    <div class="mark3d" aria-hidden="true">
-      <svg class="mark" viewBox="2 3 20 18">
-        <path d="M2.5 5.5H13.4L11.65 12.4H2.5Z"/><path d="M2.5 14.4H11.15L9.6 20.5H2.5Z"/>
-        <path d="M15.4 3.5H21.5V9.4H13.9Z"/><path d="M13.4 11.4H21.5V18.5H11.6Z"/>
-      </svg>
-    </div>
-    <h1>Newer apps<br>on older iOS.</h1>
-    <p class="lede">Patch unsupported apps for your older iPhone. Installs with <a href="https://github.com/opa334/TrollStore">TrollStore</a> or TrollStore&nbsp;Lite.</p>
-
+    <div class="intro">
+    <h1>Newer apps<br>on older iOS</h1>
+    <p class="lede">Patch apps that ask for a newer iOS so they open on your iOS 16 iPhone. Installs with <a href="https://github.com/opa334/TrollStore">TrollStore</a> or TrollStore&nbsp;Lite.</p>
+    <p class="needs" aria-label="Apps that need iOS 17 or 18, patched for iOS 16"><span aria-hidden="true">app needs iOS <span class="reel"><span>17.0</span><span>18.0</span><span>17.4</span><span>17.0</span></span></span><span aria-hidden="true" class="to">your phone iOS 16</span></p>
     <div class="get">
       <a class="button" href="sileo://source/https://ra5i.github.io/Zircon/">Add to Sileo</a>
       <a class="button quiet" href="zbra://sources/add/https://ra5i.github.io/Zircon/">Add to Zebra</a>
@@ -40,14 +34,50 @@
       <button type="button" id="copy-source" class="copy" hidden><span class="roll"><span>Copy</span><span aria-hidden="true">Copied</span></span></button>
     </div>
     <p id="copy-status" class="visually-hidden" role="status" aria-live="polite"></p>
+    </div>
+    <div class="mark3d" aria-hidden="true">
+      <svg class="mark" viewBox="2 3 20 18">
+        <path d="M2.5 5.5H13.4L11.65 12.4H2.5Z"/><path d="M2.5 14.4H11.15L9.6 20.5H2.5Z"/>
+        <path d="M15.4 3.5H21.5V9.4H13.9Z"/><path d="M13.4 11.4H21.5V18.5H11.6Z"/>
+      </svg>
+    </div>
+  </section>
+
+  <section class="how" id="how">
+    <h2 class="reveal">How patching works</h2>
+    <div class="walk">
+    <ol>
+      <li class="step on" data-step="0"><span class="num">1</span><h3>Choose an app</h3><p>Pick a decrypted IPA of an app you own.</p><img src="./shots/home.jpg" alt="Zircon: choose an app" loading="lazy"></li>
+      <li class="step" data-step="1"><span class="num">2</span><h3>See what it needs</h3><p>Zircon lists the pieces iOS 16 is missing for that build.</p><img src="./shots/components.jpg" alt="Zircon: see what it needs" loading="lazy"></li>
+      <li class="step" data-step="2"><span class="num">3</span><h3>Patch and install</h3><p>It patches a copy, then TrollStore installs it. Your original file stays as it was. Not every app can be patched, and Zircon tells you when one cannot.</p><img src="./shots/patching.jpg" alt="Zircon: patch and install" loading="lazy"></li>
+    </ol>
+    <div class="device" aria-hidden="true"><div class="screen"><img src="./shots/home.jpg" alt="" class="on"><img src="./shots/components.jpg" alt="" class=""><img src="./shots/patching.jpg" alt="" class=""></div></div>
+    </div>
+  </section>
+
+  <section id="packages">
+    <h2 class="reveal">What is in the source</h2>
+    <h3 class="sec reveal">Zircon Tweaks</h3>
+    <ul class="pkgs">
+      <li class="reveal" style="--i:0"><img src="./pkg/zircon.png" width="44" height="44" alt="" loading="lazy"><div><b translate="no">Zircon</b><p>Patches a decrypted app so it opens on iOS 16</p></div><span class="ver">0.0.1</span></li>
+      <li class="reveal" style="--i:1"><img src="./pkg/zircon.png" width="44" height="44" alt="" loading="lazy"><div><b translate="no">Zircon Libraries</b><p>The newer iOS calls that patched apps need</p></div><span class="ver">0.0.5</span></li>
+      <li class="reveal" style="--i:2"><img src="./pkg/rc.png" width="44" height="44" alt="" loading="lazy"><div><b translate="no">Zircon RC</b><p>See and control your iPhone from a Mac or a Windows PC</p></div><span class="ver">0.1.1</span></li>
+      <li class="reveal" style="--i:3"><img src="./pkg/ai.png" width="44" height="44" alt="" loading="lazy"><div><b translate="no">Zircon AI</b><p>Lets a paired Mac read the screen and system state while you build tweaks</p></div><span class="ver">0.0.1</span></li>
+    </ul>
+    <h3 class="sec reveal">Other Tweaks</h3>
+    <ul class="pkgs">
+      <li class="reveal" style="--i:0"><img src="./pkg/shots.png" width="44" height="44" alt="" loading="lazy"><div><b translate="no">Rapid Shots</b><p>Every press of the screenshot buttons takes a screenshot</p></div><span class="ver">1.0</span></li>
+    </ul>
+    <p class="note reveal">For a jailbroken iPhone. Zircon works on rootless, rootful and roothide. Zircon RC, Zircon AI and Rapid Shots are built for roothide and tested on iOS 16.1.2.</p>
   </section>
 
   <footer>
     <nav>
       <a href="https://github.com/ra5i/Zircon/releases">Releases</a>
       <a href="https://github.com/ra5i/Zircon/issues/new">Report a problem</a>
-      <a href="https://github.com/ra5i/Zircon">Source</a>
+      <a href="https://github.com/ra5i/Zircon">Source code</a>
     </nav>
+    <p>Not affiliated with Apple or any app maker.</p>
   </footer>
 </main>
 </body>
