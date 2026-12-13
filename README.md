@@ -7,7 +7,7 @@
 
 <h1 align="center">Zircon</h1>
 
-<p align="center">Patch unsupported apps for your older iOS device.</p>
+<p align="center">Newer apps on older iOS, and a few tools for a jailbroken iPhone</p>
 
 <p align="center">
   <a href="https://github.com/ra5i/Zircon/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/ra5i/Zircon?style=flat-square&color=111214&label=release"></a>
@@ -22,9 +22,21 @@
   <img src="assets/screens/patching.png" width="220" alt="Patching">
 </p>
 
+## What is in the source
+
+| Package | What it does |
+| --- | --- |
+| **Zircon** | Patches a decrypted app so it opens on iOS 16 |
+| **Zircon Libraries** | The newer iOS calls that patched apps need. Zircon installs it for you |
+| [**Zircon RC**](https://github.com/ra5i/Zircon/releases/tag/zircon-rc-v0.1.1) | See and control your iPhone from a Mac or a Windows PC |
+| [**Zircon AI**](https://github.com/ra5i/Zircon/releases/tag/zircon-ai-v0.0.1) | Lets a paired Mac read the screen and system state while you build tweaks |
+| [**Rapid Shots**](https://github.com/ra5i/Zircon/releases/tag/rapid-shots-v1.0) | Every press of the screenshot buttons takes a screenshot |
+
+Zircon RC, Zircon AI and Rapid Shots are built for roothide and tested on iOS 16.1.2. The rest of this page is about the patcher.
+
 ## Requirements
 
-- A jailbroken iPhone on iOS 16: rootless, rootful or roothide
+- A jailbroken iPhone on iOS 16 (rootless, rootful or roothide)
 - [TrollStore](https://github.com/opa334/TrollStore) or TrollStore Lite (required)
 - A decrypted IPA of an app you own
 
@@ -44,7 +56,7 @@ https://ra5i.github.io/Zircon/
 
 Rootless, rootful and roothide packages are provided and tested.
 
-Zircon comes in two packages. **Zircon** is the app and the `zircon` command. **Zircon Libraries** (`com.ra5i.zircon-libraries`) holds the compatibility frameworks and app profiles; Zircon depends on it, so your package manager installs both. New API coverage and app profiles arrive as Zircon Libraries updates, and Zircon itself only updates for new features and design changes.
+New app profiles arrive as Zircon Libraries updates. Zircon itself only updates for new features.
 
 ## Use
 
