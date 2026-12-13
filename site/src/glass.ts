@@ -3,36 +3,31 @@ const FS = `precision highp float;
 varying vec2 v;
 uniform sampler2D tex;
 uniform vec2 res;
-uniform float px;
-uniform vec4 box[4];
-uniform float rad[4];
-float sb(vec2 p, vec4 b, float r){vec2 q=abs(p-b.xy)-b.zw+r;return length(max(q,0.))+min(max(q.x,q.y),0.)-r;}
-float smin(float a,float b,float k){float h=clamp(.5+.5*(b-a)/k,0.,1.);return mix(b,a,h)-k*h*(1.-h);}
-float map(vec2 p){float d=sb(p,box[0],rad[0]);d=smin(d,sb(p,box[1],rad[1]),54.*px);d=smin(d,sb(p,box[2],rad[2]),54.*px);d=smin(d,sb(p,box[3],rad[3]),54.*px);return d;}
-vec3 at(vec2 p){vec2 u=p/res;return texture2D(tex,vec2(u.x,u.y)).rgb;}
-vec3 soft(vec2 p,float r){return (at(p)*2.+at(p+vec2(r,r))+at(p+vec2(-r,r))+at(p+vec2(r,-r))+at(p+vec2(-r,-r)))/6.;}
+uniform float px,lift;
+uniform vec4 a;
+float sb(vec2 p, vec4 s){float r=min(s.z,s.w);vec2 q=abs(p-s.xy)-s.zw+r;return length(max(q,0.))+min(max(q.x,q.y),0.)-r;}
+float map(vec2 p){return sb(p,a);}
+vec3 at(vec2 p){return texture2D(tex,p/res).rgb;}
 void main(){
   vec2 p=vec2(v.x,1.-v.y)*res;
   float d=map(p);
-  vec3 base=at(p);
-  float sh=exp(-max(map(p-vec2(0.,12.*px)),0.)/(22.*px));
-  vec3 col=base*(1.-.28*sh);
-  if(d<1.5){
-    vec2 e=vec2(1.5*px,0.);
+  vec3 col=at(p);
+  float edge=smoothstep(0.,7.*px,min(min(p.x,res.x-p.x),min(p.y,res.y-p.y)));
+  col*=1.-.16*lift*edge*exp(-max(map(p-vec2(0.,4.*px)),0.)/(6.*px))*step(0.,d);
+  if(d<1.){
+    vec2 e=vec2(px,0.);
     vec2 n=normalize(vec2(map(p+e.xy)-map(p-e.xy),map(p+e.yx)-map(p-e.yx))+1e-5);
-    float B=30.*px;
-    for(int i=0;i<4;i++){if(sb(p,box[i],rad[i])<8.*px)B=clamp(min(box[i].z,box[i].w)*.36,14.*px,40.*px);}
+    float B=12.*px;
     float t=clamp(1.+d/B,0.,1.);
-    float bend=(1.-sqrt(max(1.-t*t,0.)))*B*.85;
-    vec2 q=p-n*bend;
-    float blur=1.2*px*(1.-t);
-    vec3 g=vec3(soft(q-n*bend*.045,blur).r,soft(q,blur).g,soft(q+n*bend*.045,blur).b);
-    g=mix(g,vec3(1.),.06+.04*t);
-    float light=dot(n,normalize(vec2(-.55,-.83)));
-    float rim=smoothstep(-2.4*px,-.4*px,d);
-    g+=rim*(.06+.72*pow(abs(light),3.));
-    g+=pow(t,5.)*.16*max(light,0.)+pow(t,3.)*.04;
-    col=mix(g,col,smoothstep(-.8,.8,d));
+    float bend=(1.-sqrt(max(1.-t*t,0.)))*B*lift;
+    vec2 q=a.xy+(p-a.xy)/(1.+.1*lift)-n*bend;
+    vec2 ab=n*bend*.06;
+    vec3 g=vec3(at(q-ab).r,at(q).g,at(q+ab).b);
+    float light=dot(n,normalize(vec2(-.45,-.9)));
+    float soft=smoothstep(-7.*px,0.,d);
+    g+=soft*soft*(pow(max(light,0.),2.)*.2+pow(max(-light,0.),2.)*.12)*(.35+.65*lift);
+    g+=.035*lift;
+    col=mix(g,col,smoothstep(-px,px,d));
   }
   gl_FragColor=vec4(col,1.);
 }`;
@@ -58,17 +53,17 @@ export function glass(cv: HTMLCanvasElement) {
   gl.enableVertexAttribArray(loc);
   gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-  for (const [k, val] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]])
-    gl.texParameteri(gl.TEXTURE_2D, k, val);
+  for (const [n, val] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]])
+    gl.texParameteri(gl.TEXTURE_2D, n, val);
   const u = (n: string) => gl.getUniformLocation(pg, n);
-  const res = u("res"), px = u("px"), box = u("box"), rad = u("rad");
-  return (scene: HTMLCanvasElement, boxes: Float32Array, radii: Float32Array, dpr: number) => {
+  const res = u("res"), px = u("px"), lift = u("lift"), a = u("a");
+  return (scene: HTMLCanvasElement, one: number[], up: number, dpr: number) => {
     gl.viewport(0, 0, cv.width, cv.height);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, scene);
     gl.uniform2f(res, cv.width, cv.height);
     gl.uniform1f(px, dpr);
-    gl.uniform4fv(box, boxes);
-    gl.uniform1fv(rad, radii);
+    gl.uniform1f(lift, up);
+    gl.uniform4fv(a, one);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
 }

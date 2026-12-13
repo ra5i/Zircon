@@ -8,7 +8,7 @@ export function Tape() {
   useLayoutEffect(() => {
     if (calm) return;
     const el = root.current!, run = el.querySelector<HTMLElement>(".slide")!;
-    let rate = 1, goal = 1, lean = 0;
+    let rate = 1, goal = 1, lean = 0, set = 1;
     const skew = gsap.quickTo(run, "skewX", { duration: 0.4, ease: "power3.out" });
     const st = ScrollTrigger.create({ trigger: el, start: "top bottom", end: "bottom top", onUpdate: (s) => {
       goal = 1 + Math.min(7, Math.abs(s.getVelocity()) / 250);
@@ -18,8 +18,10 @@ export function Tape() {
       rate += (goal - rate) * 0.08;
       goal += (1 - goal) * 0.06;
       lean *= 0.9;
-      skew(lean);
-      run.getAnimations?.().forEach((a) => (a.playbackRate = rate));
+      if (Math.abs(lean) > 0.02) skew(lean);
+      if (Math.abs(rate - set) < 0.04) return;
+      set = rate;
+      run.getAnimations?.().forEach((a) => (a.playbackRate = set));
     };
     gsap.ticker.add(tick);
     return () => { gsap.ticker.remove(tick); st.kill(); };

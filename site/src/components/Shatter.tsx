@@ -55,7 +55,7 @@ export default function Shatter() {
       el.innerHTML = '<img src="./favicon.svg" alt="" style="width:60%;margin:auto;height:100%">';
       return;
     }
-    gl.setPixelRatio(Math.min(devicePixelRatio, 2));
+    gl.setPixelRatio(Math.min(devicePixelRatio, 1.6));
     gl.toneMapping = NeutralToneMapping;
     el.appendChild(gl.domElement);
     const scene = new Scene();

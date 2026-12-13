@@ -16,7 +16,7 @@ export function Lines({ className = "" }: { className?: string }) {
     if (calm) return;
     const cx = gsap.context(() => {
       const st = { trigger: root.current, start: "top bottom", end: "bottom top", scrub: 1 };
-      gsap.fromTo("path", { rotate: (i) => -i * 2.4, svgOrigin: "0 0" }, { rotate: (i) => i * 2.4, ease: "none", scrollTrigger: st });
+      gsap.fromTo(root.current, { rotate: -5, scale: 1.08 }, { rotate: 5, scale: 1.2, ease: "none", force3D: true, scrollTrigger: st });
     }, root);
     return () => cx.revert();
   }, []);

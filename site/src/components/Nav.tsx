@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 const blink = !!(navigator as { userAgentData?: { brands: { brand: string }[] } }).userAgentData?.brands.some((b) => b.brand === "Chromium");
 
@@ -21,11 +21,21 @@ export function Nav() {
   const bar = useRef<HTMLElement>(null);
   const [lens, setLens] = useState<{ w: number; h: number; url: string }>();
 
+  const [here, setHere] = useState("");
+  const drop = useRef<HTMLSpanElement>(null);
+
+  useLayoutEffect(() => {
+    const d = drop.current!, a = bar.current!.querySelector<HTMLElement>(`a[href="#${here}"]`);
+    d.style.opacity = a ? "1" : "0";
+    if (!a) return;
+    d.style.width = `${a.offsetWidth}px`;
+    d.style.transform = `translateX(${a.offsetLeft}px)`;
+  }, [here]);
+
   useEffect(() => {
     const el = bar.current!;
-    const shine = () => el.style.setProperty("--shine", `${(scrollY / 6) % 200 - 50}%`);
-    addEventListener("scroll", shine, { passive: true });
-    shine();
+    const seen = new IntersectionObserver((all) => all.forEach((x) => setHere((h) => (x.isIntersecting ? x.target.id : h === x.target.id ? "" : h))), { rootMargin: "-45% 0px -45% 0px" });
+    document.querySelectorAll("#how, #packages").forEach((s) => seen.observe(s));
     let ro: ResizeObserver | undefined;
     if (blink) {
       ro = new ResizeObserver(() => {
@@ -34,7 +44,7 @@ export function Nav() {
       });
       ro.observe(el);
     }
-    return () => { removeEventListener("scroll", shine); ro?.disconnect(); };
+    return () => { seen.disconnect(); ro?.disconnect(); };
   }, []);
 
   return (
@@ -50,9 +60,10 @@ export function Nav() {
       )}
       <nav ref={bar} className="glass mx-auto flex h-12 max-w-xl items-center gap-1 rounded-full pl-5 pr-2 text-sm"
         style={lens ? { backdropFilter: "url(#lens) saturate(1.8)", backgroundColor: "rgb(var(--card) / 0.28)" } : undefined}>
-        <a href="#top" className="mr-auto font-semibold" translate="no">Zircon</a>
-        <a href="#how" className="rounded-full px-3 py-2 text-dim hover:text-fg">How it works</a>
-        <a href="#packages" className="rounded-full px-3 py-2 text-dim hover:text-fg">Packages</a>
+        <span ref={drop} aria-hidden className="pointer-events-none absolute inset-y-1.5 left-0 rounded-full bg-fg/[0.09] opacity-0 transition-[transform,width,opacity] duration-500 ease-[cubic-bezier(.34,1.45,.5,1)] motion-reduce:transition-none" />
+        <a href="#top" className="relative mr-auto font-semibold" translate="no">Zircon</a>
+        <a href="#how" className={`relative rounded-full px-3 py-2 hover:text-fg ${here === "how" ? "text-fg" : "text-dim"}`}>How it works</a>
+        <a href="#packages" className={`relative rounded-full px-3 py-2 hover:text-fg ${here === "packages" ? "text-fg" : "text-dim"}`}>Packages</a>
         <a href="https://github.com/ra5i/Zircon" className="hidden rounded-full px-3 py-2 text-dim hover:text-fg sm:block">GitHub</a>
       </nav>
     </header>
