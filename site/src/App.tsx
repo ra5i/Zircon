@@ -1,4 +1,3 @@
-import Lenis from "lenis";
 import { useEffect } from "react";
 import { Hero } from "./components/Hero";
 import { Nav } from "./components/Nav";
@@ -6,23 +5,12 @@ import { Packages } from "./components/Packages";
 import { Say } from "./components/Say";
 import { Tape } from "./components/Tape";
 import { Walk } from "./components/Walk";
-import { calm, gsap, ScrollTrigger } from "./motion";
 import { Word } from "./components/Word";
 import { Lines } from "./components/Lines";
 import { liquid } from "./liquid";
 
 export function App({ src }: { src: string }) {
   useEffect(liquid, []);
-
-  useEffect(() => {
-    if (calm) return;
-    const ln = new Lenis({ anchors: true, lerp: 0.1 });
-    const raf = (t: number) => ln.raf(t * 1000);
-    ln.on("scroll", ScrollTrigger.update);
-    gsap.ticker.add(raf);
-    gsap.ticker.lagSmoothing(0);
-    return () => { gsap.ticker.remove(raf); ln.destroy(); };
-  }, []);
 
   return (
     <>

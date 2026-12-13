@@ -23,6 +23,7 @@ export function Nav() {
   const [lens, setLens] = useState<{ w: number; h: number; url: string }>();
 
   const [here, setHere] = useState("");
+  const [slow, setSlow] = useState(false);
   const drop = useRef<HTMLSpanElement>(null);
 
   const [on, setOn] = useState("");
@@ -34,6 +35,34 @@ export function Nav() {
     d.style.width = `${a.offsetWidth}px`;
     d.style.transform = `translateX(${a.offsetLeft}px)`;
   }, [here, on]);
+
+  useEffect(() => {
+    if (!blink || slow) return;
+    let id = 0, prev = 0, until = 0, n = 0, late = 0, bad = 0;
+    const tick = (t: number) => {
+      if (prev) {
+        n++;
+        if (t - prev > 24) late++;
+        if (n === 30) {
+          bad = late > 15 ? bad + 1 : 0;
+          n = late = 0;
+          if (bad === 2) setSlow(true);
+        }
+      }
+      prev = t;
+      if (t < until) id = requestAnimationFrame(tick);
+      else id = prev = 0;
+    };
+    const go = () => {
+      until = performance.now() + 120;
+      id ||= requestAnimationFrame(tick);
+    };
+    addEventListener("scroll", go, { passive: true });
+    return () => {
+      removeEventListener("scroll", go);
+      cancelAnimationFrame(id);
+    };
+  }, [slow]);
 
   useEffect(() => {
     const el = bar.current!;
@@ -69,7 +98,7 @@ export function Nav() {
         </svg>
       )}
       <nav ref={bar} onPointerOver={(e) => e.pointerType === "mouse" && setOn((e.target as Element).closest("a")?.getAttribute("data-go") ?? "")} onPointerLeave={() => setOn("")} className={`${blink ? "glass" : "lensed"} mx-auto flex h-12 max-w-xl items-center gap-1 rounded-full pl-5 pr-2 text-sm`}
-        style={lens ? { backdropFilter: "url(#lens) saturate(1.8)", backgroundColor: "rgb(var(--card) / 0.28)" } : undefined}>
+        style={lens ? { backdropFilter: slow ? "blur(3px) saturate(1.8)" : "url(#lens) saturate(1.8)", backgroundColor: "rgb(var(--card) / 0.28)" } : undefined}>
         <span ref={drop} aria-hidden className="pointer-events-none absolute inset-y-1.5 left-0 rounded-full bg-fg/[0.09] opacity-0 transition-[transform,width,opacity] duration-500 ease-[cubic-bezier(.34,1.45,.5,1)] motion-reduce:transition-none" />
         <a href="#top" className="relative mr-auto font-semibold" translate="no">Zircon</a>
         <a href="#how" data-go="how" className={`relative rounded-full px-3 py-2 hover:text-fg ${here === "how" ? "text-fg" : "text-dim"}`}>How it works</a>
