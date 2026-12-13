@@ -25,12 +25,49 @@ export function Packages() {
   const tabs = useRef<HTMLDivElement>(null);
   const pill = useRef<HTMLSpanElement>(null);
   const [at, setAt] = useState(0);
+  const copy = useRef<HTMLSpanElement>(null);
+  const drag = useRef<{ from: number; moved: boolean } | null>(null);
   const p = LIST[at];
+
+  const bend = () => {
+    const el = pill.current!, x = Number(gsap.getProperty(el, "x")), w = el.offsetWidth;
+    copy.current!.style.width = `${tabs.current!.offsetWidth}px`;
+    copy.current!.style.transformOrigin = `${x + w / 2}px 50%`;
+    copy.current!.style.transform = `translateX(${-x}px) scale(1.14)`;
+  };
+  const lift = (up: boolean) => gsap.to(pill.current, { scaleX: up ? 1.14 : 1, scaleY: up ? 1.3 : 1, duration: calm ? 0 : 0.5, ease: up ? "expo.out" : "elastic.out(1, 0.45)" });
+  const down = (e: PointerEvent) => {
+    const b = tabs.current!.querySelectorAll("button")[at];
+    if (e.button || !b.contains(e.target as Node)) return;
+    drag.current = { from: e.clientX, moved: false };
+    lift(true);
+  };
+  const slide = (e: PointerEvent) => {
+    const d = drag.current;
+    if (!d) return;
+    if (!d.moved && Math.abs(e.clientX - d.from) < 6) return;
+    if (!d.moved) tabs.current!.setPointerCapture(e.pointerId);
+    d.moved = true;
+    const w = pill.current!.offsetWidth, box = tabs.current!.getBoundingClientRect();
+    gsap.to(pill.current, { x: gsap.utils.clamp(4, box.width - w - 4, e.clientX - box.left - w / 2), duration: 0.18, ease: "power2.out", onUpdate: bend, overwrite: "auto" });
+  };
+  const drop = (e: PointerEvent) => {
+    const d = drag.current;
+    if (!d) return;
+    drag.current = null;
+    lift(false);
+    if (!d.moved) return;
+    const x = e.clientX - tabs.current!.getBoundingClientRect().left;
+    const all = [...tabs.current!.querySelectorAll("button")];
+    const next = all.reduce((best, b, i) => Math.abs(b.offsetLeft + b.offsetWidth / 2 - x) < Math.abs(all[best].offsetLeft + all[best].offsetWidth / 2 - x) ? i : best, 0);
+    if (next === at) gsap.to(pill.current, { x: all[at].offsetLeft, width: all[at].offsetWidth, duration: 0.5, ease: "expo.out", onUpdate: bend });
+    else setAt(next);
+  };
 
   useLayoutEffect(() => {
     const move = () => {
       const b = tabs.current!.querySelectorAll("button")[at];
-      gsap.to(pill.current, { x: b.offsetLeft, width: b.offsetWidth, duration: calm ? 0 : 0.5, ease: "expo.out" });
+      gsap.to(pill.current, { x: b.offsetLeft, width: b.offsetWidth, duration: calm ? 0 : 0.6, ease: "expo.out", onUpdate: bend, onComplete: bend });
       tabs.current!.parentElement!.scrollTo({ left: b.offsetLeft - 60, behavior: calm ? "auto" : "smooth" });
     };
     move();
@@ -57,11 +94,15 @@ export function Packages() {
     <section ref={root} id="packages" className="mx-auto max-w-6xl scroll-mt-20 px-5 py-14 md:py-24">
       <h2 className="mb-6 text-4xl font-semibold tracking-[-0.04em] md:mb-10 md:text-7xl">In the source</h2>
       <div className="-mx-5 overflow-x-auto px-5 [scrollbar-width:none]">
-        <div ref={tabs} role="tablist" onKeyDown={key} className="relative flex w-max gap-1 rounded-full border border-fg/10 bg-card p-1">
-          <span ref={pill} aria-hidden className="absolute bottom-1 left-0 top-1 rounded-full bg-fg" />
+        <div ref={tabs} role="tablist" onKeyDown={key} onPointerDown={down} onPointerMove={slide} onPointerUp={drop} onPointerCancel={drop} className="relative my-2 flex w-max select-none gap-1 rounded-full border border-fg/10 bg-fg/[0.06] p-1">
+          <span ref={pill} aria-hidden className="glass pointer-events-none !absolute bottom-1 left-0 top-1 z-20 overflow-hidden rounded-full !bg-card">
+            <span ref={copy} className="absolute -top-1 bottom-[-4px] left-0 flex gap-1 p-1">
+              {LIST.map((x) => <span key={x.tab} className="flex items-center whitespace-nowrap px-4 text-sm font-semibold md:px-6">{x.tab}</span>)}
+            </span>
+          </span>
           {LIST.map((x, i) => (
-            <button key={x.tab} id={`tab-${i}`} role="tab" aria-selected={at === i} aria-controls="panel" tabIndex={at === i ? 0 : -1} onClick={() => setAt(i)}
-              className={`relative z-10 whitespace-nowrap rounded-full px-4 py-2.5 text-sm font-medium transition-colors duration-200 md:px-6 ${at === i ? "text-bg" : "text-dim hover:text-fg"}`}>
+            <button key={x.tab} id={`tab-${i}`} role="tab" aria-selected={at === i} aria-controls="panel" tabIndex={at === i ? 0 : -1} onClick={() => setAt(i)} style={{ touchAction: at === i ? "none" : "auto" }}
+              className="relative z-10 whitespace-nowrap rounded-full px-4 py-2.5 text-sm font-medium text-dim transition-colors duration-200 hover:text-fg md:px-6">
               {x.tab}
             </button>
           ))}

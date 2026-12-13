@@ -8,8 +8,13 @@ import { Tape } from "./components/Tape";
 import { Walk } from "./components/Walk";
 import { calm, gsap, ScrollTrigger } from "./motion";
 import { Word } from "./components/Word";
+import { Lines } from "./components/Lines";
+import { Liquid } from "./components/Liquid";
+import { tones } from "./tone";
 
 export function App({ src }: { src: string }) {
+  useEffect(tones, []);
+
   useEffect(() => {
     if (calm) return;
     const ln = new Lenis({ anchors: true, lerp: 0.1 });
@@ -24,11 +29,18 @@ export function App({ src }: { src: string }) {
     <>
       <Nav />
       <main>
-        <Hero src={src} />
+        <div className="relative isolate overflow-hidden">
+          <Lines className="inset-0 h-full w-full" />
+          <Hero src={src} />
+        </div>
         <Tape />
-        <Say />
-        <Walk />
-        <Packages />
+        <div data-tone="honey" className="relative isolate overflow-hidden">
+          <Lines className="inset-0 h-full w-full" />
+          <Say />
+        </div>
+        <div data-tone="blue"><Walk /></div>
+        <Liquid />
+        <div data-tone="moss"><Packages /></div>
       </main>
       <footer className="overflow-hidden px-5 pt-10">
         <div className="mx-auto flex max-w-6xl flex-wrap gap-x-5 gap-y-2 border-t border-fg/10 pt-6 text-sm text-dim">

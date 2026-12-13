@@ -1,6 +1,29 @@
+import { useLayoutEffect, useRef } from "react";
+import { calm, gsap, ScrollTrigger } from "../motion";
+
 const WORDS = ["Select", "Patch", "Install", "Rootless", "Rootful", "roothide"];
 
 export function Tape() {
+  const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (calm) return;
+    const el = root.current!, run = el.querySelector<HTMLElement>(".slide")!;
+    let rate = 1, goal = 1, lean = 0;
+    const skew = gsap.quickTo(run, "skewX", { duration: 0.4, ease: "power3.out" });
+    const st = ScrollTrigger.create({ trigger: el, start: "top bottom", end: "bottom top", onUpdate: (s) => {
+      goal = 1 + Math.min(7, Math.abs(s.getVelocity()) / 250);
+      lean = gsap.utils.clamp(-10, 10, s.getVelocity() / -220);
+    } });
+    const tick = () => {
+      rate += (goal - rate) * 0.08;
+      goal += (1 - goal) * 0.06;
+      lean *= 0.9;
+      skew(lean);
+      run.getAnimations?.().forEach((a) => (a.playbackRate = rate));
+    };
+    gsap.ticker.add(tick);
+    return () => { gsap.ticker.remove(tick); st.kill(); };
+  }, []);
   const run = (hide: boolean) => (
     <ul aria-hidden={hide} className="flex shrink-0 items-center">
       {WORDS.map((w) => (
@@ -12,7 +35,7 @@ export function Tape() {
     </ul>
   );
   return (
-    <div className="overflow-hidden py-6">
+    <div ref={root} className="overflow-hidden py-6">
       <div className="-mx-3 -rotate-2 overflow-hidden bg-fg py-4 text-bg md:py-6">
         <div className="slide flex w-max">{run(false)}{run(true)}</div>
       </div>
