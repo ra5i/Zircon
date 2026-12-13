@@ -3,8 +3,11 @@ import { useEffect } from "react";
 import { Hero } from "./components/Hero";
 import { Nav } from "./components/Nav";
 import { Packages } from "./components/Packages";
+import { Say } from "./components/Say";
+import { Tape } from "./components/Tape";
 import { Walk } from "./components/Walk";
 import { calm, gsap, ScrollTrigger } from "./motion";
+import { Word } from "./components/Word";
 
 export function App({ src }: { src: string }) {
   useEffect(() => {
@@ -22,16 +25,19 @@ export function App({ src }: { src: string }) {
       <Nav />
       <main>
         <Hero src={src} />
+        <Tape />
+        <Say />
         <Walk />
         <Packages />
       </main>
-      <footer className="mx-auto max-w-6xl px-5 pb-10">
-        <div className="flex flex-wrap gap-x-5 gap-y-2 border-t border-fg/10 pt-6 text-sm text-dim">
+      <footer className="overflow-hidden px-5 pt-10">
+        <div className="mx-auto flex max-w-6xl flex-wrap gap-x-5 gap-y-2 border-t border-fg/10 pt-6 text-sm text-dim">
           <a className="hover:text-fg" href="https://github.com/ra5i/Zircon/releases">Releases</a>
           <a className="hover:text-fg" href="https://github.com/ra5i/Zircon/issues/new">Report a problem</a>
           <a className="hover:text-fg" href="https://github.com/ra5i/Zircon">Source code</a>
           <span className="md:ml-auto">Not affiliated with Apple or any app maker</span>
         </div>
+        <Word />
       </footer>
     </>
   );

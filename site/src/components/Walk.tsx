@@ -41,7 +41,7 @@ export function Walk() {
 
   return (
     <section ref={root} id="how" className="relative h-[300vh]">
-      <div className="sticky top-0 mx-auto flex h-screen max-w-5xl flex-col items-center justify-center gap-4 px-5 pt-14 md:flex-row md:justify-between md:gap-12" style={{ height: "100svh" }}>
+      <div className="sticky top-0 mx-auto flex h-screen max-w-5xl flex-col items-center justify-center gap-4 px-5 pt-20 md:flex-row md:justify-between md:gap-12" style={{ height: "100svh" }}>
         <div className="w-full md:max-w-sm">
           <h2 className="mb-3 text-2xl font-medium tracking-tight md:mb-8 md:text-4xl">How patching works</h2>
           <div className="mb-3 grid grid-cols-3 gap-1.5 md:mb-6">

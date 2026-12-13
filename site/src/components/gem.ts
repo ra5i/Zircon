@@ -41,24 +41,62 @@ const inside = (q: P[], p: P) => {
   });
 };
 
-const edge = (q: P[], p: P) =>
-  Math.min(...q.map((a, i) => {
-    const b = q[(i + 1) % q.length];
-    return Math.abs((b[0] - a[0]) * (a[1] - p[1]) - (a[0] - p[0]) * (b[1] - a[1])) / Math.hypot(b[0] - a[0], b[1] - a[1]);
-  }));
+const STEP = [[0, 0.05], [0.42, 0.8], [0.78, 0.8], [1.22, 1.45]];
 
-const crown = (d: number) => 0.1 + Math.min(d, 0.55) * 0.9 + Math.max(0, Math.min(d, 1.8) - 0.55) * 0.28;
+const area = (q: P[]) => q.reduce((n, p, i) => n + p[0] * q[(i + 1) % q.length][1] - q[(i + 1) % q.length][0] * p[1], 0);
+const turn = (q: P[]) => (area(q) > 0 ? q : [...q].reverse());
 
-const grain = (p: P) => {
-  const s = Math.sin(Math.round(p[0] * 50) * 12.9898 + Math.round(p[1] * 50) * 78.233) * 43758.5453;
-  return s - Math.floor(s) - 0.5;
-};
+function inset(q: P[], d: number): P[] {
+  const ln = q.map((a, i) => {
+    const b = q[(i + 1) % q.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const x = -(b[1] - a[1]) / l, y = (b[0] - a[0]) / l;
+    return [x, y, x * a[0] + y * a[1] + d];
+  });
+  return q.map((_, i) => {
+    const [a, b, c] = ln[(i + q.length - 1) % q.length], [e, f, g] = ln[i];
+    const det = a * f - b * e;
+    return [(c * f - b * g) / det, (a * g - c * e) / det] as P;
+  });
+}
+
+function clip(poly: P[], reg: P[]): P[] {
+  return reg.reduce((out, a, i) => {
+    const b = reg[(i + 1) % reg.length];
+    const side = (p: P) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+    const nxt: P[] = [];
+    out.forEach((p, k) => {
+      const q = out[(k + 1) % out.length], dp = side(p), dq = side(q);
+      if (dp >= 0) nxt.push(p);
+      if (dp * dq < 0) {
+        const t = dp / (dp - dq);
+        nxt.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
+      }
+    });
+    return nxt;
+  }, poly);
+}
+
+type Face = { reg: P[]; z: (p: P) => number };
+
+function faces(q: P[]): Face[] {
+  const rings = STEP.map(([d]) => (d ? inset(q, d) : q));
+  const out: Face[] = [{ reg: rings[rings.length - 1], z: () => STEP[STEP.length - 1][1] }];
+  for (let s = 0; s + 1 < STEP.length; s++) {
+    q.forEach((_, i) => {
+      const j = (i + 1) % q.length, a = q[i], b = q[j], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const [d0, z0] = STEP[s], [d1, z1] = STEP[s + 1];
+      const dist = (p: P) => ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / l;
+      out.push({ reg: [rings[s][i], rings[s][j], rings[s + 1][j], rings[s + 1][i]], z: (p) => z0 + ((dist(p) - d0) / (d1 - d0)) * (z1 - z0) });
+    });
+  }
+  return out;
+}
 
 export type Shard = { c: [number, number, number]; pos: number[]; side: number[] };
 
 export function shards(): Shard[] {
   seed = 11;
-  return QUADS.flatMap((q) => {
+  return QUADS.map(turn).flatMap((q) => {
     const xs = q.map((p) => p[0]), ys = q.map((p) => p[1]);
     const x0 = Math.min(...xs), w = Math.max(...xs) - x0, y0 = Math.min(...ys), h = Math.max(...ys) - y0;
     const sites: P[] = [];
@@ -69,26 +107,35 @@ export function shards(): Shard[] {
       const gap = 0.45 + d * 0.045;
       if (inside(q, p) && sites.every((s) => Math.hypot(s[0] - p[0], s[1] - p[1]) > gap)) sites.push(p);
     }
+    const cuts = faces(q);
     return sites.flatMap((a) => {
-      const poly = sites.reduce((pl, b) => (a === b || !pl.length ? pl : cut(pl, a, b)), q);
+      const poly = turn(sites.reduce((pl, b) => (a === b || !pl.length ? pl : cut(pl, a, b)), q));
       if (poly.length < 3) return [];
       const cx = poly.reduce((n, p) => n + p[0], 0) / poly.length;
       const cy = poly.reduce((n, p) => n + p[1], 0) / poly.length;
-      const z = (p: P) => crown(edge(q, p)) + grain(p) * 0.07;
       const pos: number[] = [], side: number[] = [];
       const tri = (s: number, ...v: number[][]) => v.forEach((p) => { pos.push(...p); side.push(s); });
-      const mid = [cx, cy, z([cx, cy])];
-      const ccw = poly.reduce((n, p, i) => n + p[0] * poly[(i + 1) % poly.length][1] - poly[(i + 1) % poly.length][0] * p[1], 0) > 0;
-      const ring = ccw ? poly : [...poly].reverse();
-      ring.forEach((p, i) => {
-        const r = ring[(i + 1) % ring.length];
-        const f = [p[0], p[1], z(p)], g = [r[0], r[1], z(r)], bf = [p[0], p[1], BACK], bg = [r[0], r[1], BACK];
-        tri(0, mid, f, g);
-        tri(1, f, bf, bg);
-        tri(1, f, bg, g);
-        tri(1, [cx, cy, BACK], bg, bf);
+      const rim: number[][] = [];
+      cuts.forEach((f) => {
+        const part = clip(poly, f.reg).map((p) => [p[0], p[1], f.z(p)]);
+        for (let i = 1; i + 1 < part.length; i++) tri(0, part[0], part[i], part[i + 1]);
+        rim.push(...part);
       });
-      return [{ c: [cx, cy, (mid[2] + BACK) / 2], pos, side } as Shard];
+      poly.forEach((p, i) => {
+        const r = poly[(i + 1) % poly.length], ex = r[0] - p[0], ey = r[1] - p[1], len = ex * ex + ey * ey || 1;
+        const along = (v: number[]) => ((v[0] - p[0]) * ex + (v[1] - p[1]) * ey) / len;
+        const line = rim
+          .filter((v) => Math.abs((v[0] - p[0]) * ey - (v[1] - p[1]) * ex) / Math.sqrt(len) < 1e-5)
+          .sort((m, n) => along(m) - along(n))
+          .filter((v, k, all) => !k || along(v) - along(all[k - 1]) > 1e-5);
+        for (let k = 0; k + 1 < line.length; k++) {
+          const f = line[k], g = line[k + 1], bf = [f[0], f[1], BACK], bg = [g[0], g[1], BACK];
+          tri(1, f, bf, bg);
+          tri(1, f, bg, g);
+          tri(1, [cx, cy, BACK], bg, bf);
+        }
+      });
+      return [{ c: [cx, cy, 0.3], pos, side } as Shard];
     });
   });
 }

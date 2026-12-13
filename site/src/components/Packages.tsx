@@ -1,66 +1,85 @@
-import { PointerEvent, useLayoutEffect, useRef } from "react";
-import { calm, gsap, ScrollTrigger } from "../motion";
+import { KeyboardEvent, PointerEvent, useLayoutEffect, useRef, useState } from "react";
+import { calm, gsap } from "../motion";
 
-type Pkg = { n: string; v: string; d: string; i: string; span: string; to?: string };
+type Pkg = { n: string; v: string; d: string; i: string; tab: string; has: string[]; to: string; cta: string };
 
 const rel = "https://github.com/ra5i/Zircon/releases/tag/";
-const GROUPS: { h: string; list: Pkg[] }[] = [
-  {
-    h: "Zircon Tweaks",
-    list: [
-      { n: "Zircon", v: "0.0.1", d: "Run newer apps on older iOS", i: "zircon", span: "md:col-span-4", to: rel + "v0.0.1" },
-      { n: "Zircon Libraries", v: "0.0.5", d: "What patched apps need", i: "zircon", span: "md:col-span-2" },
-      { n: "Zircon RC", v: "0.1.1", d: "Control your iPhone from a computer", i: "rc", span: "md:col-span-3", to: rel + "zircon-rc-v0.1.1" },
-      { n: "Zircon MCP", v: "0.0.2", d: "Let your Mac inspect your iPhone", i: "mcp", span: "md:col-span-3", to: rel + "zircon-ai-v0.0.1" },
-    ],
-  },
-  { h: "Other Tweaks", list: [{ n: "Rapid Shots", v: "1.0", d: "Screenshots with no wait", i: "shots", span: "md:col-span-6", to: rel + "rapid-shots-v1.0" }] },
-];
-
 const spot = (e: PointerEvent<HTMLElement>) => {
   const r = e.currentTarget.getBoundingClientRect();
   e.currentTarget.style.setProperty("--x", `${e.clientX - r.left}px`);
   e.currentTarget.style.setProperty("--y", `${e.clientY - r.top}px`);
 };
 
+const LIST: Pkg[] = [
+  { tab: "Zircon", n: "Zircon", v: "0.0.2", d: "Run newer apps on older iOS", i: "zircon", to: rel + "v0.0.2", cta: "Download", has: ["Change the bundle ID", "Change the app icon", "Open IPAs from AirDrop"] },
+  { tab: "Libraries", n: "Zircon Libraries", v: "0.0.5", d: "What patched apps need", i: "zircon", to: rel + "v0.0.2", cta: "Download", has: ["Missing system frameworks", "App profiles", "Updates on its own"] },
+  { tab: "RC", n: "Zircon RC", v: "0.1.1", d: "Control your iPhone from a computer", i: "rc", to: rel + "zircon-rc-v0.1.1", cta: "Download", has: ["Screen on your Mac or PC", "Mouse and keyboard", "USB or Wi-Fi"] },
+  { tab: "MCP", n: "Zircon MCP", v: "0.0.2", d: "Let your Mac inspect your iPhone", i: "mcp", to: rel + "zircon-ai-v0.0.1", cta: "Download", has: ["Read the screen", "Logs and crashes", "Off until you allow it"] },
+  { tab: "Rapid Shots", n: "Rapid Shots", v: "1.0", d: "Screenshots with no wait", i: "shots", to: rel + "rapid-shots-v1.0", cta: "Download", has: ["One screenshot after another", "No thumbnail in the way"] },
+];
+
 export function Packages() {
   const root = useRef<HTMLElement>(null);
+  const tabs = useRef<HTMLDivElement>(null);
+  const pill = useRef<HTMLSpanElement>(null);
+  const [at, setAt] = useState(0);
+  const p = LIST[at];
+
   useLayoutEffect(() => {
-    if (calm) return;
+    const move = () => {
+      const b = tabs.current!.querySelectorAll("button")[at];
+      gsap.to(pill.current, { x: b.offsetLeft, width: b.offsetWidth, duration: calm ? 0 : 0.5, ease: "expo.out" });
+      tabs.current!.parentElement!.scrollTo({ left: b.offsetLeft - 60, behavior: calm ? "auto" : "smooth" });
+    };
+    move();
+    const ro = new ResizeObserver(move);
+    ro.observe(tabs.current!);
+    if (calm) return () => ro.disconnect();
     const cx = gsap.context(() => {
-      gsap.set(".tile", { y: 48, opacity: 0, rotateX: -12, transformPerspective: 900 });
-      ScrollTrigger.batch(".tile", { start: "top 92%", once: true, onEnter: (els) => gsap.to(els, { y: 0, opacity: 1, rotateX: 0, duration: 0.8, ease: "expo.out", stagger: 0.08 }) });
+      gsap.fromTo(".part", { y: 26, opacity: 0 }, { y: 0, opacity: 1, duration: 0.6, ease: "expo.out", stagger: 0.05 });
+      gsap.fromTo(".icon", { rotate: -14, scale: 0.7 }, { rotate: 0, scale: 1, duration: 0.8, ease: "back.out(1.8)" });
     }, root);
-    return () => cx.revert();
-  }, []);
+    return () => { ro.disconnect(); cx.revert(); };
+  }, [at]);
+
+  const key = (e: KeyboardEvent) => {
+    const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const next = (at + step + LIST.length) % LIST.length;
+    setAt(next);
+    tabs.current!.querySelectorAll("button")[next].focus();
+  };
+
   return (
-    <section ref={root} id="packages" className="mx-auto max-w-6xl scroll-mt-20 px-5 pb-6 pt-14">
-      <h2 className="mb-6 text-2xl font-medium tracking-tight md:text-4xl">What is in the source</h2>
-      {GROUPS.map((g) => (
-        <div key={g.h} className="mb-6">
-          <h3 className="mb-3 text-sm text-dim">{g.h}</h3>
-          <ul className="grid gap-3 md:grid-cols-6">
-            {g.list.map((p) => {
-              const Tag = p.to ? "a" : "div";
-              return (
-                <li key={p.n} className={`tile ${p.span}`}>
-                  <Tag href={p.to} onPointerMove={spot} className="group relative flex h-full items-center gap-4 overflow-hidden rounded-3xl border border-fg/10 bg-card p-4 md:p-6">
-                    <span aria-hidden className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100" style={{ background: "radial-gradient(240px circle at var(--x) var(--y), rgb(var(--fg) / 0.07), transparent 70%)" }} />
-                    <img src={`./pkg/${p.i}.png`} width={52} height={52} alt="" className="rounded-xl" />
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-baseline gap-2">
-                        <b className="font-medium" translate="no">{p.n}</b>
-                        <span className="font-mono text-xs text-dim">{p.v}</span>
-                      </span>
-                      <span className="mt-0.5 block text-sm leading-snug text-dim">{p.d}</span>
-                    </span>
-                  </Tag>
-                </li>
-              );
-            })}
-          </ul>
+    <section ref={root} id="packages" className="mx-auto max-w-6xl scroll-mt-20 px-5 py-14 md:py-24">
+      <h2 className="mb-6 text-4xl font-semibold tracking-[-0.04em] md:mb-10 md:text-7xl">In the source</h2>
+      <div className="-mx-5 overflow-x-auto px-5 [scrollbar-width:none]">
+        <div ref={tabs} role="tablist" onKeyDown={key} className="relative flex w-max gap-1 rounded-full border border-fg/10 bg-card p-1">
+          <span ref={pill} aria-hidden className="absolute bottom-1 left-0 top-1 rounded-full bg-fg" />
+          {LIST.map((x, i) => (
+            <button key={x.tab} id={`tab-${i}`} role="tab" aria-selected={at === i} aria-controls="panel" tabIndex={at === i ? 0 : -1} onClick={() => setAt(i)}
+              className={`relative z-10 whitespace-nowrap rounded-full px-4 py-2.5 text-sm font-medium transition-colors duration-200 md:px-6 ${at === i ? "text-bg" : "text-dim hover:text-fg"}`}>
+              {x.tab}
+            </button>
+          ))}
         </div>
-      ))}
+      </div>
+      <div id="panel" role="tabpanel" aria-labelledby={`tab-${at}`} onPointerMove={spot} className="group relative mt-4 grid min-h-[430px] content-between gap-8 overflow-hidden rounded-[32px] border border-fg/10 bg-card p-6 md:min-h-[360px] md:grid-cols-[1.3fr_1fr] md:p-12">
+        <span aria-hidden className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100" style={{ background: "radial-gradient(360px circle at var(--x) var(--y), rgb(var(--fg) / 0.06), transparent 70%)" }} />
+        <div className="relative flex flex-col items-start">
+          <img src={`./pkg/${p.i}.png`} width={88} height={88} alt="" className="icon mb-6 rounded-[22px]" />
+          <h3 className="part text-4xl font-semibold tracking-[-0.04em] md:text-6xl" translate="no">{p.n}</h3>
+          <p className="part mt-2 text-lg text-dim">{p.d}</p>
+          <p className="part mt-6 flex items-center gap-4">
+            <a href={p.to} className="btn bg-fg text-bg">{p.cta}</a>
+            <span className="font-mono text-sm text-dim">{p.v}</span>
+          </p>
+        </div>
+        <ul className="relative self-end">
+          {p.has.map((h) => <li key={h} className="part border-t border-fg/10 py-4 text-[17px]">{h}</li>)}
+        </ul>
+      </div>
     </section>
   );
 }

@@ -1,28 +1,25 @@
 import { useEffect, useRef } from "react";
 import {
-  ACESFilmicToneMapping, BoxGeometry, BufferAttribute, BufferGeometry, Color, DataTexture, FloatType, Mesh, MeshBasicMaterial,
-  MeshPhysicalMaterial, PerspectiveCamera, Plane, PMREMGenerator, Raycaster, RGBAFormat, Scene, Vector2, Vector3, WebGLRenderer,
+  BoxGeometry, BufferAttribute, BufferGeometry, Color, DataTexture, DirectionalLight, FloatType, Mesh, MeshBasicMaterial,
+  MeshPhysicalMaterial, NeutralToneMapping, PerspectiveCamera, Plane, PMREMGenerator, Raycaster, RGBAFormat, Scene, Vector2, Vector3, WebGLRenderer,
 } from "three";
 import { calm, gsap, ScrollTrigger } from "../motion";
 import { HIT, N, P, shards, sim } from "./gem";
 
 function studio(gl: WebGLRenderer) {
   const room = new Scene();
-  room.background = new Color("#424957");
+  room.background = new Color("#8d9098");
   const lamp = (color: string, power: number, w: number, h: number, x: number, y: number, z: number) => {
     const m = new Mesh(new BoxGeometry(w, h, 0.1), new MeshBasicMaterial({ color: new Color(color).multiplyScalar(power) }));
     m.position.set(x, y, z);
     m.lookAt(0, 0, 0);
     room.add(m);
   };
-  lamp("#ffffff", 5, 9, 1.4, -2, 7, 6);
-  lamp("#ffffff", 3, 1, 9, -8, 0, 3);
-  lamp("#7fb2ff", 4, 2.5, 7, 8, 1, 2);
-  lamp("#ffc59a", 2.5, 7, 1.2, 3, -7, 4);
-  lamp("#ffffff", 2, 1.5, 4, 5, 5, 8);
-  lamp("#ffffff", 2.2, 6, 6, -4, -2, 10);
-  lamp("#dfe9ff", 1.6, 4, 8, 6, -1, 10);
-  lamp("#ffffff", 2.5, 12, 3, 0, 2, -9);
+  lamp("#ffffff", 3.2, 10, 5, -5, 7, 5);
+  lamp("#ffffff", 2, 2, 10, -9, 0, 2);
+  lamp("#ffffff", 1.2, 6, 6, 0, 1, 10);
+  lamp("#3a3c42", 1, 14, 5, 2, -9, 2);
+  lamp("#50535a", 1, 3, 12, 10, -2, 3);
   const pm = new PMREMGenerator(gl);
   const map = pm.fromScene(room, 0.02).texture;
   pm.dispose();
@@ -59,7 +56,7 @@ export default function Shatter() {
       return;
     }
     gl.setPixelRatio(Math.min(devicePixelRatio, 2));
-    gl.toneMapping = ACESFilmicToneMapping;
+    gl.toneMapping = NeutralToneMapping;
     el.appendChild(gl.domElement);
     const scene = new Scene();
     scene.environment = studio(gl);
@@ -95,7 +92,10 @@ export default function Shatter() {
     strike(HIT);
 
     const u = { uPos: { value: uPos }, uRot: { value: uRot }, uT: { value: 0 }, uHover: { value: 0 }, uPtr: { value: new Vector2() } };
-    const mat = new MeshPhysicalMaterial({ metalness: 0.92, roughness: 0.14, iridescence: 0.22, iridescenceIOR: 1.7, iridescenceThicknessRange: [180, 620], clearcoat: 1, clearcoatRoughness: 0.06, flatShading: true });
+    const mat = new MeshPhysicalMaterial({ color: "#ffffff", metalness: 0, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.12, flatShading: true });
+    const sun = new DirectionalLight("#ffffff", 1.1);
+    sun.position.set(-7, 9, 6);
+    scene.add(sun);
     mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u);
       sh.vertexShader = VERT + sh.vertexShader.replace("#include <begin_vertex>", `
@@ -110,11 +110,11 @@ export default function Shatter() {
         vSide = aSide;
       `);
       sh.fragmentShader = "varying float vSide;\n" + sh.fragmentShader
-        .replace("#include <color_fragment>", "#include <color_fragment>\n diffuseColor.rgb *= mix(1.0, 0.78, vSide);")
-        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.38, vSide);");
+        .replace("#include <color_fragment>", "#include <color_fragment>\n diffuseColor.rgb *= mix(1.0, 0.9, vSide);")
+        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.55, vSide);");
     };
     const dark = matchMedia("(prefers-color-scheme: dark)");
-    const paint = () => { mat.color.set(dark.matches ? "#dfe6f2" : "#aab6d0"); mat.envMapIntensity = dark.matches ? 1 : 1.5; gl.toneMappingExposure = dark.matches ? 1.15 : 1.1; };
+    const paint = () => { mat.envMapIntensity = dark.matches ? 0.8 : 0.95; gl.toneMappingExposure = dark.matches ? 1.05 : 1; };
     paint();
     const mesh = new Mesh(geo, mat);
     mesh.frustumCulled = false;
@@ -139,8 +139,8 @@ export default function Shatter() {
       u.uT.value = Math.min(1, Math.max(auto.t, scroll.t));
       u.uHover.value = hover.v;
       const sway = calm ? 0 : Math.sin(time * 0.45) * 0.09;
-      mesh.rotation.y += (-0.3 + sway + look.x - mesh.rotation.y) * 0.06;
-      mesh.rotation.x += (0.12 + look.y - mesh.rotation.x) * 0.06;
+      mesh.rotation.y += (-0.46 + sway + look.x - mesh.rotation.y) * 0.06;
+      mesh.rotation.x += (0.28 + look.y - mesh.rotation.x) * 0.06;
       gl.render(scene, cam);
     };
 
