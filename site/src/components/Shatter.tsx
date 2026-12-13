@@ -38,7 +38,7 @@ function shards(): P[][] {
     const q = raw.map(([x, y]): P => [x - 12, 12 - y]);
     const xs = q.map((p) => p[0]), ys = q.map((p) => p[1]);
     const x0 = Math.min(...xs), w = Math.max(...xs) - x0, y0 = Math.min(...ys), h = Math.max(...ys) - y0;
-    const cols = 4, rows = 3;
+    const cols = 3, rows = 2;
     const pts: P[] = [];
     for (let i = 0; i < cols; i++)
       for (let j = 0; j < rows; j++) pts.push([x0 + ((i + 0.15 + rnd() * 0.7) * w) / cols, y0 + ((j + 0.15 + rnd() * 0.7) * h) / rows]);
@@ -48,11 +48,11 @@ function shards(): P[][] {
 
 function sim(cx: number, cy: number, r: number) {
   const dx = cx - HIT[0], dy = cy - HIT[1], d = Math.hypot(dx, dy) || 1;
-  const push = 70 / (d + 4);
+  const push = 24 / (d + 3);
   const p = [cx, cy, 0], a = [0, 0, 0];
-  const v = [(dx / d) * push * 0.6 + (rnd() - 0.5) * 3, (dy / d) * push + 3 + rnd() * 4, (rnd() - 0.25) * 9];
-  const s = [(rnd() - 0.5) * 9, (rnd() - 0.5) * 9, (rnd() - 0.5) * 7];
-  const wait = Math.round(d * 0.9);
+  const v = [(dx / d) * push + (rnd() - 0.5) * 1.5, (dy / d) * push * 0.4 + rnd(), push * 0.5 + rnd() * 2];
+  const s = [(rnd() - 0.5) * 4, (rnd() - 0.5) * 4, (rnd() - 0.5) * 3];
+  const wait = Math.round(d * 2.6 + rnd() * 6);
   const frames = new Float32Array(N * 6);
   for (let f = 0; f < N; f++) {
     frames.set([...p, ...a], f * 6);
@@ -105,8 +105,8 @@ export default function Shatter() {
     const bits = shards().map((poly) => {
       const cx = poly.reduce((n, p) => n + p[0], 0) / poly.length;
       const cy = poly.reduce((n, p) => n + p[1], 0) / poly.length;
-      const geo = new ExtrudeGeometry(new Shape(poly.map(([x, y]) => new Vector2(x - cx, y - cy))), { depth: 2.2, bevelEnabled: false });
-      geo.translate(0, 0, -1.1);
+      const geo = new ExtrudeGeometry(new Shape(poly.map(([x, y]) => new Vector2(x - cx, y - cy))), { depth: 1.4, bevelEnabled: false });
+      geo.translate(0, 0, -0.7);
       const mesh = new Mesh(geo, mat);
       const r = Math.sqrt(Math.max(...poly.map(([x, y]) => (x - cx) ** 2 + (y - cy) ** 2))) * 0.5;
       obj.add(mesh);
