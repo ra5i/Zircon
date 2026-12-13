@@ -26,7 +26,7 @@ private let tools: [[String: Any]] = [
 private let ops = ["screen_tree": "tree", "system_state": "sys", "allowed_apps": "apps", "class_info": "class",
                    "find_in_runtime": "class", "trace_method": "trace", "read_calls": "calls", "crash_reports": "crashes"]
 
-private let cap = 80_000
+private let cap = 50_000
 
 private func clip(_ s: String) -> String {
     s.count <= cap ? s : String(s.prefix(cap)) + "\n[cut: the answer is too long. Use a smaller depth, a longer search text or a class prefix]"
