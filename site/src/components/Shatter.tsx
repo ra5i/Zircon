@@ -19,7 +19,7 @@ function studio(gl: WebGLRenderer) {
   lamp("#ffffff", 3, 1, 9, -8, 0, 3);
   lamp("#7fb2ff", 4, 2.5, 7, 8, 1, 2);
   lamp("#ffc59a", 2.5, 7, 1.2, 3, -7, 4);
-  lamp("#c9a6ff", 2, 1.5, 4, 5, 5, 8);
+  lamp("#ffffff", 2, 1.5, 4, 5, 5, 8);
   lamp("#ffffff", 2.2, 6, 6, -4, -2, 10);
   lamp("#dfe9ff", 1.6, 4, 8, 6, -1, 10);
   lamp("#ffffff", 2.5, 12, 3, 0, 2, -9);
@@ -95,7 +95,7 @@ export default function Shatter() {
     strike(HIT);
 
     const u = { uPos: { value: uPos }, uRot: { value: uRot }, uT: { value: 0 }, uHover: { value: 0 }, uPtr: { value: new Vector2() } };
-    const mat = new MeshPhysicalMaterial({ metalness: 0.92, roughness: 0.14, iridescence: 0.55, iridescenceIOR: 1.7, iridescenceThicknessRange: [180, 620], clearcoat: 1, clearcoatRoughness: 0.06, flatShading: true });
+    const mat = new MeshPhysicalMaterial({ metalness: 0.92, roughness: 0.14, iridescence: 0.22, iridescenceIOR: 1.7, iridescenceThicknessRange: [180, 620], clearcoat: 1, clearcoatRoughness: 0.06, flatShading: true });
     mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u);
       sh.vertexShader = VERT + sh.vertexShader.replace("#include <begin_vertex>", `

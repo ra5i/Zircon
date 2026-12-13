@@ -1,7 +1,7 @@
 import { MouseEvent, useRef, useState } from "react";
 import { calm, gsap } from "../motion";
 
-const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent));
 
 const ripple = (e: MouseEvent<HTMLElement>) => {
   if (calm) return;
