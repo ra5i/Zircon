@@ -266,15 +266,11 @@ def lib_depiction_html(tweak_html: str) -> str:
 
 def release_note() -> str:
     return (f"**{VERSION}**\n\n"
-            "- First release: patch a decrypted IPA on the phone and install the copy with TrollStore.\n"
-            "- Live stages with per-stage progress, a debug log, Copies with a storage bar, themes, sounds and haptics.\n"
-            "- Rootless, rootful and roothide packages.\n"
-            "- Frameworks and app profiles now ship in a separate Zircon Libraries package, which Zircon depends on, so new API coverage arrives without a new Zircon release.\n"
-            "- Gemini 1.2026.4770304 profile (opens in the iOS 16.1 simulator; not yet run on a phone). Its widgets are left out.\n"
-            "- Profiles can now describe binaries that grow when patched, and keep patched app extensions with their minimum iOS lowered.\n"
-            "- WhatsApp 26.47.74 and WhatsApp Business 26.48.74 profiles for iOS 16.1.2 (not yet tested on a phone).\n"
-            "- Threads 458.0.0 is patched automatically with ZirconActivityKitCompat.\n"
-            "- Extensions that need a newer iOS than the app (for example app-migration and crash-report extensions on iOS 26/27) are left out of the copy, so iOS can install it. Google Maps 26.49.0, Reddit 2026.48.1 and DeepSeek 2.10.1 install this way.")
+            "- Give the copy a new bundle ID, so it installs beside the original.\n"
+            "- Give the copy a new icon from your photos. If the old icon stays after installing, respring.\n"
+            "- Open IPAs with Zircon from AirDrop, Files and the share sheet.\n"
+            "- Fixed text sliding under the clock, and animations stopping after leaving the app.\n"
+            "- Rootless, rootful and roothide packages.")
 
 
 def build_page() -> Path:
