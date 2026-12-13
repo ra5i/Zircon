@@ -1,6 +1,7 @@
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
+#import <QuartzCore/QuartzCore.h>
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <sys/stat.h>
@@ -16,8 +17,34 @@ static NSString *const dom = @"com.ra5i.zai";
 #define SOCK "/var/tmp/zai.sock"
 #define NMAX 3000
 
+static char mb[1100];
+static char base[1100];
+static BOOL inapp, ended;
+
+static NSDictionary *conf(void)
+{
+    return [NSDictionary dictionaryWithContentsOfFile:[NSString stringWithFormat:@"%s/var/mobile/Library/Preferences/com.ra5i.zai.plist", base]]
+        ?: [NSDictionary dictionaryWithContentsOfFile:@"/var/mobile/Library/Preferences/com.ra5i.zai.plist"];
+}
+
+static NSArray *allowed(void)
+{
+    NSDictionary *d = conf();
+    NSString *s = [d[@"apps"] isKindOfClass:[NSString class]] ? d[@"apps"] : @"";
+    if (!inapp) {
+        CFPreferencesAppSynchronize((__bridge CFStringRef)dom);
+        id v = CFBridgingRelease(CFPreferencesCopyAppValue(CFSTR("apps"), (__bridge CFStringRef)dom));
+        if ([v isKindOfClass:[NSString class]]) s = v;
+    }
+    NSMutableArray *a = [NSMutableArray array];
+    for (NSString *p in [s componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@", \n"]])
+        if (p.length && ![p isEqual:@"com.apple.springboard"]) [a addObject:p];
+    return a;
+}
+
 static BOOL on_(void)
 {
+    if (inapp) return !ended && [conf()[@"on"] boolValue] && [allowed() containsObject:NSBundle.mainBundle.bundleIdentifier];
     CFPreferencesAppSynchronize((__bridge CFStringRef)dom);
     id v = CFBridgingRelease(CFPreferencesCopyAppValue(CFSTR("on"), (__bridge CFStringRef)dom));
     if (!v) v = CFBridgingRelease(CFPreferencesCopyValue(CFSTR("on"), (__bridge CFStringRef)dom, kCFPreferencesCurrentUser, kCFPreferencesAnyHost));
@@ -107,7 +134,7 @@ static NSDictionary *tree(NSDictionary *q)
             if (w.isKeyWindow) m[@"key"] = @YES;
             [ws addObject:m];
         }
-        return @{@"process": @"SpringBoard", @"nodes": @(n), @"capped": @(n > NMAX), @"windows": ws};
+        return @{@"process": NSBundle.mainBundle.bundleIdentifier ?: @"?", @"nodes": @(n), @"capped": @(n > NMAX), @"windows": ws};
     });
 }
 
@@ -157,7 +184,7 @@ static NSDictionary *klass(NSDictionary *q)
         return @{@"class": nm, @"super": chain, @"instance": meths(c), @"classm": meths(object_getClass(c))};
     }
     if (!fd.length) return @{@"err": @"give name or find"};
-    NSString *pre = q[@"prefix"] ?: @"SB";
+    NSString *pre = q[@"prefix"] ?: (inapp ? @"" : @"SB");
     BOOL sel = [q[@"in"] isEqual:@"sel"];
     NSMutableArray *hit = [NSMutableArray array];
     unsigned n = 0;
@@ -206,6 +233,128 @@ static NSDictionary *crashes(NSDictionary *q)
     return @{@"files": l};
 }
 
+static NSMutableArray *calls;
+static NSMutableDictionary *hooks;
+static NSLock *lk;
+
+static void unhook(NSString *key)
+{
+    [lk lock];
+    NSArray *h = hooks[key];
+    if (h) method_setImplementation((Method)[h[0] pointerValue], (IMP)[h[1] pointerValue]);
+    [hooks removeObjectForKey:key];
+    [lk unlock];
+}
+
+static BOOL plain(const char *t)
+{
+    while (*t && strchr("rnNoORV", *t)) t++;
+    return *t && strchr("@#:qQiIsSlLcCB^*v", *t);
+}
+
+static NSString *seen(const char *t, uintptr_t v)
+{
+    while (*t && strchr("rnNoORV", *t)) t++;
+    if (*t == '@') return v ? NSStringFromClass([(__bridge id)(void *)v class]) : @"nil";
+    if (*t == ':') return v ? @(sel_getName((SEL)v)) : @"nil";
+    if (*t == 'B' || *t == 'c') return [NSString stringWithFormat:@"%d", (int)(signed char)v];
+    if (strchr("iIsSC", *t)) return [NSString stringWithFormat:@"%d", (int)v];
+    if (strchr("qQlL", *t)) return [NSString stringWithFormat:@"%lld", (long long)v];
+    return @"ptr";
+}
+
+typedef uintptr_t (*Fn)(void *, SEL, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t);
+
+static NSDictionary *trace(NSDictionary *q)
+{
+    NSString *cn = q[@"class"], *sn = q[@"sel"];
+    Class c = cn.length ? NSClassFromString(cn) : nil;
+    if (!c || !sn.length) return @{@"err": @"give a class and a selector that exist"};
+    if ([q[@"static"] boolValue]) c = object_getClass(c);
+    SEL sel = NSSelectorFromString(sn);
+    Method m = class_getInstanceMethod(c, sel);
+    if (!m) return @{@"err": @"no such method"};
+    if ([@[@"retain", @"release", @"autorelease", @"dealloc", @"class", @"alloc", @"init"] containsObject:sn] || [sn hasPrefix:@"init"] || [sn hasPrefix:@"new"] || [sn hasPrefix:@"copy"])
+        return @{@"err": @"this method cannot be traced safely"};
+    unsigned n = method_getNumberOfArguments(m);
+    NSMutableArray *types = [NSMutableArray array];
+    char buf[64];
+    method_getReturnType(m, buf, sizeof buf);
+    BOOL ok = n <= 8 && plain(buf);
+    for (unsigned i = 2; ok && i < n; i++) {
+        method_getArgumentType(m, i, buf, sizeof buf);
+        ok = plain(buf);
+        [types addObject:@(buf)];
+    }
+    if (!ok) return @{@"err": @"only objects and integers, up to six arguments, can be traced"};
+    NSString *key = [NSString stringWithFormat:@"%@ %@", NSStringFromClass(c), sn];
+    if (class_isMetaClass(c)) key = [@"+" stringByAppendingString:key];
+    unhook(key);
+    class_addMethod(c, sel, method_getImplementation(m), method_getTypeEncoding(m));
+    m = class_getInstanceMethod(c, sel);
+    IMP orig = method_getImplementation(m);
+    IMP mine = imp_implementationWithBlock(^uintptr_t(void *me, uintptr_t a, uintptr_t b, uintptr_t c2, uintptr_t d, uintptr_t e, uintptr_t f) {
+        static __thread int deep;
+        if (!deep) {
+            deep = 1;
+            uintptr_t v[6] = {a, b, c2, d, e, f};
+            NSMutableArray *args = [NSMutableArray array];
+            for (NSUInteger i = 0; i < types.count; i++) [args addObject:seen([types[i] UTF8String], v[i])];
+            [lk lock];
+            [calls addObject:@{@"t": @(CACurrentMediaTime()), @"call": key, @"args": args, @"main": @((BOOL)[NSThread isMainThread])}];
+            if (calls.count > 300) [calls removeObjectAtIndex:0];
+            [lk unlock];
+            deep = 0;
+        }
+        return ((Fn)orig)(me, sel, a, b, c2, d, e, f);
+    });
+    [lk lock];
+    method_setImplementation(m, mine);
+    hooks[key] = @[[NSValue valueWithPointer:m], [NSValue valueWithPointer:(void *)orig]];
+    [lk unlock];
+    int secs = [q[@"seconds"] intValue] ?: 60;
+    secs = MIN(MAX(secs, 1), 300);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, secs * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ unhook(key); });
+    return @{@"tracing": key, @"seconds": @(secs)};
+}
+
+static NSDictionary *traced(NSDictionary *q)
+{
+    if ([q[@"stop"] boolValue])
+        for (NSString *k in [hooks.allKeys copy]) unhook(k);
+    [lk lock];
+    NSDictionary *r = @{@"calls": [calls copy], @"active": [hooks.allKeys copy]};
+    [calls removeAllObjects];
+    [lk unlock];
+    return r;
+}
+
+static NSDictionary *relay(NSString *app, NSDictionary *q)
+{
+    if (![allowed() containsObject:app]) return @{@"err": @"that app is not in the list under Zircon MCP in Settings"};
+    id p = [(id)objc_getClass("LSApplicationProxy") respondsToSelector:sel_registerName("applicationProxyForIdentifier:")]
+        ? ((id (*)(id, SEL, id))objc_msgSend)((id)objc_getClass("LSApplicationProxy"), sel_registerName("applicationProxyForIdentifier:"), app) : nil;
+    NSURL *u = call(p, "dataContainerURL");
+    if (!u) return @{@"err": @"no data folder for that app"};
+    NSString *m = [u.path stringByAppendingPathComponent:@"tmp/zai"];
+    NSString *rq = [m stringByAppendingString:@".req"], *rs = [m stringByAppendingString:@".res"];
+    NSMutableDictionary *w = [q mutableCopy];
+    [w removeObjectForKey:@"app"];
+    unlink(rs.UTF8String);
+    if (![[NSJSONSerialization dataWithJSONObject:w options:0 error:nil] writeToFile:rq atomically:YES]) return @{@"err": @"cannot reach that app"};
+    chmod(rq.UTF8String, 0666);
+    for (int i = 0; i < 300; i++) {
+        usleep(20000);
+        NSData *d = [NSData dataWithContentsOfFile:rs];
+        if (!d.length) continue;
+        unlink(rs.UTF8String);
+        id r = [NSJSONSerialization JSONObjectWithData:d options:0 error:nil];
+        return [r isKindOfClass:[NSDictionary class]] ? r : @{@"err": @"bad reply from the app"};
+    }
+    unlink(rq.UTF8String);
+    return @{@"err": @"no answer. Open the app on the iPhone, and reopen it if you just added it"};
+}
+
 static UIWindow *pill;
 static NSTimer *pilltm;
 
@@ -225,6 +374,7 @@ static NSTimer *pilltm;
 @implementation ZPT
 + (void)end
 {
+    ended = YES;
     CFPreferencesSetAppValue(CFSTR("on"), kCFBooleanFalse, (__bridge CFStringRef)dom);
     CFPreferencesAppSynchronize((__bridge CFStringRef)dom);
     pill.hidden = YES;
@@ -270,15 +420,17 @@ static NSDictionary *handle(NSDictionary *q)
 {
     if (!on_()) return @{@"err": @"off. Turn on Zircon MCP in Settings on the iPhone"};
     showpill();
-    NSString *op = q[@"op"];
+    NSString *op = q[@"op"], *app = q[@"app"];
+    if (!inapp && [app isKindOfClass:[NSString class]] && app.length) return relay(app, q);
+    if ([op isEqual:@"apps"]) return @{@"allowed": allowed()};
+    if ([op isEqual:@"trace"]) return trace(q);
+    if ([op isEqual:@"calls"]) return traced(q);
     if ([op isEqual:@"tree"]) return tree(q);
     if ([op isEqual:@"sys"]) return sys();
     if ([op isEqual:@"class"]) return klass(q);
     if ([op isEqual:@"crashes"]) return crashes(q);
     return @{@"err": @"unknown op"};
 }
-
-static char mb[1100];
 
 static void serve(void)
 {
@@ -300,13 +452,23 @@ static void serve(void)
 
 __attribute__((constructor)) static void go(void)
 {
-    if (![[[NSBundle mainBundle] bundleIdentifier] isEqualToString:@"com.apple.springboard"]) return;
+    NSString *bid = NSBundle.mainBundle.bundleIdentifier;
+    if (!bid) return;
+    inapp = ![bid isEqualToString:@"com.apple.springboard"];
     Dl_info di;
     if (!dladdr((void *)go, &di) || !di.dli_fname) return;
     const char *cut = strstr(di.dli_fname, "/usr/lib/TweakInject/");
     if (!cut) cut = strstr(di.dli_fname, "/Library/MobileSubstrate/");
     if (!cut) return;
-    snprintf(mb, sizeof mb, "%.*s/var/mobile/Library/Preferences/com.ra5i.zai", (int)(cut - di.dli_fname), di.dli_fname);
+    snprintf(base, sizeof base, "%.*s", (int)(cut - di.dli_fname), di.dli_fname);
+    if (inapp) {
+        if (![NSBundle.mainBundle.bundlePath hasSuffix:@".app"] || ![allowed() containsObject:bid]) return;
+        snprintf(mb, sizeof mb, "%szai", NSTemporaryDirectory().fileSystemRepresentation);
+    } else
+        snprintf(mb, sizeof mb, "%s/var/mobile/Library/Preferences/com.ra5i.zai", base);
+    calls = [NSMutableArray array];
+    hooks = [NSMutableDictionary dictionary];
+    lk = [NSLock new];
     dispatch_source_t tm = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0));
     dispatch_source_set_timer(tm, DISPATCH_TIME_NOW, 300 * NSEC_PER_MSEC, 100 * NSEC_PER_MSEC);
     dispatch_source_set_event_handler(tm, ^{

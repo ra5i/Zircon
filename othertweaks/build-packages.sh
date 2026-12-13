@@ -8,6 +8,7 @@ WHAT=${1:-all}; SCHEMES=${2:-all}
 [[ $SCHEMES == all ]] && SCHEMES=(rootless rootful roothide) || SCHEMES=($SCHEMES)
 OUT=$R/build/debs; mkdir -p $OUT
 V=0.0.1
+ARCHS=(-arch arm64 -arch arm64e)
 MACV=0.1.1
 RCV=0.1.1
 WINV=0.1.1
@@ -20,6 +21,29 @@ if ! ldid -e /usr/bin/true >/dev/null 2>&1; then
   done
   ldid -e /usr/bin/true >/dev/null 2>&1 || { echo "ldid does not run (libplist); reinstall ldid" >&2; exit 1; }
 fi
+
+untested() { [[ $1 == roothide ]] && return; echo " Not yet tested on $1 devices."; }
+
+port() {  # scheme stage: point the roothide-style scripts and launch job at rootless or rootful paths
+  [[ $1 == roothide ]] && return 0
+  local pre=; [[ $1 == rootless ]] && pre=/var/jb
+  local f
+  for f in $2/DEBIAN/{postinst,prerm,postrm}(N) $2/$PREFIX/usr/libexec/zircon-rcd-launch(N) $2/$PREFIX/usr/bin/zircon-rcctl(N); do
+    perl -0pi -e "s|\A#!/bin/sh\n|#!$pre/bin/sh\ncommand -v jbroot >/dev/null 2>&1 \|\| jbroot() { printf %s \"$pre\\\$1\"; }\n|" $f
+  done
+  for f in $2/$PREFIX/Library/LaunchDaemons/*.plist(N); do
+    [[ -n $pre ]] && perl -pi -e "s|<string>/bin/sh</string>|<string>$pre/bin/sh</string>|; s|<string>/usr/libexec/|<string>$pre/usr/libexec/|" $f
+  done
+  return 0
+}
+
+dylib() {  # scheme installed-dylib: rootless and rootful load it by its real path, with no roothide patch link
+  [[ $1 == roothide ]] && return 0
+  local pre=; [[ $1 == rootless ]] && pre=/var/jb
+  install_name_tool -id $pre/Library/MobileSubstrate/DynamicLibraries/${2:t} $2
+  ldid -S $2
+  rm -f $2.roothidepatch
+}
 
 scheme_paths() {  # sets PREFIX (inside the stage) and ARCH for a packaging scheme
   case $1 in
@@ -34,20 +58,19 @@ build_rc() {
   local B=$R/build/rc; mkdir -p $B
   local P=remote/phone
   local EPOCH=$(git -C $R log -1 --format=%ct -- $P 2>/dev/null); EPOCH=${EPOCH:-0}
-  xcrun -sdk iphoneos clang -target arm64e-apple-ios15.0 -Wall -O2 -fobjc-arc \
+  xcrun -sdk iphoneos clang $ARCHS -miphoneos-version-min=15.0 -Wall -O2 -fobjc-arc \
     -framework Foundation -framework AVFoundation -framework AudioToolbox -framework CoreFoundation -framework IOSurface -framework VideoToolbox -framework CoreMedia -framework CoreVideo \
     $B/QuartzCorePrivate.tbd -o $B/zircon-rcd $P/rcd.c $P/hid.c $P/wire.c $P/air.c $P/snd.m
   ldid -S$P/rcd.entitlements $B/zircon-rcd
   local APP=$B/ZirconRC.app; [[ -e $APP ]] && mv $APP $B/.prev-app-$(date +%s)
   mkdir -p $APP
-  xcrun -sdk iphoneos clang -target arm64e-apple-ios15.0 -O2 -Wall -fobjc-arc -framework UIKit -framework Foundation -framework QuartzCore -framework CoreGraphics \
+  xcrun -sdk iphoneos clang $ARCHS -miphoneos-version-min=15.0 -O2 -Wall -fobjc-arc -framework UIKit -framework Foundation -framework QuartzCore -framework CoreGraphics \
     -o $APP/ZirconRC $P/app/main.m
   xcrun actool $P/app/Assets.xcassets --compile $APP --platform iphoneos --minimum-deployment-target 15.0 \
     --app-icon AppIcon --output-partial-info-plist $B/app-icon.plist >/dev/null
   cp $P/app/Info.plist $APP/Info.plist
   ldid -S$P/app/app.entitlements $APP/ZirconRC
   for s in $SCHEMES; do
-    if [[ $s != roothide ]]; then echo "Zircon RC $RCV: $s is untested on a device; not built" >&2; continue; fi
     scheme_paths $s
     local ST=$B/stage-$s-$(date +%s)
     mkdir -p $ST/DEBIAN $ST/$PREFIX/usr/bin $ST/$PREFIX/Library/LaunchDaemons $ST/$PREFIX/Applications
@@ -57,12 +80,13 @@ build_rc() {
     install -m 644 $P/com.ra5i.zircon-rcd.plist $ST/$PREFIX/Library/LaunchDaemons/
     ditto $APP $ST/$PREFIX/Applications/ZirconRC.app
     for f in postinst prerm postrm; do install -m 755 $P/debian/$f $ST/DEBIAN/$f; done
+    port $s $ST
     cat > $ST/DEBIAN/control <<C
 Package: com.ra5i.zircon-rc
 Name: Zircon RC
 Version: $RCV
 Architecture: $ARCH
-Description: Mirror and control this iPhone from a paired Mac or Windows PC over USB or Wi-Fi. Open the app and tap Host for Wi-Fi.
+Description: Mirror and control this iPhone from a paired Mac or Windows PC over USB or Wi-Fi. Open the app and tap Host for Wi-Fi.$(untested $s)
 Maintainer: ra5i
 Author: ra5i
 Section: Zircon Tweaks
@@ -143,7 +167,6 @@ build_rapidshots() {
   ldid -S $B/RapidShots.dylib
   local s
   for s in $SCHEMES; do
-    if [[ $s != roothide ]]; then echo "Rapid Shots $FV: $s is untested on a device; not built" >&2; continue; fi
     scheme_paths $s
     local ST=$B/stage-$s-$(date +%s)
     local D=$ST/$PREFIX/Library/MobileSubstrate/DynamicLibraries
@@ -154,12 +177,13 @@ build_rapidshots() {
     install -m 644 rapidshots/RapidShotsPrefs.plist $ST/$PREFIX/Library/PreferenceLoader/Preferences/RapidShots.plist
     install -m 644 rapidshots/RapidShots.png rapidshots/RapidShots@2x.png rapidshots/RapidShots@3x.png $ST/$PREFIX/Library/PreferenceLoader/Preferences/
     for f in postinst postrm; do install -m 755 rapidshots/debian/$f $ST/DEBIAN/$f; done
+    dylib $s $D/RapidShots.dylib; port $s $ST
     cat > $ST/DEBIAN/control <<C
 Package: com.ra5i.rapidshots
 Name: Rapid Shots
 Version: $FV
 Architecture: $ARCH
-Description: Every press of the screenshot buttons takes a screenshot. Removes the delay iOS adds between screenshots, with a delay setting in Settings.
+Description: Every press of the screenshot buttons takes a screenshot. Removes the delay iOS adds between screenshots, with a delay setting in Settings.$(untested $s)
 Maintainer: ra5i
 Author: ra5i
 Section: Other Tweaks
@@ -176,18 +200,17 @@ C
 
 build_zai() {
   local B=$R/build/zai; mkdir -p $B
-  local FV=0.0.2
+  local FV=0.0.3
   local EPOCH=$(git -C $R log -1 --format=%ct -- zai 2>/dev/null); EPOCH=${EPOCH:-0}
   local A
   for A in arm64 arm64e; do
-    xcrun -sdk iphoneos clang -target $A-apple-ios15.0 -dynamiclib -fobjc-arc -Os -framework Foundation -framework UIKit -Wno-deprecated-declarations \
+    xcrun -sdk iphoneos clang -target $A-apple-ios15.0 -dynamiclib -fobjc-arc -Os -framework Foundation -framework UIKit -framework QuartzCore -Wno-deprecated-declarations \
       -install_name @loader_path/.jbroot/Library/MobileSubstrate/DynamicLibraries/ZirconAI.dylib -o $B/ZirconAI.$A zai/zai.m
   done
   rm -f $B/ZirconAI.dylib; lipo -create $B/ZirconAI.arm64 $B/ZirconAI.arm64e -output $B/ZirconAI.dylib
   ldid -S $B/ZirconAI.dylib
   local s
   for s in $SCHEMES; do
-    if [[ $s != roothide ]]; then echo "Zircon MCP $FV: $s is untested on a device; not built" >&2; continue; fi
     scheme_paths $s
     local ST=$B/stage-$s-$(date +%s)
     local D=$ST/$PREFIX/Library/MobileSubstrate/DynamicLibraries
@@ -198,12 +221,13 @@ build_zai() {
     install -m 644 zai/ZirconAIPrefs.plist $ST/$PREFIX/Library/PreferenceLoader/Preferences/ZirconAI.plist
     install -m 644 zai/ZirconAI.png zai/ZirconAI@2x.png zai/ZirconAI@3x.png $ST/$PREFIX/Library/PreferenceLoader/Preferences/
     for f in postinst postrm; do install -m 755 zai/debian/$f $ST/DEBIAN/$f; done
+    dylib $s $D/ZirconAI.dylib; port $s $ST
     cat > $ST/DEBIAN/control <<C
 Package: com.ra5i.zircon-ai
 Name: Zircon MCP
 Version: $FV
 Architecture: $ARCH
-Description: Lets a paired Mac read this iPhone's screen layout, system state and crash reports so an AI model can help build and debug tweaks. Off until you turn it on in Settings.
+Description: MCP server support for a paired Mac: screen layout, system state, crash reports, class lists and method tracing, including inside apps you list. Off until you turn it on in Settings.$(untested $s)
 Maintainer: ra5i
 Author: ra5i
 Section: Zircon Tweaks

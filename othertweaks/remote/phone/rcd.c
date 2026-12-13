@@ -1021,10 +1021,25 @@ static void *watch(void *arg)
     return arg;
 }
 
+static const char *plainroot(const char *p) { return p; }
+
+static const char *rootless(const char *p)
+{
+    static char buf[512];
+    snprintf(buf, sizeof buf, "/var/jb%s", p);
+    return buf;
+}
+
 static void rooth(void)
 {
     void *rh = dlopen("@executable_path/../../lib/libroothide.dylib", RTLD_NOW);
     jbfn = dlsym(rh ? rh : RTLD_DEFAULT, "jbroot");
+    if (jbfn) return;
+    char ex[1024];
+    uint32_t n = sizeof ex;
+    if (_NSGetExecutablePath(ex, &n) || strstr(ex, ".jbroot-")) return;
+    if (!strncmp(ex, "/usr/bin/", 9)) jbfn = plainroot;
+    else if (strstr(ex, "/var/jb/") || strstr(ex, "/preboot/")) jbfn = rootless;
 }
 
 static void gname(void)
