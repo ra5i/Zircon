@@ -106,7 +106,7 @@ export function Mark() {
     const ink = (a: number) => `rgba(${fg.split(" ").join(",")},${a})`;
 
     const size = () => {
-      dpr = Math.min(devicePixelRatio, 2);
+      dpr = Math.min(devicePixelRatio, 1.75);
       stale = true;
       W = c3.width = scene.width = Math.round(el.clientWidth * dpr);
       H = c3.height = scene.height = Math.round(el.clientHeight * dpr);
@@ -160,6 +160,7 @@ export function Mark() {
       if (stale) bake(fs);
       c.globalAlpha = intro.t;
       layers.forEach((l, k) => c.drawImage(l, ((t * (k ? 9 : -7) * dpr) % (fs * 12)) - fs * 14, 0));
+      c.textBaseline = "middle";
       c.globalAlpha = 1;
       const fade = c.createRadialGradient(cx, cy, unit * 5, cx, cy, unit * 11.5);
       fade.addColorStop(0, "#000");

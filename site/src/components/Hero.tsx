@@ -24,7 +24,7 @@ export function Hero({ src }: { src: string }) {
   return (
     <section ref={root} id="top" className="mx-auto grid max-w-6xl items-center gap-2 px-5 pt-20 md:min-h-[88vh] md:grid-cols-[1fr_1.3fr] md:pt-16">
       <div className="order-2 md:order-1">
-        <h1 aria-label="Newer apps on older iOS" className="text-[clamp(2.75rem,11vw,3.75rem)] font-semibold leading-[1] tracking-[-0.045em] md:text-[clamp(3rem,6.4vw,4.5rem)]">
+        <h1 aria-label="Newer apps on older iOS" className="text-[clamp(2.75rem,11vw,3.0625rem)] font-semibold leading-[1] tracking-[-0.045em] md:text-[clamp(3rem,6.4vw,4.5rem)]">
           {line("Newer apps")}
           {line("on older iOS")}
         </h1>
