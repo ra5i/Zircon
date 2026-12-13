@@ -207,19 +207,19 @@ Maintainer: ra5i
 Name: Zircon RC
 
 Package: com.ra5i.zircon-ai
-Version: 0.0.1
+Version: 0.0.2
 Architecture: iphoneos-arm64e
 Depends: firmware (>= 16.0), mobilesubstrate, preferenceloader, com.ra5i.zircon-rc (>= 0.1.1)
-Filename: debs/com.ra5i.zircon-ai_0.0.1_iphoneos-arm64e.deb
-Size: 21888
-MD5sum: 6ba6d845e2ba8a921ca889a32cd2a70b
-SHA1: 279dec608f22fcd1ec8bd132645848d45a133fe0
-SHA256: 1113dad7e3c2128653e516c3f97df079ecd0dc71c71f0624a8ac3ade8e68f5a3
+Filename: debs/com.ra5i.zircon-ai_0.0.2_iphoneos-arm64e.deb
+Size: 21856
+MD5sum: 2971893812fd436aa759d49d0044be90
+SHA1: 2dc51227e29004fb0d6a84644dc6a758a10aa912
+SHA256: 56fa98ea2e0db72caddcc570d833469d654a9ba5e46ca94e9a650f6cb4905003
 Section: Zircon Tweaks
 Icon: https://ra5i.github.io/Zircon/icons/zircon-ai.png
 Homepage: https://github.com/ra5i/Zircon
 Description: Lets a paired Mac read this iPhone's screen layout, system state and crash reports so an AI model can help build and debug tweaks. Off until you turn it on in Settings.
 Author: ra5i
 Maintainer: ra5i
-Name: Zircon AI
+Name: Zircon MCP
 
