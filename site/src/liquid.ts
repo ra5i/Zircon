@@ -94,11 +94,12 @@ export function liquid() {
     id = requestAnimationFrame(frame);
   };
 
-  const place = (e: PointerEvent) => {
+  const place = (e: MouseEvent) => {
     const r = el!.getBoundingClientRect();
+    if (!e.clientX && !e.clientY) return { x: el!.offsetWidth / 2, y: el!.offsetHeight / 2 };
     return { x: ((e.clientX - r.left) / r.width) * el!.offsetWidth, y: ((e.clientY - r.top) / r.height) * el!.offsetHeight };
   };
-  const take = (next: HTMLElement, e: PointerEvent) => {
+  const take = (next: HTMLElement, e: MouseEvent) => {
     if (next === el) return;
     end();
     gsap.killTweensOf(s);
@@ -115,7 +116,7 @@ export function liquid() {
   };
   const find = (e: Event) => (e.target as Element).closest?.<HTMLElement>(HIT) ?? null;
 
-  const down = (e: PointerEvent) => {
+  const press = (e: MouseEvent) => {
     const t = find(e);
     if (!t) return;
     take(t, e);
@@ -129,17 +130,17 @@ export function liquid() {
   const over = (e: PointerEvent) => {
     if (e.pointerType !== "mouse") return;
     const t = find(e);
-    if (t) {
+    if (t && t.matches(".btn")) {
       take(t, e);
       if (s.grow < 0.02) gsap.to(s, { ...place(e), duration: 0.25, ease: "power2.out", overwrite: "auto" });
       if (s.lift < 0.02) gsap.to(s, { lift: 0.8, duration: 0.25, overwrite: "auto" });
     } else if (el && s.grow < 0.02) end();
   };
 
-  addEventListener("pointerdown", down, { passive: true });
+  addEventListener("click", press);
   addEventListener("pointermove", over, { passive: true });
   return () => {
-    removeEventListener("pointerdown", down);
+    removeEventListener("click", press);
     removeEventListener("pointermove", over);
     end();
   };
