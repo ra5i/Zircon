@@ -234,6 +234,7 @@ private struct ProgressRing: View, Animatable {
 /// A turning arc. The rotation is a Core Animation animation, so it costs nothing per frame on the main thread.
 struct Spinner: View {
     @State private var turning = false
+    @Environment(\.scenePhase) private var phase
     var body: some View {
         ZStack {
             Circle().stroke(Palette.rule, lineWidth: 2)
@@ -243,6 +244,11 @@ struct Spinner: View {
                 .animation(.linear(duration: 0.9).repeatForever(autoreverses: false), value: turning)
         }
         .onAppear { turning = true }
+        .onChange(of: phase) { p in
+            guard p == .active else { return }
+            turning = false
+            DispatchQueue.main.async { turning = true }
+        }
     }
 }
 
@@ -353,6 +359,7 @@ struct Mark: View {
     var busy = false
     @State private var placed = false
     @State private var raised = false
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         GeometryReader { geo in
@@ -372,6 +379,11 @@ struct Mark: View {
             bob(busy)
         }
         .onChange(of: busy, perform: bob)
+        .onChange(of: phase) { p in
+            guard p == .active, busy else { return }
+            raised = false
+            bob(true)
+        }
         .accessibilityHidden(true)
     }
 

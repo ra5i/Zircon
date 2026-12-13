@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import UIKit
 
 struct Report: Decodable {
     struct Result: Decodable { let env, outcome, detail, device, ios, date, source: String }
@@ -155,6 +156,20 @@ final class Session: ObservableObject {
     @Published private(set) var stopping = false
     /// The frameworks the next patch adds. Starts as Zircon's choice, or the user's last choice for this app.
     @Published private(set) var chosen: [String] = []
+    @Published var bundleID = ""
+    @Published var icon: UIImage?
+    @Published var refused = false
+
+    var newID: String { bundleID.trimmingCharacters(in: .whitespacesAndNewlines) }
+    var bundleIDValid: Bool {
+        newID.isEmpty || (newID.count <= 155 &&
+            newID.range(of: #"^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$"#, options: .regularExpression) != nil)
+    }
+
+    func open(_ url: URL) {
+        guard url.isFileURL else { return }
+        if isBusy { refused = true } else { choose(url) }
+    }
     private var match: Report?
 
     /// Zircon's own choice for the app on screen: the profile's or the automatic one.
@@ -215,6 +230,8 @@ final class Session: ObservableObject {
         guard !isBusy else { return }
         release()
         match = nil
+        bundleID = ""
+        icon = nil
         scoped = url.startAccessingSecurityScopedResource()
         file = url
         inspect()
@@ -284,6 +301,18 @@ final class Session: ObservableObject {
         if replace { args.append("--replace") }
         if isCustom { args += ["--frameworks", chosen.joined(separator: ",")] }
         if !check { args.append("--no-check") }
+        if !newID.isEmpty { args += ["--bundle-id", newID] }
+        var iconDir: URL?
+        if let icon {
+            let dir = outputFolder.appendingPathComponent(".icon-" + UUID().uuidString)
+            do {
+                try IconSet.write(icon, to: dir)
+                args += ["--icon", dir.path]
+                iconDir = dir
+            } catch {
+                console.append("The new icon could not be saved: \(error.localizedDescription)")
+            }
+        }
         start(args, name: "patch", onLine: { [weak self] line in
             lines.append(line)
             let event = Event.decode(line)
@@ -301,7 +330,10 @@ final class Session: ObservableObject {
                 if event?.event == "phase", let phase = event?.phase { self.enqueue(phase) }
             }
         }) { [weak self] code, log in
-            defer { awake.end() }
+            defer {
+                awake.end()
+                if let iconDir { try? FileManager.default.removeItem(at: iconDir) }
+            }
             guard let self else { return }
             defer { self.stopping = false; self.ticker?.cancel() }
             await self.drained()

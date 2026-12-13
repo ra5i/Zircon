@@ -41,7 +41,7 @@ import zipfile
 import zlib
 from pathlib import Path
 
-VERSION = "0.0.1"
+VERSION = "0.0.2"
 HERE = Path(__file__).resolve().parent
 SEARCH = [Path(os.environ["ZIRCON_HOME"])] if os.environ.get("ZIRCON_HOME") else []
 SEARCH += [HERE, HERE.parent / "share" / "zircon", Path("/var/jb/usr/share/zircon"), Path("/usr/share/zircon"),
@@ -687,6 +687,66 @@ def strip_zip64(extra: bytes) -> bytes:
     return kept
 
 
+ICON_FILES = {"ZirconIcon60x60@2x.png": 120, "ZirconIcon60x60@3x.png": 180,
+              "ZirconIcon76x76@2x~ipad.png": 152, "ZirconIcon83.5x83.5@2x~ipad.png": 167}
+BUNDLE_ID = re.compile(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")
+
+
+def read_icons(folder: Path) -> dict[str, Path]:
+    icons = {name: folder / name for name in ICON_FILES}
+    for name, path in icons.items():
+        head = path.read_bytes()[:24] if path.is_file() else b""
+        if head[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack(">II", head[16:24]) != (ICON_FILES[name],) * 2:
+            raise Stop(EXIT_USAGE, f"The new icon needs {name} as a {ICON_FILES[name]} px PNG.")
+    return icons
+
+
+def renamed_id(value, old: str, new: str):
+    if isinstance(value, str) and (value == old or value.startswith(old + ".")):
+        return new + value[len(old):]
+    return value
+
+
+def rename_plist(info: dict, old: str, new: str) -> bool:
+    before = plistlib.dumps(info, sort_keys=True)
+    for key in ("CFBundleIdentifier", "WKCompanionAppBundleIdentifier", "WKAppBundleIdentifier"):
+        if key in info:
+            info[key] = renamed_id(info[key], old, new)
+    extension = info.get("NSExtension")
+    attributes = extension.get("NSExtensionAttributes") if isinstance(extension, dict) else None
+    if isinstance(attributes, dict) and "WKAppBundleIdentifier" in attributes:
+        attributes["WKAppBundleIdentifier"] = renamed_id(attributes["WKAppBundleIdentifier"], old, new)
+    return plistlib.dumps(info, sort_keys=True) != before
+
+
+def set_icons(info: dict) -> None:
+    info.pop("CFBundleIconFiles", None)
+    info.pop("CFBundleIconName", None)
+    info["CFBundleIcons"] = {"CFBundlePrimaryIcon": {"CFBundleIconFiles": ["ZirconIcon60x60"]}}
+    info["CFBundleIcons~ipad"] = {"CFBundlePrimaryIcon": {
+        "CFBundleIconFiles": ["ZirconIcon60x60", "ZirconIcon76x76", "ZirconIcon83.5x83.5"]}}
+
+
+def customise(z: zipfile.ZipFile, app: dict, changed: dict, dropped: tuple, work: Path,
+              bundle_id: str | None, icons: dict, out: Reporter) -> None:
+    root = app["root"]
+    plists = [n for n in z.namelist() if n.startswith(root + "/") and n.endswith("/Info.plist")
+              and not n.startswith(dropped or ("\0",))
+              and (n == f"{root}/Info.plist" or n[:-len("/Info.plist")].endswith((".appex", ".app")))]
+    for i, name in enumerate(plists):
+        data = changed[name].read_bytes() if name in changed else z.read(name)
+        info = plistlib.loads(data)
+        touched = bool(bundle_id) and rename_plist(info, app["bundle_id"], bundle_id)
+        if icons and name == f"{root}/Info.plist":
+            set_icons(info)
+            touched = True
+        if touched:
+            path = work / f"custom-{i}.plist"
+            path.write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
+            changed[name] = path
+            out.debug(f"rewrote {name[len(root) + 1:]}")
+
+
 def add_tree(out: zipfile.ZipFile, src: Path, arc: str) -> None:
     for p in sorted([src, *src.rglob("*")]):
         name = arc + ("/" + str(p.relative_to(src)) if p != src else "")
@@ -1033,6 +1093,10 @@ def cmd_patch(a, out: Reporter) -> None:
     if dest.exists() and not a.replace:
         raise Stop(EXIT_USAGE, f"{dest.name} already exists. Choose another name or pass --replace.",
                    output=shown)
+    bundle_id = a.bundle_id.strip() if a.bundle_id else None
+    if bundle_id and (len(bundle_id) > 155 or not BUNDLE_ID.fullmatch(bundle_id)):
+        raise Stop(EXIT_USAGE, "A bundle ID uses letters, numbers, hyphens and dots, like com.example.app.")
+    icons = read_icons(Path(a.icon)) if a.icon else {}
     ldid = ldid_path()
     out.debug(f"input {ipa} ({ipa.stat().st_size if ipa.exists() else 'missing'} bytes)")
     out.debug(f"output {dest}; ldid {ldid}")
@@ -1127,6 +1191,11 @@ def cmd_patch(a, out: Reporter) -> None:
                         changed[name] = plist
                         out.debug(f"{ext}: minimum iOS lowered to {profile['set_minimum_os']}")
 
+            if bundle_id == app["bundle_id"]:
+                bundle_id = None
+            if bundle_id or icons:
+                customise(z, app, changed, dropped, work, bundle_id, icons, out)
+
             out.phase("Signing")
             to_sign = [(name, path) for name, path in changed.items() if path in entitlements]
             for i, (name, path) in enumerate(to_sign):
@@ -1150,6 +1219,10 @@ def cmd_patch(a, out: Reporter) -> None:
                     out.progress("Writing copy", done / total)
                 for name, src in components:
                     add_tree(dst, src, f"{root}/Frameworks/{name}.framework")
+                taken = set(dst.namelist())
+                for name, src in icons.items():
+                    if f"{root}/{name}" not in taken:
+                        dst.write(src, f"{root}/{name}")
             if a.check:
                 out.phase("Checking copy")
                 check_copy(partial, app["executable"], [n for n in dst.namelist() if n.startswith(replaced)],
@@ -1209,6 +1282,8 @@ def main() -> None:
     p.add_argument("--no-check", dest="check", action="store_false", help="skip re-reading the finished copy")
     p.add_argument("--allow-missing", action="store_true", help="universal mode: make imports nothing provides weak "
                    "(they bind to NULL and crash where used) instead of refusing the app")
+    p.add_argument("--bundle-id", metavar="ID", help="give the copy a new bundle ID, so it installs beside the original")
+    p.add_argument("--icon", metavar="DIR", help="folder with the four ZirconIcon PNGs to use as the copy's icon")
     p.set_defaults(run=cmd_patch)
     p = sub.add_parser("frameworks", help="show the frameworks Zircon can add")
     p.add_argument("--json", action="store_true")

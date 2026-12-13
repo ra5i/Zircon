@@ -41,6 +41,16 @@ struct RootView: View {
         .id(themeID)
         .transition(.opacity)
         .sheet(isPresented: $choosingTheme) { ThemeSheet() }
+        .onOpenURL { url in
+            choosingTheme = false
+            tab = .patcher
+            session.open(url)
+        }
+        .alert("A patch is running", isPresented: $session.refused) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Stop it or let it finish, then open the file again.")
+        }
         .onAppear { Theme.applyStyle() }
         .onChange(of: tab) { _ in Feedback.tap() }
     }
@@ -74,6 +84,7 @@ struct PatcherView: View {
                 .animation(.easeOut(duration: 0.24), value: session.state.key)
                 .animation(.easeOut(duration: 0.24), value: session.file)
             }
+            .safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: 0).background(.bar) }
             .background(Backdrop())
             .navigationBarHidden(true)
         }
@@ -135,7 +146,11 @@ struct PatcherView: View {
                     PrimaryButton("Choose components") { choosingFrameworks = true }
                     Text("Select at least one component to patch.").font(.footnote).foregroundColor(Palette.secondary)
                 } else {
+                    Rule()
+                    Customize(report: report)
                     PrimaryButton("Patch IPA") { session.requestPatch() }
+                        .disabled(!session.bundleIDValid)
+                        .opacity(session.bundleIDValid ? 1 : 0.45)
                 }
             }
             .sheet(isPresented: $choosingFrameworks) {

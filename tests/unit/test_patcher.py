@@ -11,6 +11,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import plistlib
+import struct
 import unittest
 import zipfile
 from pathlib import Path
@@ -213,6 +215,33 @@ class PatcherTest(unittest.TestCase):
         warnings = [e for e in self.events(r) if e["event"] == "warning"]
         self.assertTrue(any("_os_sync_wait_on_address" in e.get("symbols", []) for e in warnings), warnings)
         self.assertEqual(self.events(r)[-1]["universal"]["imports_without_provider"], 1)
+
+    def test_copy_takes_a_new_bundle_id_and_icon(self):
+        icons = self.tmp / "icons"
+        icons.mkdir(exist_ok=True)
+        for name, size in {"ZirconIcon60x60@2x.png": 120, "ZirconIcon60x60@3x.png": 180,
+                           "ZirconIcon76x76@2x~ipad.png": 152, "ZirconIcon83.5x83.5@2x~ipad.png": 167}.items():
+            (icons / name).write_bytes(b"\x89PNG\r\n\x1a\n" + b"\0\0\0\rIHDR" + struct.pack(">II", size, size))
+        source = self.tmp / "with-extension.ipa"
+        shutil.copy(self.auto, source)
+        with zipfile.ZipFile(source, "a") as z:
+            z.writestr("Payload/Sample.app/PlugIns/W.appex/Info.plist", plistlib.dumps(
+                {"CFBundleIdentifier": "io.github.ra5i.zircon.sample.widget", "MinimumOSVersion": "15.0"}))
+        out = self.tmp / "renamed.ipa"
+        r = self.zircon("patch", source, "-o", out, "--bundle-id", "com.example.other", "--icon", icons)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        with zipfile.ZipFile(out) as z:
+            info = plistlib.loads(z.read("Payload/Sample.app/Info.plist"))
+            ext = plistlib.loads(z.read("Payload/Sample.app/PlugIns/W.appex/Info.plist"))
+            self.assertIn("Payload/Sample.app/ZirconIcon60x60@3x.png", z.namelist())
+        self.assertEqual(info["CFBundleIdentifier"], "com.example.other")
+        self.assertEqual(ext["CFBundleIdentifier"], "com.example.other.widget")
+        self.assertEqual(info["CFBundleIcons"]["CFBundlePrimaryIcon"], {"CFBundleIconFiles": ["ZirconIcon60x60"]})
+
+    def test_a_bad_bundle_id_is_refused(self):
+        r = self.zircon("patch", self.auto, "-o", self.tmp / "bad.ipa", "--bundle-id", "no spaces here")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertFalse((self.tmp / "bad.ipa").exists())
 
     def test_a_zircon_copy_is_not_patched_again(self):
         first = self.tmp / "again" / "S.ipa"

@@ -22,6 +22,28 @@
 	<key>LSRequiresIPhoneOS</key><true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key><true/>
 	<key>UIFileSharingEnabled</key><true/>
+	<key>CFBundleDocumentTypes</key><array><dict>
+		<key>CFBundleTypeName</key><string>iOS App</string>
+		<key>CFBundleTypeRole</key><string>Viewer</string>
+		<key>LSHandlerRank</key><string>Alternate</string>
+		<key>LSItemContentTypes</key><array><string>com.apple.itunes.ipa</string><string>com.opa334.trollstore.tipa</string></array>
+	</dict></array>
+	<key>UTImportedTypeDeclarations</key><array><dict>
+		<key>UTTypeIdentifier</key><string>com.apple.itunes.ipa</string>
+		<key>UTTypeDescription</key><string>iOS App</string>
+		<key>UTTypeConformsTo</key><array><string>public.data</string></array>
+		<key>UTTypeTagSpecification</key><dict>
+			<key>public.filename-extension</key><array><string>ipa</string></array>
+		</dict>
+	</dict><dict>
+		<key>UTTypeIdentifier</key><string>com.opa334.trollstore.tipa</string>
+		<key>UTTypeDescription</key><string>AirDrop friendly iOS app</string>
+		<key>UTTypeConformsTo</key><array><string>public.data</string></array>
+		<key>UTTypeTagSpecification</key><dict>
+			<key>public.filename-extension</key><array><string>tipa</string></array>
+			<key>public.mime-type</key><string>application/trollstore-ipa</string>
+		</dict>
+	</dict></array>
 	<key>MinimumOSVersion</key><string>15.0</string>
 	<key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
 	<key>UILaunchScreen</key><dict/>

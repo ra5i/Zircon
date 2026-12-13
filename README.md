@@ -42,8 +42,9 @@
 You need a jailbroken iPhone on iOS 16 (rootless, rootful or roothide), [TrollStore](https://github.com/opa334/TrollStore) or TrollStore Lite, and a decrypted IPA of an app you own.
 
 1. Add `https://ra5i.github.io/Zircon/` in Sileo or Zebra and install **Zircon**
-2. Open it, tap **Select IPA** and choose your file
-3. Tap **Patch IPA**, then **Install with TrollStore**
+2. Open it, tap **Select IPA** and choose your file, or open an IPA from AirDrop or Files with Zircon
+3. To change the copy's bundle ID or icon, open **Bundle ID and icon**
+4. Tap **Patch IPA**, then **Install with TrollStore**
 
 Copies are saved in `/var/mobile/Documents/Zircon`. Your original file is not changed. New app support arrives as **Zircon Libraries** updates.
 
@@ -70,6 +71,7 @@ The package also installs `zircon`, which runs on macOS with Python 3.9+ and ldi
 ```bash
 zircon inspect App.ipa
 zircon patch App.ipa
+zircon patch App.ipa --bundle-id com.example.app   # install beside the original
 ```
 
 ### Build from source
