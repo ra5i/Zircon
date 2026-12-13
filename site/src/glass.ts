@@ -43,13 +43,8 @@ const SEG = FS
 }`)
   .replace("float bend=(1.-sqrt(max(1.-t*t,0.)))*B*lift;", "float bend=(1.-sqrt(max(1.-t*t,0.)))*B*max(lift,.55);")
   .replace("/(1.+.1*lift)-n*bend", "/(1.06+.08*lift)-n*bend")
-  .replace("*(.35+.65*lift);", "*(1.5+.6*lift);\n    g+=smoothstep(-2.5*px,-.5*px,d)*(.1+.3*pow(abs(light),3.))+.05*smoothstep(.2,1.,-(p.y-a.y)/a.w);")
-  .replace("vec2 ab=n*bend*.06;", "vec2 ab=n*bend*.16;")
-  .replace("float B=12.*px;", "float B=15.*px;")
-  .replace("float on=", `float dt=sb(p,track);
-  float rim=smoothstep(-6.*px,0.,dt)*step(dt,0.)*step(0.,d);
-  col+=rim*rim*(p.y<track.y?.11:.06);
-  float on=`);
+  .replace("*(.35+.65*lift);", "*lift*(.35+.65*lift);")
+  .replace("float B=12.*px;", "float B=15.*px;");
 
 function build(cv: HTMLCanvasElement, fs: string, hollow: boolean) {
   const gl = cv.getContext("webgl", { antialias: false, alpha: hollow, premultipliedAlpha: true, powerPreference: "low-power" });

@@ -57,7 +57,7 @@ export function Tabs({ list, at, pick }: { list: string[]; at: number; pick: (i:
       const rgb = (n: string) => css.getPropertyValue(n).trim().split(/\s+/).map(Number);
       const bg = rgb("--bg"), card = rgb("--card"), fg = rgb("--fg"), dim = rgb("--dim");
       const mix = (t: number) => bg.map((v, i) => v + (fg[i] - v) * t);
-      gl.look([bg, mix(0.07), dark.matches ? mix(0.2) : card, fg, dim],
+      gl.look([bg, mix(0.07), dark.matches ? mix(0.13) : card, fg, dim],
         [(W / 2) * dpr, cy * dpr, (el.offsetWidth / 2) * dpr, (el.offsetHeight / 2) * dpr], dpr);
     };
     const render = () => {
@@ -144,7 +144,7 @@ export function Tabs({ list, at, pick }: { list: string[]; at: number; pick: (i:
 
   return (
     <div className="-mx-5 overflow-x-auto px-5 [scrollbar-width:none]">
-      <div ref={box} role="tablist" onKeyDown={key} onPointerDown={down} onPointerMove={slide} onPointerUp={drop} onPointerCancel={drop} className="relative my-2 flex w-max select-none gap-1 rounded-full border border-transparent bg-fg/[0.07] p-1">
+      <div ref={box} role="tablist" onKeyDown={key} onPointerDown={down} onPointerMove={slide} onPointerUp={drop} onPointerCancel={drop} className="relative my-2 flex w-max select-none gap-1 rounded-full border border-transparent p-1">
         {!flat && <canvas ref={cv} aria-hidden className="pointer-events-none absolute left-[-9px] top-[-9px]" />}
         {list.map((t, i) => (
           <button key={t} id={`tab-${i}`} role="tab" aria-selected={at === i} aria-controls="panel" tabIndex={at === i ? 0 : -1} onClick={() => pick(i)} style={{ touchAction: at === i ? "none" : "auto" }}
