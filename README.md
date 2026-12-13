@@ -1,5 +1,8 @@
 <p align="center">
-  <a href="https://ra5i.github.io/Zircon/"><img src="assets/media/break.gif" width="720" alt="The Zircon mark, cut like a stone, breaking into small pieces and coming back together"></a>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/mark-animated-dark.svg">
+    <img src="assets/brand/mark-animated.svg" width="96" height="96" alt="Zircon">
+  </picture>
 </p>
 
 <h1 align="center">Zircon</h1>
@@ -13,6 +16,10 @@
 </p>
 
 <p align="center"><a href="https://ra5i.github.io/Zircon/">ra5i.github.io/Zircon</a> · <a href="https://github.com/ra5i/Zircon/releases">Releases</a></p>
+
+<p align="center">
+  <a href="https://ra5i.github.io/Zircon/"><img src="assets/media/break.gif" width="720" alt="The Zircon mark, cut like a stone, breaking into small pieces and coming back together"></a>
+</p>
 
 <br>
 
