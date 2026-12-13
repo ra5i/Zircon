@@ -703,7 +703,7 @@ static void *aiask(void *arg)
     ex[0] = 0;
     _NSGetExecutablePath(ex, &xl);
     char *cut = strstr(ex, "/usr/bin/");
-    if (cut) *cut = 0;
+    if (cut && strstr(ex, ".jbroot-")) *cut = 0;
     else ex[0] = 0;
     snprintf(rq, sizeof rq, "%s/var/mobile/Library/Preferences/com.ra5i.zai.req", ex);
     snprintf(rs, sizeof rs, "%s/var/mobile/Library/Preferences/com.ra5i.zai.res", ex);

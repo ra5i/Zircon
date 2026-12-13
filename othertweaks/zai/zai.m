@@ -23,15 +23,14 @@ static BOOL inapp, ended;
 
 static NSDictionary *conf(void)
 {
-    return [NSDictionary dictionaryWithContentsOfFile:[NSString stringWithFormat:@"%s/var/mobile/Library/Preferences/com.ra5i.zai.plist", base]]
-        ?: [NSDictionary dictionaryWithContentsOfFile:@"/var/mobile/Library/Preferences/com.ra5i.zai.plist"];
+    return [NSDictionary dictionaryWithContentsOfFile:[NSString stringWithFormat:@"%s/var/mobile/Library/Preferences/com.ra5i.zai.plist", base]];
 }
 
 static NSArray *allowed(void)
 {
     NSDictionary *d = conf();
     NSString *s = [d[@"apps"] isKindOfClass:[NSString class]] ? d[@"apps"] : @"";
-    if (!inapp) {
+    {
         CFPreferencesAppSynchronize((__bridge CFStringRef)dom);
         id v = CFBridgingRelease(CFPreferencesCopyAppValue(CFSTR("apps"), (__bridge CFStringRef)dom));
         if ([v isKindOfClass:[NSString class]]) s = v;
@@ -44,7 +43,11 @@ static NSArray *allowed(void)
 
 static BOOL on_(void)
 {
-    if (inapp) return !ended && [conf()[@"on"] boolValue] && [allowed() containsObject:NSBundle.mainBundle.bundleIdentifier];
+    if (inapp) {
+        char m[1200];
+        snprintf(m, sizeof m, "%s.on", mb);
+        return !ended && access(m, F_OK) == 0;
+    }
     CFPreferencesAppSynchronize((__bridge CFStringRef)dom);
     id v = CFBridgingRelease(CFPreferencesCopyAppValue(CFSTR("on"), (__bridge CFStringRef)dom));
     if (!v) v = CFBridgingRelease(CFPreferencesCopyValue(CFSTR("on"), (__bridge CFStringRef)dom, kCFPreferencesCurrentUser, kCFPreferencesAnyHost));
@@ -338,6 +341,12 @@ static NSDictionary *relay(NSString *app, NSDictionary *q)
     if (!u) return @{@"err": @"no data folder for that app"};
     NSString *m = [u.path stringByAppendingPathComponent:@"tmp/zai"];
     NSString *rq = [m stringByAppendingString:@".req"], *rs = [m stringByAppendingString:@".res"];
+    NSString *mark = [m stringByAppendingString:@".on"];
+    if (access(mark.UTF8String, F_OK)) {
+        if (![NSData.data writeToFile:mark atomically:NO]) return @{@"err": @"cannot reach that app"};
+        chmod(mark.UTF8String, 0666);
+        return @{@"err": @"ready now. Close the app on the iPhone, open it again, then repeat"};
+    }
     NSMutableDictionary *w = [q mutableCopy];
     [w removeObjectForKey:@"app"];
     unlink(rs.UTF8String);
@@ -462,10 +471,13 @@ __attribute__((constructor)) static void go(void)
     if (!cut) return;
     snprintf(base, sizeof base, "%.*s", (int)(cut - di.dli_fname), di.dli_fname);
     if (inapp) {
-        if (![NSBundle.mainBundle.bundlePath hasSuffix:@".app"] || ![allowed() containsObject:bid]) return;
+        if (![NSBundle.mainBundle.bundlePath hasSuffix:@".app"]) return;
         snprintf(mb, sizeof mb, "%szai", NSTemporaryDirectory().fileSystemRepresentation);
+        char m[1200];
+        snprintf(m, sizeof m, "%s.on", mb);
+        if (access(m, F_OK)) return;
     } else
-        snprintf(mb, sizeof mb, "%s/var/mobile/Library/Preferences/com.ra5i.zai", base);
+        snprintf(mb, sizeof mb, "%s/var/mobile/Library/Preferences/com.ra5i.zai", strstr(base, ".jbroot-") ? base : "");
     calls = [NSMutableArray array];
     hooks = [NSMutableDictionary dictionary];
     lk = [NSLock new];
