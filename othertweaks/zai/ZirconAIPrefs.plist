@@ -11,12 +11,12 @@
 		<key>isController</key>
 		<true/>
 		<key>label</key>
-		<string>Zircon AI</string>
+		<string>Zircon MCP</string>
 		<key>icon</key>
 		<string>ZirconAI.png</string>
 	</dict>
 	<key>title</key>
-	<string>Zircon AI</string>
+	<string>Zircon MCP</string>
 	<key>items</key>
 	<array>
 		<dict>
@@ -41,7 +41,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>Zircon AI 0.0.1. Needs Zircon RC with Host on. Made for iOS 16 with Dopamine roothide.</string>
+			<string>Zircon MCP 0.0.2. Needs Zircon RC with Host on. Made for iOS 16 with Dopamine roothide.</string>
 		</dict>
 	</array>
 </dict>

@@ -176,7 +176,7 @@ C
 
 build_zai() {
   local B=$R/build/zai; mkdir -p $B
-  local FV=0.0.1
+  local FV=0.0.2
   local EPOCH=$(git -C $R log -1 --format=%ct -- zai 2>/dev/null); EPOCH=${EPOCH:-0}
   local A
   for A in arm64 arm64e; do
@@ -187,7 +187,7 @@ build_zai() {
   ldid -S $B/ZirconAI.dylib
   local s
   for s in $SCHEMES; do
-    if [[ $s != roothide ]]; then echo "Zircon AI $FV: $s is untested on a device; not built" >&2; continue; fi
+    if [[ $s != roothide ]]; then echo "Zircon MCP $FV: $s is untested on a device; not built" >&2; continue; fi
     scheme_paths $s
     local ST=$B/stage-$s-$(date +%s)
     local D=$ST/$PREFIX/Library/MobileSubstrate/DynamicLibraries
@@ -200,7 +200,7 @@ build_zai() {
     for f in postinst postrm; do install -m 755 zai/debian/$f $ST/DEBIAN/$f; done
     cat > $ST/DEBIAN/control <<C
 Package: com.ra5i.zircon-ai
-Name: Zircon AI
+Name: Zircon MCP
 Version: $FV
 Architecture: $ARCH
 Description: Lets a paired Mac read this iPhone's screen layout, system state and crash reports so an AI model can help build and debug tweaks. Off until you turn it on in Settings.

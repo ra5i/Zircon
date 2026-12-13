@@ -268,7 +268,7 @@ static void showpill(void)
 
 static NSDictionary *handle(NSDictionary *q)
 {
-    if (!on_()) return @{@"err": @"off. Turn on Zircon AI in Settings on the iPhone"};
+    if (!on_()) return @{@"err": @"off. Turn on Zircon MCP in Settings on the iPhone"};
     showpill();
     NSString *op = q[@"op"];
     if ([op isEqual:@"tree"]) return tree(q);
