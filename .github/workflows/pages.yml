@@ -1,0 +1,49 @@
+name: publish
+on:
+  push:
+    branches: [gh-pages]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: github-pages
+      url: https://ra5i.github.io/Zircon/
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+      - id: a
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - if: steps.a.outcome == 'failure'
+        run: sleep 60
+      - id: b
+        if: steps.a.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - if: steps.b.outcome == 'failure'
+        run: sleep 180
+      - if: steps.b.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+      - name: Check the site is live
+        run: |
+          for i in $(seq 40); do
+            ok=1
+            for f in index.html Packages Release; do
+              curl -fsS "https://ra5i.github.io/Zircon/$f?$GITHUB_SHA$i" | cmp -s - "$f" || ok=0
+            done
+            [ $ok = 1 ] && exit 0
+            sleep 15
+          done
+          echo "site does not match gh-pages"
+          exit 1
