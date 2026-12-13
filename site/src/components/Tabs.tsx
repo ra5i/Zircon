@@ -32,7 +32,7 @@ export function Tabs({ list, at, pick }: { list: string[]; at: number; pick: (i:
     const mask = document.createElement("canvas"), c = mask.getContext("2d", { alpha: false })!;
     const dark = matchMedia("(prefers-color-scheme: dark)");
     const o = s.current;
-    let id = 0, dpr = 1, cy = 0, half = 0, wide: number[] = [];
+    let dpr = 1, cy = 0, half = 0, wide: number[] = [];
     const setup = () => {
       const W = el.offsetWidth + PAD * 2, H = el.offsetHeight + PAD * 2, all = tabs();
       dpr = Math.min(devicePixelRatio, 3);
@@ -60,22 +60,25 @@ export function Tabs({ list, at, pick }: { list: string[]; at: number; pick: (i:
       gl.look([bg, mix(0.07), dark.matches ? mix(0.13) : card, fg, dim],
         [(W / 2) * dpr, cy * dpr, (el.offsetWidth / 2) * dpr, (el.offsetHeight / 2) * dpr], dpr);
     };
+    let dirty = false;
     const render = () => {
-      id = 0;
+      dirty = false;
       const x = PAD + 1 + (o.l + o.r) / 2, w = o.r - o.l;
       const stretch = Math.max(0, w - wide[now.current]);
       const h = half * (1 + 0.22 * o.lift - Math.min(0.2, stretch / 700));
       gl.draw([x * dpr, cy * dpr, (w / 2) * (1 + 0.04 * o.lift) * dpr, h * dpr], [x * dpr, cy * dpr, (w / 2) * dpr, half * dpr], o.lift);
     };
-    o.paint = () => { id ||= requestAnimationFrame(render); };
+    const flush = () => { if (dirty) render(); };
+    o.paint = () => { dirty = true; };
+    gsap.ticker.add(flush);
     const fit = () => {
       setup();
       const [x, w] = goal(now.current);
       o.l = x - w / 2;
       o.r = x + w / 2;
-      o.paint();
+      render();
     };
-    const theme = () => { setup(); o.paint(); };
+    const theme = () => { setup(); render(); };
     const lost = () => setFlat(true);
     const ro = new ResizeObserver(fit);
     ro.observe(el);
@@ -84,8 +87,7 @@ export function Tabs({ list, at, pick }: { list: string[]; at: number; pick: (i:
     dark.addEventListener("change", theme);
     c3.addEventListener("webglcontextlost", lost);
     return () => {
-      cancelAnimationFrame(id);
-      id = 0;
+      gsap.ticker.remove(flush);
       o.paint = () => {};
       ro.disconnect();
       dark.removeEventListener("change", theme);
