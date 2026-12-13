@@ -1,6 +1,7 @@
 import * as T from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { calm } from "./motion";
+import { tap } from "./lens";
 
 const W = 645, H = 1398;
 
@@ -184,6 +185,7 @@ export function phone(cv: HTMLCanvasElement) {
     body.rotation.z = calm ? 0 : Math.sin(pr * Math.PI * 2) * 0.05;
     body.position.y = calm ? 0 : Math.sin(ms / 1100) * 0.04;
     gl.render(world, cam);
+    tap(gl.domElement);
     cancelAnimationFrame(id);
     if (seen) id = requestAnimationFrame(frame);
   };

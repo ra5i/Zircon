@@ -1,6 +1,7 @@
 import { KeyboardEvent, PointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { seg } from "../glass";
 import { calm, gsap } from "../motion";
+import { tap } from "../lens";
 
 const PAD = 8;
 
@@ -67,6 +68,7 @@ export function Tabs({ list, at, pick }: { list: string[]; at: number; pick: (i:
       const stretch = Math.max(0, w - wide[now.current]);
       const h = half * (1 + 0.22 * o.lift - Math.min(0.2, stretch / 700));
       gl.draw([x * dpr, cy * dpr, (w / 2) * (1 + 0.04 * o.lift) * dpr, h * dpr], [x * dpr, cy * dpr, (w / 2) * dpr, half * dpr], o.lift);
+      tap(cv.current!, true);
     };
     const flush = () => { if (dirty) render(); };
     o.paint = () => { dirty = true; };

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { calm, gsap } from "../motion";
+import { tap as snap } from "../lens";
 
 type P = [number, number];
 const QUADS: P[][] = [
@@ -243,6 +244,7 @@ export function Mark() {
       gl.uniform2fv(uA, verts[0]);
       gl.uniform2fv(uB, verts[1]);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      snap(c3, calm);
       if (seen && !calm) id = requestAnimationFrame(frame);
     };
     const run = () => { id ||= requestAnimationFrame(frame); };
