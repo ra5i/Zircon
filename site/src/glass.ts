@@ -20,17 +20,18 @@ void main(){
   if(d<1.5){
     vec2 e=vec2(1.5*px,0.);
     vec2 n=normalize(vec2(map(p+e.xy)-map(p-e.xy),map(p+e.yx)-map(p-e.yx))+1e-5);
-    float B=44.*px;
+    float B=30.*px;
+    for(int i=0;i<4;i++){if(sb(p,box[i],rad[i])<8.*px)B=clamp(min(box[i].z,box[i].w)*.36,14.*px,40.*px);}
     float t=clamp(1.+d/B,0.,1.);
-    float bend=(1.-sqrt(max(1.-t*t,0.)))*B*1.5;
+    float bend=(1.-sqrt(max(1.-t*t,0.)))*B*.85;
     vec2 q=p-n*bend;
     float blur=1.2*px*(1.-t);
-    vec3 g=vec3(soft(q-n*bend*.12,blur).r,soft(q,blur).g,soft(q+n*bend*.12,blur).b);
-    g=mix(g,vec3(1.),.07+.05*t);
+    vec3 g=vec3(soft(q-n*bend*.045,blur).r,soft(q,blur).g,soft(q+n*bend*.045,blur).b);
+    g=mix(g,vec3(1.),.06+.04*t);
     float light=dot(n,normalize(vec2(-.55,-.83)));
     float rim=smoothstep(-2.4*px,-.4*px,d);
-    g+=rim*(.18+.82*pow(abs(light),3.));
-    g+=pow(t,5.)*.16*max(light,0.)+pow(t,3.)*.06;
+    g+=rim*(.06+.72*pow(abs(light),3.));
+    g+=pow(t,5.)*.16*max(light,0.)+pow(t,3.)*.04;
     col=mix(g,col,smoothstep(-.8,.8,d));
   }
   gl_FragColor=vec4(col,1.);

@@ -36,6 +36,7 @@ export function Liquid() {
     const boxes = new Float32Array(16), radii = new Float32Array(4);
     let W = 0, H = 0, dpr = 1, id = 0, seen = false, held = false;
     let x = 0, y = 0, tx = 0, ty = 0, vx = 0, vy = 0, idle = 0;
+    let start: { x: number; y: number; t: number } | null = null;
 
     const size = () => {
       dpr = Math.min(devicePixelRatio, 1.6);
@@ -95,9 +96,9 @@ export function Liquid() {
       const r = cv.getBoundingClientRect();
       return [(cx - r.left) * dpr, (cy - r.top) * dpr];
     };
-    const near = (cx: number, cy: number) => {
+    const near = (cx: number, cy: number, reach: number) => {
       const [a, b] = at(cx, cy);
-      return Math.hypot(a - x, b - y) < Math.min(W * 0.24, H * 0.14) * 1.5;
+      return Math.hypot(a - x, b - y) < Math.min(W * 0.24, H * 0.14) * reach;
     };
     const aim = (cx: number, cy: number) => {
       [tx, ty] = at(cx, cy);
@@ -105,20 +106,29 @@ export function Liquid() {
       if (calm) paint();
     };
     const down = (e: PointerEvent) => {
-      if (e.pointerType === "touch" || !near(e.clientX, e.clientY)) return;
+      if (e.pointerType === "touch" || !near(e.clientX, e.clientY, 1.3)) return;
       held = true;
       cv.setPointerCapture(e.pointerId);
     };
     const move = (e: PointerEvent) => e.pointerType === "mouse" && aim(e.clientX, e.clientY);
-    const up = () => (held = false);
+    const up = () => {
+      held = false;
+      start = null;
+    };
     const grab = (e: TouchEvent) => {
-      held = near(e.touches[0].clientX, e.touches[0].clientY);
-      if (held) e.preventDefault();
+      const p = e.touches[0];
+      held = false;
+      start = near(p.clientX, p.clientY, 1) ? { x: p.clientX, y: p.clientY, t: e.timeStamp } : null;
     };
     const drag = (e: TouchEvent) => {
+      const p = e.touches[0];
+      if (start) {
+        held = Math.abs(p.clientX - start.x) > Math.abs(p.clientY - start.y) || e.timeStamp - start.t > 150;
+        start = null;
+      }
       if (!held) return;
       e.preventDefault();
-      aim(e.touches[0].clientX, e.touches[0].clientY);
+      aim(p.clientX, p.clientY);
     };
 
     size();
@@ -160,7 +170,7 @@ export function Liquid() {
     <section ref={root} aria-label="Select, patch, install" className="px-3 py-6 md:px-5">
       <div className="relative mx-auto h-[78vh] min-h-[460px] max-w-6xl overflow-hidden rounded-[36px] bg-[#0b1622]" style={{ height: "78svh" }}>
         <canvas ref={ref} className="block h-full w-full select-none" style={{ WebkitTouchCallout: "none" }} />
-        <p className="pointer-events-none absolute inset-x-0 bottom-4 text-center text-sm text-white/70">Drag the glass</p>
+        <p className="pointer-events-none absolute inset-x-0 bottom-4 text-center text-sm text-white/70">Move the glass</p>
       </div>
     </section>
   );

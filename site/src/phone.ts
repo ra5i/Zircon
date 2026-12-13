@@ -87,8 +87,14 @@ export function phone(cv: HTMLCanvasElement) {
     body.add(lens);
   }
 
-  let at = 0, was = 0, when = 0, pr = 0, mx = 0, my = 0, seen = false, id = 0;
-  const redraw = () => seen || frame(performance.now());
+  const from = document.createElement("canvas"), fc = from.getContext("2d")!;
+  from.width = W;
+  from.height = H;
+  let at = 0, was = 0, when = 0, pr = 0, mx = 0, my = 0, seen = false, id = 0, dirty = true;
+  const redraw = () => {
+    dirty = true;
+    frame(performance.now());
+  };
   const shots = [img("./shots/ready.jpg", redraw), img("./shots/components.jpg", redraw), img("./shots/done.jpg", redraw)];
   const mark = img("./pkg/zircon.png", redraw);
   const vid = document.createElement("video");
@@ -96,6 +102,10 @@ export function phone(cv: HTMLCanvasElement) {
   vid.muted = true;
   vid.playsInline = true;
   vid.preload = "auto";
+  vid.setAttribute("playsinline", "");
+  vid.setAttribute("aria-hidden", "true");
+  vid.style.cssText = "position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:0.01;pointer-events:none;z-index:-1";
+  cv.parentElement!.appendChild(vid);
 
   const text = (s: string, x: number, y: number, size: number, color = "#f4f3ef", weight = 500, align: CanvasTextAlign = "left") => {
     c.font = `${weight} ${size}px "Geist Variable", system-ui`;
@@ -136,7 +146,7 @@ export function phone(cv: HTMLCanvasElement) {
       text(k === 1 ? "Open" : "Get", W / 2, 701, 34, k > 0.5 ? "#111214" : "#f4f3ef", 600, "center");
       ["zircon", "Zircon Libraries 0.0.5", "Version 0.0.2"].slice(1).forEach((s, j) => text(s, 48, 850 + j * 76, 30, "#929499"));
     } else {
-      const s = i === 4 && vid.readyState > 1 ? vid : shots[i === 4 ? 2 : i - 2];
+      const s = i === 4 && vid.readyState > 1 ? vid : shots[i === 4 ? 0 : i - 2];
       if (s instanceof HTMLVideoElement || (s.complete && s.naturalWidth)) c.drawImage(s, 0, 0, W, H);
     }
   };
@@ -144,17 +154,29 @@ export function phone(cv: HTMLCanvasElement) {
   const frame = (ms: number) => {
     const age = (ms - when) / 1000;
     const k = calm ? 1 : Math.min(1, age / 0.55), e = 1 - Math.pow(1 - k, 4);
-    const dir = at >= was ? 1 : -1;
-    screen(at, age);
-    if (k < 1 && was !== at) {
-      const next = c.getImageData(0, 0, W, H), keep = document.createElement("canvas");
-      keep.width = W;
-      keep.height = H;
-      keep.getContext("2d")!.putImageData(next, 0, 0);
-      screen(was, 9);
-      c.drawImage(keep, dir * (1 - e) * W, 0);
+    const busy = k < 1 || (at < 2 && !calm && age < 2.6) || (at === 4 && !vid.paused);
+    if (dirty || busy) {
+      if (k < 1 && was !== at) {
+        screen(at, age);
+        const x = (at > was ? 1 : -1) * (1 - e) * W;
+        c.save();
+        c.beginPath();
+        c.rect(x, 0, W, H);
+        c.clip();
+        c.translate(x, 0);
+        screen(at, age);
+        c.restore();
+        c.save();
+        c.beginPath();
+        if (x > 0) c.rect(0, 0, x, H);
+        else c.rect(x + W, 0, -x, H);
+        c.clip();
+        c.drawImage(from, 0, 0);
+        c.restore();
+      } else screen(at, age);
+      tex.needsUpdate = true;
+      dirty = busy;
     }
-    tex.needsUpdate = true;
     const intro = calm ? 1 : Math.min(1, 0.55 + pr / 0.1);
     const sway = calm ? 0 : Math.sin(pr * Math.PI * 5) * 0.34;
     body.rotation.y += ((1 - intro) * Math.PI + sway * intro - 0.12 + mx * 0.25 - body.rotation.y) * (calm ? 1 : 0.12);
@@ -194,6 +216,8 @@ export function phone(cv: HTMLCanvasElement) {
     go(p: number, step: number) {
       pr = p;
       if (step !== at) {
+        fc.drawImage(sc, 0, 0);
+        dirty = true;
         was = at;
         at = step;
         when = performance.now();
@@ -210,6 +234,7 @@ export function phone(cv: HTMLCanvasElement) {
       io.disconnect();
       removeEventListener("pointermove", move);
       vid.pause();
+      vid.remove();
       tex.dispose();
       pm.dispose();
       gl.dispose();
