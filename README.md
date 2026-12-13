@@ -7,7 +7,7 @@
 
 <h1 align="center">Zircon</h1>
 
-<p align="center">Newer apps on older iOS, and a few tools for a jailbroken iPhone</p>
+<p align="center">Patch newer apps to work on older iOS versions</p>
 
 <p align="center">
   <a href="https://github.com/ra5i/Zircon/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/ra5i/Zircon?style=flat-square&color=111214&label=release"></a>
@@ -29,10 +29,10 @@
 | **Zircon** | Patches a decrypted app so it opens on iOS 16 |
 | **Zircon Libraries** | The newer iOS calls that patched apps need. Zircon installs it for you |
 | [**Zircon RC**](https://github.com/ra5i/Zircon/releases/tag/zircon-rc-v0.1.1) | See and control your iPhone from a Mac or a Windows PC |
-| [**Zircon AI**](https://github.com/ra5i/Zircon/releases/tag/zircon-ai-v0.0.1) | Lets a paired Mac read the screen and system state while you build tweaks |
+| [**Zircon MCP**](https://github.com/ra5i/Zircon/releases/tag/zircon-ai-v0.0.1) | Lets a paired Mac read the screen and system state while you build tweaks |
 | [**Rapid Shots**](https://github.com/ra5i/Zircon/releases/tag/rapid-shots-v1.0) | Every press of the screenshot buttons takes a screenshot |
 
-Zircon RC, Zircon AI and Rapid Shots are built for roothide and tested on iOS 16.1.2. The rest of this page is about the patcher.
+The rest of this page is about the patcher.
 
 ## Requirements
 
