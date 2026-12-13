@@ -60,7 +60,7 @@ export function Packages() {
 
   return (
     <section id="packages" className="mx-auto max-w-6xl scroll-mt-20 px-5 py-14 md:py-24">
-      <h2 className="mb-6 text-4xl font-semibold tracking-[-0.04em] md:mb-10 md:text-7xl">In the source</h2>
+      <h2 className="mb-6 text-[clamp(2.25rem,8vw,4.5rem)] font-semibold leading-[1.05] tracking-[-0.04em] md:mb-10">In the source</h2>
       <Tabs list={TABS} at={at} pick={go} />
       <div id="panel" role="tabpanel" aria-labelledby={`tab-${at}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} className="group relative mt-4 touch-pan-y overflow-hidden rounded-[32px] border border-fg/10 bg-card">
         <span aria-hidden className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100" style={{ background: "radial-gradient(360px circle at var(--x) var(--y), rgb(var(--fg) / 0.06), transparent 70%)" }} />
@@ -70,7 +70,7 @@ export function Packages() {
               <div className="pop relative mb-6 h-[88px] w-[88px]">
                 <img src={`./pkg/${p.i}.png`} width={88} height={88} alt="" decoding="sync" className="rounded-[22px]" />
               </div>
-              <h3 className="rise text-4xl font-semibold tracking-[-0.04em] md:text-6xl" translate="no">{p.n}</h3>
+              <h3 className="rise text-[clamp(2.25rem,6.5vw,3.75rem)] font-semibold leading-[1.1] tracking-[-0.04em]" translate="no">{p.n}</h3>
               <p className="rise mt-2 text-lg text-dim" style={n(1)}>{p.d}</p>
               <p className="rise mt-6 flex items-center gap-4" style={n(2)}>
                 <a href={p.to} className="btn bg-fg text-bg">{p.cta}</a>

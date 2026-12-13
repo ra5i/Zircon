@@ -106,11 +106,30 @@ export function Mark() {
     const ink = (a: number) => `rgba(${fg.split(" ").join(",")},${a})`;
 
     const size = () => {
-      dpr = Math.min(devicePixelRatio, 1.75);
+      dpr = Math.min(devicePixelRatio, 2);
+      stale = true;
       W = c3.width = scene.width = Math.round(el.clientWidth * dpr);
       H = c3.height = scene.height = Math.round(el.clientHeight * dpr);
     };
-    const theme = () => { fg = getComputedStyle(document.documentElement).getPropertyValue("--fg").trim(); };
+    const layers = [document.createElement("canvas"), document.createElement("canvas")];
+    let stale = true;
+    const theme = () => { fg = getComputedStyle(document.documentElement).getPropertyValue("--fg").trim(); stale = true; };
+    const bake = (fs: number) => {
+      stale = false;
+      layers.forEach((l, k) => {
+        l.width = Math.ceil(W + fs * 28);
+        l.height = H;
+        const g = l.getContext("2d")!;
+        g.font = `500 ${fs}px ui-monospace, Menlo, monospace`;
+        g.textBaseline = "middle";
+        back.forEach((line, i) => {
+          const y = (i + 0.5) * fs * 1.7;
+          if (i % 2 !== k || y > H) return;
+          g.fillStyle = ink(0.19 * (1 - Math.min(1, Math.abs(y - H / 2) / (H * 0.46))));
+          g.fillText(line, 0, y);
+        });
+      });
+    };
 
     const frame = (ms: number) => {
       id = 0;
@@ -138,16 +157,10 @@ export function Mark() {
 
       c.clearRect(0, 0, W, H);
       const fs = Math.max(9 * dpr, unit * 0.5);
-      c.font = `500 ${fs}px ui-monospace, Menlo, monospace`;
-      c.textBaseline = "middle";
-      back.forEach((line, i) => {
-        const y = (i + 0.5) * fs * 1.7;
-        if (y > H) return;
-        const edge = 1 - Math.min(1, Math.abs(y - cy) / (H * 0.46));
-        c.fillStyle = ink(0.19 * edge * intro.t);
-        const off = ((t * (i % 2 ? 9 : -7) * dpr) % (fs * 12)) - fs * 14;
-        c.fillText(line, off, y);
-      });
+      if (stale) bake(fs);
+      c.globalAlpha = intro.t;
+      layers.forEach((l, k) => c.drawImage(l, ((t * (k ? 9 : -7) * dpr) % (fs * 12)) - fs * 14, 0));
+      c.globalAlpha = 1;
       const fade = c.createRadialGradient(cx, cy, unit * 5, cx, cy, unit * 11.5);
       fade.addColorStop(0, "#000");
       fade.addColorStop(1, "rgba(0,0,0,0)");
@@ -244,7 +257,7 @@ export function Mark() {
     const tap = () => !calm && gsap.fromTo(burst, { v: 1 }, { v: 0, duration: 0.7, ease: "power3.out", overwrite: true });
     const down = (e: PointerEvent) => { move(e); tap(); };
 
-    const ro = new ResizeObserver(() => { size(); run(); });
+    const ro = new ResizeObserver(() => { size(); cancelAnimationFrame(id); frame(performance.now()); });
     ro.observe(el);
     const io = new IntersectionObserver(([x]) => { seen = x.isIntersecting; if (seen) run(); });
     io.observe(el);

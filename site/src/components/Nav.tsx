@@ -40,10 +40,16 @@ export function Nav() {
     document.querySelectorAll("#how, #packages").forEach((s) => seen.observe(s));
     let ro: ResizeObserver | undefined;
     if (blink) {
-      ro = new ResizeObserver(() => {
+      let wait = 0;
+      const build = () => {
         const w = el.offsetWidth, h = el.offsetHeight;
         setLens({ w, h, url: map(w, h) });
+      };
+      ro = new ResizeObserver(() => {
+        clearTimeout(wait);
+        wait = window.setTimeout(build, 120);
       });
+      build();
       ro.observe(el);
     }
     return () => { seen.disconnect(); ro?.disconnect(); };

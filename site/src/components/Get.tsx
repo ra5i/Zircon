@@ -30,7 +30,7 @@ export function Get({ src }: { src: string }) {
     clearTimeout(note.current);
     note.current = window.setTimeout(() => setHint(false), 2800);
   };
-  const app = "btn relative overflow-hidden";
+  const app = "btn relative overflow-hidden whitespace-nowrap max-[359px]:px-2 max-[359px]:text-[13px]";
   return (
     <div className="max-w-md">
       <div className="grid grid-cols-2 gap-3">

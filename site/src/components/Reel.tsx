@@ -19,7 +19,7 @@ export function Reel() {
     return () => cx.revert();
   }, []);
   return (
-    <p className="flex flex-wrap items-center gap-x-2 font-mono text-sm" aria-label="Apps that need a newer iOS can be patched">
+    <p className="flex items-center gap-x-2 whitespace-nowrap font-mono text-[clamp(0.72rem,3.7vw,0.875rem)]" aria-label="Apps that need a newer iOS can be patched">
       <span aria-hidden className="text-dim">app needs iOS</span>
       <span aria-hidden className="inline-block h-6 overflow-hidden rounded-md bg-fg/10 px-2">
         <span ref={col} className="block">

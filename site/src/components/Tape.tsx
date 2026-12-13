@@ -33,7 +33,7 @@ export function Tape() {
   const run = (hide: boolean) => (
     <ul aria-hidden={hide} className="flex shrink-0 items-center">
       {WORDS.map((w) => (
-        <li key={w} className="flex items-center whitespace-nowrap text-4xl font-medium tracking-[-0.03em] md:text-7xl">
+        <li key={w} className="flex items-center whitespace-nowrap text-[clamp(2.25rem,8vw,4.5rem)] font-medium leading-[1.15] tracking-[-0.03em]">
           <span className="px-5 md:px-8">{w}</span>
           <img src="./favicon.svg" alt="" className="h-5 w-5 opacity-40 md:h-8 md:w-8" />
         </li>
