@@ -33,7 +33,7 @@ const img = (src: string, done: () => void) => {
 
 export function phone(cv: HTMLCanvasElement) {
   const gl = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, powerPreference: "low-power" });
-  gl.setPixelRatio(Math.min(devicePixelRatio, 1.6));
+  gl.setPixelRatio(Math.min(devicePixelRatio, 2));
   gl.toneMapping = T.NeutralToneMapping;
   const world = new T.Scene(), cam = new T.PerspectiveCamera(24, 1, 0.1, 60);
   const pm = new T.PMREMGenerator(gl);

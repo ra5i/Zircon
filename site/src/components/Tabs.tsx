@@ -36,7 +36,7 @@ export function Tabs({ list, at, pick }: { list: string[]; at: number; pick: (i:
     const render = () => {
       id = 0;
       const W = el.offsetWidth + PAD * 2, H = el.offsetHeight + PAD * 2;
-      dpr = Math.min(devicePixelRatio, 2);
+      dpr = Math.min(devicePixelRatio, 3);
       const pw = Math.round(W * dpr), ph = Math.round(H * dpr);
       if (c3.width !== pw || c3.height !== ph) {
         c3.width = scene.width = pw;
