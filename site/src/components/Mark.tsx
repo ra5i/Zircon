@@ -34,7 +34,7 @@ void main(){
   vec2 p=vec2(v.x,1.-v.y)*res;
   float d=map(p);
   vec4 col=at(p);
-  float sh=exp(-max(map(p-vec2(0.,14.*px)),0.)/(16.*px))*mix(.12,.4,dark)*step(0.,d);
+  float sh=exp(-max(map(p-vec2(0.,14.*px)),0.)/(16.*px))*mix(.2,.4,dark)*step(0.,d);
   col+=vec4(0.,0.,0.,sh)*(1.-col.a);
   if(d<1.){
     vec2 e=vec2(2.*px,0.);
@@ -48,10 +48,10 @@ void main(){
     float light=dot(n,normalize(vec2(-.5,-.86)));
     float soft=smoothstep(-14.*px,0.,d);
     float shine=soft*soft*(pow(max(light,0.),2.)*mix(.95,.85,dark)+pow(max(-light,0.),2.)*mix(.6,.5,dark));
-    float body=mix(.3,.12,dark);
+    float body=mix(.2,.12,dark);
     vec3 white=vec3(1.),shade=vec3(.45,.46,.5);
-    g+=vec4(white*body,body)*(1.-g.a);
-    float edge=pow(t,3.)*mix(.34,.1,dark)*(1.-max(light,0.));
+    g+=vec4(mix(vec3(.62,.63,.68),white,dark)*body,body)*(1.-g.a);
+    float edge=pow(t,3.)*mix(.8,.1,dark)*(1.-.6*max(light,0.));
     g=vec4(shade*edge,edge)+g*(1.-edge);
     g=vec4(white*shine,shine)+g*(1.-shine);
     col=mix(g,col,smoothstep(-px,px,d));
