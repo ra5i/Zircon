@@ -24,13 +24,15 @@ export function Nav() {
   const [here, setHere] = useState("");
   const drop = useRef<HTMLSpanElement>(null);
 
+  const [on, setOn] = useState("");
+
   useLayoutEffect(() => {
-    const d = drop.current!, a = bar.current!.querySelector<HTMLElement>(`a[href="#${here}"]`);
+    const d = drop.current!, a = bar.current!.querySelector<HTMLElement>(`a[data-go="${on || here}"]`);
     d.style.opacity = a ? "1" : "0";
     if (!a) return;
     d.style.width = `${a.offsetWidth}px`;
     d.style.transform = `translateX(${a.offsetLeft}px)`;
-  }, [here]);
+  }, [here, on]);
 
   useEffect(() => {
     const el = bar.current!;
@@ -58,13 +60,13 @@ export function Nav() {
           </filter>
         </svg>
       )}
-      <nav ref={bar} className={`${blink ? "glass" : "clear"} mx-auto flex h-12 max-w-xl items-center gap-1 rounded-full pl-5 pr-2 text-sm`}
+      <nav ref={bar} onPointerOver={(e) => e.pointerType === "mouse" && setOn((e.target as Element).closest("a")?.getAttribute("data-go") ?? "")} onPointerLeave={() => setOn("")} className={`${blink ? "glass" : "clear"} mx-auto flex h-12 max-w-xl items-center gap-1 rounded-full pl-5 pr-2 text-sm`}
         style={lens ? { backdropFilter: "url(#lens) saturate(1.8)", backgroundColor: "rgb(var(--card) / 0.28)" } : undefined}>
         <span ref={drop} aria-hidden className="pointer-events-none absolute inset-y-1.5 left-0 rounded-full bg-fg/[0.09] opacity-0 transition-[transform,width,opacity] duration-500 ease-[cubic-bezier(.34,1.45,.5,1)] motion-reduce:transition-none" />
         <a href="#top" className="relative mr-auto font-semibold" translate="no">Zircon</a>
-        <a href="#how" className={`relative rounded-full px-3 py-2 hover:text-fg ${here === "how" ? "text-fg" : "text-dim"}`}>How it works</a>
-        <a href="#packages" className={`relative rounded-full px-3 py-2 hover:text-fg ${here === "packages" ? "text-fg" : "text-dim"}`}>Packages</a>
-        <a href="https://github.com/ra5i/Zircon" className="hidden rounded-full px-3 py-2 text-dim hover:text-fg sm:block">GitHub</a>
+        <a href="#how" data-go="how" className={`relative rounded-full px-3 py-2 hover:text-fg ${here === "how" ? "text-fg" : "text-dim"}`}>How it works</a>
+        <a href="#packages" data-go="packages" className={`relative rounded-full px-3 py-2 hover:text-fg ${here === "packages" ? "text-fg" : "text-dim"}`}>Packages</a>
+        <a href="https://github.com/ra5i/Zircon" data-go="git" className="hidden rounded-full px-3 py-2 text-dim hover:text-fg sm:block">GitHub</a>
       </nav>
     </header>
   );

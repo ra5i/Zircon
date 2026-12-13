@@ -10,7 +10,11 @@ export function Tape() {
     const el = root.current!, run = el.querySelector<HTMLElement>(".slide")!;
     let rate = 1, goal = 1, lean = 0, set = 1;
     const skew = gsap.quickTo(run, "skewX", { duration: 0.4, ease: "power3.out" });
-    const st = ScrollTrigger.create({ trigger: el, start: "top bottom", end: "bottom top", onUpdate: (s) => {
+    const flip = (on: boolean) => {
+      run.style.animationPlayState = on ? "running" : "paused";
+      gsap.ticker[on ? "add" : "remove"](tick);
+    };
+    const st = ScrollTrigger.create({ trigger: el, start: "top bottom", end: "bottom top", onToggle: (s) => flip(s.isActive), onUpdate: (s) => {
       goal = 1 + Math.min(7, Math.abs(s.getVelocity()) / 250);
       lean = gsap.utils.clamp(-10, 10, s.getVelocity() / -220);
     } });
@@ -23,7 +27,7 @@ export function Tape() {
       set = rate;
       run.getAnimations?.().forEach((a) => (a.playbackRate = set));
     };
-    gsap.ticker.add(tick);
+    flip(st.isActive);
     return () => { gsap.ticker.remove(tick); st.kill(); };
   }, []);
   const run = (hide: boolean) => (
