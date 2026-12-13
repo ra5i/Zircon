@@ -58,7 +58,7 @@ export function Nav() {
           </filter>
         </svg>
       )}
-      <nav ref={bar} className="glass mx-auto flex h-12 max-w-xl items-center gap-1 rounded-full pl-5 pr-2 text-sm"
+      <nav ref={bar} className={`${blink ? "glass" : "clear"} mx-auto flex h-12 max-w-xl items-center gap-1 rounded-full pl-5 pr-2 text-sm`}
         style={lens ? { backdropFilter: "url(#lens) saturate(1.8)", backgroundColor: "rgb(var(--card) / 0.28)" } : undefined}>
         <span ref={drop} aria-hidden className="pointer-events-none absolute inset-y-1.5 left-0 rounded-full bg-fg/[0.09] opacity-0 transition-[transform,width,opacity] duration-500 ease-[cubic-bezier(.34,1.45,.5,1)] motion-reduce:transition-none" />
         <a href="#top" className="relative mr-auto font-semibold" translate="no">Zircon</a>
