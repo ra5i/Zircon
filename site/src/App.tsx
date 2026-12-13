@@ -9,8 +9,11 @@ import { Walk } from "./components/Walk";
 import { calm, gsap, ScrollTrigger } from "./motion";
 import { Word } from "./components/Word";
 import { Lines } from "./components/Lines";
+import { liquid } from "./liquid";
 
 export function App({ src }: { src: string }) {
+  useEffect(liquid, []);
+
   useEffect(() => {
     if (calm) return;
     const ln = new Lenis({ anchors: true, lerp: 0.1 });

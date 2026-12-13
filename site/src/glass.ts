@@ -3,7 +3,7 @@ const FS = `precision highp float;
 varying vec2 v;
 uniform sampler2D tex;
 uniform vec2 res;
-uniform float px,lift;
+uniform float px,lift,clear;
 uniform vec4 a;
 float sb(vec2 p, vec4 s){float r=min(s.z,s.w);vec2 q=abs(p-s.xy)-s.zw+r;return length(max(q,0.))+min(max(q.x,q.y),0.)-r;}
 float map(vec2 p){return sb(p,a);}
@@ -29,11 +29,12 @@ void main(){
     g+=.035*lift;
     col=mix(g,col,smoothstep(-px,px,d));
   }
-  gl_FragColor=vec4(col,1.);
+  float on=mix(1.,(1.-smoothstep(-px,px,d))*smoothstep(0.,.25,lift),clear);
+  gl_FragColor=vec4(col*on,on);
 }`;
 
-export function glass(cv: HTMLCanvasElement) {
-  const gl = cv.getContext("webgl", { antialias: false, alpha: false, powerPreference: "low-power" });
+export function glass(cv: HTMLCanvasElement, hollow = false) {
+  const gl = cv.getContext("webgl", { antialias: false, alpha: hollow, premultipliedAlpha: true, powerPreference: "low-power" });
   if (!gl) return null;
   const mk = (type: number, src: string) => {
     const s = gl.createShader(type)!;
@@ -57,6 +58,7 @@ export function glass(cv: HTMLCanvasElement) {
     gl.texParameteri(gl.TEXTURE_2D, n, val);
   const u = (n: string) => gl.getUniformLocation(pg, n);
   const res = u("res"), px = u("px"), lift = u("lift"), a = u("a");
+  gl.uniform1f(u("clear"), hollow ? 1 : 0);
   return (scene: HTMLCanvasElement, one: number[], up: number, dpr: number) => {
     gl.viewport(0, 0, cv.width, cv.height);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, scene);

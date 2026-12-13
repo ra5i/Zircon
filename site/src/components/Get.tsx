@@ -1,16 +1,6 @@
-import { MouseEvent, useRef, useState } from "react";
-import { calm, gsap } from "../motion";
+import { useRef, useState } from "react";
 
 const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent));
-
-const ripple = (e: MouseEvent<HTMLElement>) => {
-  if (calm) return;
-  const b = e.currentTarget, r = b.getBoundingClientRect(), s = document.createElement("span");
-  const x = e.clientX ? e.clientX - r.left : r.width / 2, y = e.clientY ? e.clientY - r.top : r.height / 2;
-  s.style.cssText = `position:absolute;left:${x}px;top:${y}px;width:12px;height:12px;margin:-6px;border-radius:99px;background:currentColor;pointer-events:none`;
-  b.appendChild(s);
-  gsap.fromTo(s, { scale: 0, opacity: 0.25 }, { scale: r.width / 6, opacity: 0, duration: 0.45, ease: "power2.out", onComplete: () => s.remove() });
-};
 
 export function Get({ src }: { src: string }) {
   const [done, setDone] = useState(false);
@@ -18,8 +8,7 @@ export function Get({ src }: { src: string }) {
   const ref = useRef<HTMLElement>(null);
   const timer = useRef(0);
   const note = useRef(0);
-  const copy = async (e: MouseEvent<HTMLElement>) => {
-    ripple(e);
+  const copy = async () => {
     try {
       await navigator.clipboard.writeText(src);
     } catch {
@@ -35,8 +24,7 @@ export function Get({ src }: { src: string }) {
     clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setDone(false), 1600);
   };
-  const add = (e: MouseEvent<HTMLElement>) => {
-    ripple(e);
+  const add = () => {
     if (ios) return;
     setHint(true);
     clearTimeout(note.current);

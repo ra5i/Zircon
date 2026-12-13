@@ -1,9 +1,8 @@
-import { lazy, Suspense, useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { calm, gsap } from "../motion";
 import { Get } from "./Get";
+import { Mark } from "./Mark";
 import { Reel } from "./Reel";
-
-const Shatter = lazy(() => import("./Shatter"));
 
 export function Hero({ src }: { src: string }) {
   const root = useRef<HTMLElement>(null);
@@ -23,7 +22,7 @@ export function Hero({ src }: { src: string }) {
     </span>
   );
   return (
-    <section ref={root} id="top" className="mx-auto grid max-w-6xl items-center gap-2 px-5 pt-20 md:min-h-[88vh] md:grid-cols-[1fr_1.2fr] md:pt-16">
+    <section ref={root} id="top" className="mx-auto grid max-w-6xl items-center gap-2 px-5 pt-20 md:min-h-[88vh] md:grid-cols-[1fr_1.3fr] md:pt-16">
       <div className="order-2 md:order-1">
         <h1 aria-label="Newer apps on older iOS" className="text-[44px] font-semibold leading-[1] tracking-[-0.045em] sm:text-6xl lg:text-7xl">
           {line("Newer apps")}
@@ -33,8 +32,8 @@ export function Hero({ src }: { src: string }) {
         <div className="rise mb-5"><Reel /></div>
         <div className="rise"><Get src={src} /></div>
       </div>
-      <div className="order-1 h-[38vh] min-h-[270px] md:order-2 md:h-[700px]">
-        <Suspense fallback={null}><Shatter /></Suspense>
+      <div className="order-1 -mx-3 h-[50vh] min-h-[350px] md:order-2 md:mx-0 md:h-[760px]">
+        <Mark />
       </div>
     </section>
   );
