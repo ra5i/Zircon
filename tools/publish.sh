@@ -11,7 +11,7 @@ NOTES=$(${PYTHON:-python3} tools/build_site.py note)
 
 W=$(mktemp -d); trap 'rm -rf $W' EXIT
 git clone -q -b gh-pages "$(git remote get-url origin)" $W/site
-rsync -a --delete --exclude .git $D/pages/ $W/site/
+rsync -a --delete --exclude .git --exclude .github $D/pages/ $W/site/
 git -C $W/site add -A
 git -C $W/site -c user.name=ra5i -c user.email=362321155+ra5i@users.noreply.github.com commit -qm "Publish $V" && git -C $W/site push -q
 
