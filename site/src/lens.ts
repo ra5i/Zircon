@@ -118,7 +118,7 @@ export function lens(bar: HTMLElement) {
   const src = () => [...document.querySelectorAll<HTMLElement>("body > #root > main, body > #root > footer")];
   let twin = new Map<Node, HTMLElement>();
   let tops: [HTMLElement, HTMLElement][] = [], live: HTMLElement[] = [], stuck: HTMLElement[] = [], scrolls: HTMLElement[] = [], paint: HTMLCanvasElement[] = [];
-  let dirty = true, last = 0, id = 0;
+  let dirty = true, last = 0, id = 0, was = NaN, hold = 0, off = false;
 
   const build = () => {
     twin = new Map();
@@ -172,6 +172,14 @@ export function lens(bar: HTMLElement) {
     const at = bar.getBoundingClientRect();
     if (!at.width) return;
     reach = at.bottom + 120;
+    const y = tops[0]?.[0].getBoundingClientRect().top ?? 0, now = performance.now();
+    if (Math.abs(y - was) > 10) hold = now + 140;
+    was = y;
+    if (off !== now < hold) {
+      off = !off;
+      clip.classList.toggle("away", off);
+    }
+    if (off) return;
     for (const [s, c] of tops) {
       const r = s.getBoundingClientRect();
       c.style.width = `${s.offsetWidth}px`;
