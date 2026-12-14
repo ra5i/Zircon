@@ -118,7 +118,7 @@ export function lens(bar: HTMLElement) {
   const src = () => [...document.querySelectorAll<HTMLElement>("body > #root > main, body > #root > footer")];
   let twin = new Map<Node, HTMLElement>();
   let tops: [HTMLElement, HTMLElement][] = [], live: HTMLElement[] = [], stuck: HTMLElement[] = [], scrolls: HTMLElement[] = [], paint: HTMLCanvasElement[] = [];
-  let dirty = true, last = 0, id = 0, was = NaN, hold = 0, off = false;
+  let dirty = true, last = 0, id = 0;
 
   const build = () => {
     twin = new Map();
@@ -166,41 +166,12 @@ export function lens(bar: HTMLElement) {
     last = performance.now();
   };
 
-  const show = (away: boolean) => {
-    if (off === away) return;
-    off = away;
-    clip.classList.toggle("away", away);
-    bar.toggleAttribute("data-away", away);
-  };
-  const rush = () => {
-    hold = performance.now() + 200;
-    show(true);
-  };
-  let py = 0, pt = 0;
-  const touch = (e: TouchEvent) => {
-    const y = e.touches[0].clientY;
-    if (e.type === "touchmove" && Math.abs(y - py) > 0.6 * (e.timeStamp - pt)) rush();
-    py = y;
-    pt = e.timeStamp;
-  };
-  const wheel = (e: WheelEvent) => {
-    if (Math.abs(e.deltaY) > 10) rush();
-  };
-  addEventListener("touchstart", touch, { passive: true });
-  addEventListener("touchmove", touch, { passive: true });
-  addEventListener("wheel", wheel, { passive: true });
-
   const step = () => {
     id = requestAnimationFrame(step);
     if (dirty && performance.now() - last > 300) build();
     const at = bar.getBoundingClientRect();
     if (!at.width) return;
     reach = at.bottom + 120;
-    const y = tops[0]?.[0].getBoundingClientRect().top ?? 0, now = performance.now();
-    if (Math.abs(y - was) > 10) hold = now + 140;
-    was = y;
-    show(now < hold);
-    if (off) return;
     for (const [s, c] of tops) {
       const r = s.getBoundingClientRect();
       c.style.width = `${s.offsetWidth}px`;
@@ -258,9 +229,6 @@ export function lens(bar: HTMLElement) {
 
   return () => {
     cancelAnimationFrame(id);
-    removeEventListener("touchstart", touch);
-    removeEventListener("touchmove", touch);
-    removeEventListener("wheel", wheel);
     seen.disconnect();
     ro.disconnect();
     clip.remove();
