@@ -13,9 +13,9 @@ export function Say() {
     return () => cx.revert();
   }, []);
   return (
-    <section ref={root} className="mx-auto max-w-6xl px-5 py-24 md:py-44">
+    <section ref={root} className="mx-auto max-w-6xl px-5 py-24 md:py-40">
       <p className="text-[34px] font-semibold leading-[1.08] tracking-[-0.04em] md:text-7xl">
-        {LINE.split(" ").map((w, i) => <span key={i} className="lit">{w} </span>)}
+        {LINE.split(" ").map((w, i) => <span key={i} data-fade className="lit">{w} </span>)}
       </p>
     </section>
   );

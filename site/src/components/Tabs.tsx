@@ -1,7 +1,7 @@
 import { KeyboardEvent, PointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { seg } from "../glass";
 import { calm, gsap } from "../motion";
-import { tap } from "../lens";
+import type { Paintable } from "../glassbar";
 
 const PAD = 8;
 
@@ -61,18 +61,40 @@ export function Tabs({ list, at, pick }: { list: string[]; at: number; pick: (i:
       gl.look([bg, mix(0.07), dark.matches ? mix(0.13) : card, fg, dim],
         [(W / 2) * dpr, cy * dpr, (el.offsetWidth / 2) * dpr, (el.offsetHeight / 2) * dpr], dpr);
     };
-    let dirty = false;
+    let queued = 0;
     const render = () => {
-      dirty = false;
+      queued = 0;
       const x = PAD + 1 + (o.l + o.r) / 2, w = o.r - o.l;
       const stretch = Math.max(0, w - wide[now.current]);
       const h = half * (1 + 0.22 * o.lift - Math.min(0.2, stretch / 700));
       gl.draw([x * dpr, cy * dpr, (w / 2) * (1 + 0.04 * o.lift) * dpr, h * dpr], [x * dpr, cy * dpr, (w / 2) * dpr, half * dpr], o.lift);
-      tap(cv.current!, true);
     };
-    const flush = () => { if (dirty) render(); };
-    o.paint = () => { dirty = true; };
-    gsap.ticker.add(flush);
+    o.paint = () => { queued ||= requestAnimationFrame(render); };
+    (c3 as Paintable).paint = (g, x, y, w, h) => {
+      const css = getComputedStyle(document.documentElement);
+      const rgb = (n: string, t = 1) => `rgba(${css.getPropertyValue(n).trim().split(/\s+/).join(",")},${t})`;
+      const all = tabs(), font = getComputedStyle(all[0]), mid = y + h / 2;
+      const pill = (l: number, wide: number, tall: number, color: string) => {
+        const r = tall / 2;
+        g.beginPath();
+        g.arc(l + r, mid, r, Math.PI / 2, Math.PI * 1.5);
+        g.arc(l + wide - r, mid, r, -Math.PI / 2, Math.PI / 2);
+        g.closePath();
+        g.fillStyle = color;
+        g.fill();
+      };
+      pill(x + PAD, w - PAD * 2, h - PAD * 2, rgb("--fg", 0.07));
+      pill(x + PAD + 1 + o.l, o.r - o.l, half * 2, rgb("--fg", 0.09));
+      g.font = `500 ${font.fontSize} ${font.fontFamily}`;
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      all.forEach((t, i) => {
+        g.fillStyle = rgb(i === now.current ? "--fg" : "--dim");
+        g.fillText(t.textContent!, x + PAD + 1 + t.offsetLeft + t.offsetWidth / 2, mid);
+      });
+      g.textAlign = "left";
+      g.textBaseline = "alphabetic";
+    };
     const fit = () => {
       setup();
       const [x, w] = goal(now.current);
@@ -89,7 +111,7 @@ export function Tabs({ list, at, pick }: { list: string[]; at: number; pick: (i:
     dark.addEventListener("change", theme);
     c3.addEventListener("webglcontextlost", lost);
     return () => {
-      gsap.ticker.remove(flush);
+      cancelAnimationFrame(queued);
       o.paint = () => {};
       ro.disconnect();
       dark.removeEventListener("change", theme);
@@ -152,7 +174,7 @@ export function Tabs({ list, at, pick }: { list: string[]; at: number; pick: (i:
         {!flat && <canvas ref={cv} aria-hidden className="pointer-events-none absolute left-[-9px] top-[-9px]" />}
         {list.map((t, i) => (
           <button key={t} id={`tab-${i}`} role="tab" aria-selected={at === i} aria-controls="panel" tabIndex={at === i ? 0 : -1} onClick={() => pick(i)} style={{ touchAction: at === i ? "none" : "auto" }}
-            className={`relative z-10 whitespace-nowrap rounded-full px-4 py-2.5 text-sm font-medium md:px-6 ${flat ? (at === i ? "bg-card text-fg" : "text-dim") : "text-transparent"}`}>
+            className={`relative z-10 whitespace-nowrap rounded-full px-2.5 py-2.5 text-[13px] font-medium md:px-6 md:text-sm ${flat ? (at === i ? "bg-card text-fg" : "text-dim") : "text-transparent"}`}>
             {t}
           </button>
         ))}

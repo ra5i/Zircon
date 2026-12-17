@@ -1,3 +1,4 @@
+import { env } from "./env";
 import { glass } from "./glass";
 import { calm, gsap } from "./motion";
 
@@ -5,10 +6,10 @@ const PAD = 6;
 const HIT = ".btn, header nav a";
 
 export function liquid() {
-  if (calm) return () => {};
+  if (calm || env.tier === "low") return () => {};
   const out = document.createElement("canvas");
-  const draw = glass(out, true);
-  if (!draw) return () => {};
+  let draw: ReturnType<typeof glass> | undefined;
+  let was = "";
   const scene = document.createElement("canvas"), c = scene.getContext("2d")!;
   const icons = new Map<string, HTMLImageElement>();
   let el: HTMLElement | null = null, view: HTMLCanvasElement | null = null, id = 0;
@@ -87,6 +88,12 @@ export function liquid() {
     const small = h * 0.46;
     const hw = small + (w / 2 - small) * s.grow, hh = small + (h / 2 - small) * s.grow;
     const x = PAD + s.x + (w / 2 - s.x) * s.grow, y = PAD + s.y + (h / 2 - s.y) * s.grow;
+    const sig = [x, y, hw, hh, s.lift, css.backgroundColor, el.textContent].join();
+    if (sig === was) {
+      id = 0;
+      return;
+    }
+    was = sig;
     draw!(scene, [x * dpr, y * dpr, hw * dpr, hh * dpr], s.lift, dpr);
     const v = view.getContext("2d")!;
     v.clearRect(0, 0, pw, ph);
@@ -99,20 +106,25 @@ export function liquid() {
     if (!e.clientX && !e.clientY) return { x: el!.offsetWidth / 2, y: el!.offsetHeight / 2 };
     return { x: ((e.clientX - r.left) / r.width) * el!.offsetWidth, y: ((e.clientY - r.top) / r.height) * el!.offsetHeight };
   };
+  const wake = () => { id ||= requestAnimationFrame(frame); };
   const take = (next: HTMLElement, e: MouseEvent) => {
-    if (next === el) return;
+    draw ??= glass(out, true);
+    if (!draw) return;
+    if (next === el) return wake();
     end();
     gsap.killTweensOf(s);
     el = next;
     view = document.createElement("canvas");
     view.setAttribute("aria-hidden", "true");
+    view.setAttribute("data-skip", "");
     view.style.cssText = `position:absolute;pointer-events:none;z-index:30;left:0;top:0`;
     el.parentElement!.appendChild(view);
     if (getComputedStyle(el.parentElement!).position === "static") el.parentElement!.style.position = "relative";
     view.style.left = `${el.offsetLeft - PAD}px`;
     view.style.top = `${el.offsetTop - PAD}px`;
     Object.assign(s, place(e), { grow: 0, lift: 0 });
-    id = requestAnimationFrame(frame);
+    was = "";
+    wake();
   };
   const find = (e: Event) => (e.target as Element).closest?.<HTMLElement>(HIT) ?? null;
 
@@ -120,6 +132,7 @@ export function liquid() {
     const t = find(e);
     if (!t) return;
     take(t, e);
+    if (!el) return;
     Object.assign(s, place(e));
     gsap.killTweensOf(s);
     gsap.timeline({ onComplete: end })
@@ -132,6 +145,7 @@ export function liquid() {
     const t = find(e);
     if (t && t.matches(".btn")) {
       take(t, e);
+      if (!el) return;
       if (s.grow < 0.02) gsap.to(s, { ...place(e), duration: 0.25, ease: "power2.out", overwrite: "auto" });
       if (s.lift < 0.02) gsap.to(s, { lift: 0.8, duration: 0.25, overwrite: "auto" });
     } else if (el && s.grow < 0.02) end();

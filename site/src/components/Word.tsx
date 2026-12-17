@@ -12,7 +12,7 @@ export function Word() {
   }, []);
   return (
     <p ref={root} aria-hidden translate="no" className="mt-8 flex select-none justify-center overflow-hidden text-[31vw] font-semibold leading-[0.82] tracking-[-0.06em]">
-      {[..."Zircon"].map((c, i) => <span key={i} className="inline-block">{c}</span>)}
+      {[..."Zircon"].map((c, i) => <span key={i} data-move className="inline-block">{c}</span>)}
     </p>
   );
 }

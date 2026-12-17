@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { calm, gsap } from "../motion";
-import { tap as snap } from "../lens";
+import { env } from "../env";
+import type { Paintable } from "../glassbar";
 
 type P = [number, number];
 const QUADS: P[][] = [
@@ -107,13 +108,14 @@ export function Mark() {
     const ink = (a: number) => `rgba(${fg.split(" ").join(",")},${a})`;
 
     const size = () => {
-      dpr = Math.min(devicePixelRatio, 1.75);
+      dpr = Math.min(devicePixelRatio, { high: 1.75, mid: 1.4, low: 1.1 }[env.tier]);
       stale = true;
+      mask = null;
       W = c3.width = scene.width = Math.round(el.clientWidth * dpr);
       H = c3.height = scene.height = Math.round(el.clientHeight * dpr);
     };
     const layers = [document.createElement("canvas"), document.createElement("canvas")];
-    let stale = true;
+    let stale = true, mask: CanvasGradient | null = null, last = 0;
     const theme = () => { fg = getComputedStyle(document.documentElement).getPropertyValue("--fg").trim(); stale = true; };
     const bake = (fs: number) => {
       stale = false;
@@ -134,6 +136,12 @@ export function Mark() {
 
     const frame = (ms: number) => {
       id = 0;
+      const busy = ptr.ton > 0 || ptr.on > 0.02 || burst.v > 0.02 || intro.t < 1;
+      if (!busy && ms - last < (env.tier === "low" ? 48 : 31)) {
+        if (seen && !calm) id = requestAnimationFrame(frame);
+        return;
+      }
+      last = ms;
       const t = ms / 1000;
       ptr.x += (ptr.tx - ptr.x) * 0.1;
       ptr.y += (ptr.ty - ptr.y) * 0.1;
@@ -163,11 +171,13 @@ export function Mark() {
       layers.forEach((l, k) => c.drawImage(l, ((t * (k ? 9 : -7) * dpr) % (fs * 12)) - fs * 14, 0));
       c.textBaseline = "middle";
       c.globalAlpha = 1;
-      const fade = c.createRadialGradient(cx, cy, unit * 5, cx, cy, unit * 11.5);
-      fade.addColorStop(0, "#000");
-      fade.addColorStop(1, "rgba(0,0,0,0)");
+      if (!mask) {
+        mask = c.createRadialGradient(cx, cy, unit * 5, cx, cy, unit * 11.5);
+        mask.addColorStop(0, "#000");
+        mask.addColorStop(1, "rgba(0,0,0,0)");
+      }
       c.globalCompositeOperation = "destination-in";
-      c.fillStyle = fade;
+      c.fillStyle = mask;
       c.fillRect(0, 0, W, H);
       c.globalCompositeOperation = "source-over";
 
@@ -244,10 +254,25 @@ export function Mark() {
       gl.uniform2fv(uA, verts[0]);
       gl.uniform2fv(uB, verts[1]);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
-      snap(c3, calm);
       if (seen && !calm) id = requestAnimationFrame(frame);
     };
     const run = () => { id ||= requestAnimationFrame(frame); };
+    (c3 as Paintable).paint = (g, x, y, w, h) => {
+      if (!W || !H) return;
+      g.drawImage(scene, x, y, w, h);
+      for (const q of verts) {
+        g.beginPath();
+        for (let i = 0; i < 4; i++) g[i ? "lineTo" : "moveTo"](x + (q[i * 2] / W) * w, y + (q[i * 2 + 1] / H) * h);
+        g.closePath();
+        g.fillStyle = ink(0.16);
+        g.strokeStyle = ink(0.4);
+        g.lineWidth = 1.5;
+        g.fill();
+        g.stroke();
+      }
+    };
+    const lost = () => setFlat(true);
+    c3.addEventListener("webglcontextlost", lost);
 
     const move = (e: PointerEvent) => {
       const r = c3.getBoundingClientRect();
@@ -260,13 +285,13 @@ export function Mark() {
     const tap = () => !calm && gsap.fromTo(burst, { v: 1 }, { v: 0, duration: 0.7, ease: "power3.out", overwrite: true });
     const down = (e: PointerEvent) => { move(e); tap(); };
 
-    const ro = new ResizeObserver(() => { size(); cancelAnimationFrame(id); frame(performance.now()); });
+    const ro = new ResizeObserver(() => { size(); cancelAnimationFrame(id); last = 0; frame(performance.now()); });
     ro.observe(el);
     const io = new IntersectionObserver(([x]) => { seen = x.isIntersecting; if (seen) run(); });
     io.observe(el);
     size();
     theme();
-    const flip = () => { theme(); run(); };
+    const flip = () => { theme(); last = 0; run(); };
     dark.addEventListener("change", flip);
     el.addEventListener("pointermove", move);
     el.addEventListener("pointerdown", down);
@@ -280,6 +305,7 @@ export function Mark() {
       cancelAnimationFrame(id);
       id = 0;
       first?.kill();
+      c3.removeEventListener("webglcontextlost", lost);
       hello?.kill();
       ro.disconnect();
       io.disconnect();
@@ -294,7 +320,7 @@ export function Mark() {
 
   return (
     <div ref={host} aria-hidden className="h-full w-full cursor-pointer select-none" style={{ WebkitTouchCallout: "none" }}>
-      {flat ? <img src="./favicon.svg" alt="" className="mx-auto h-full w-3/4" /> : <canvas ref={cv} className="block h-full w-full" />}
+      {flat ? <img src="./favicon.svg" alt="" className="mx-auto h-full w-3/4" /> : <canvas ref={cv} data-live className="block h-full w-full" />}
     </div>
   );
 }
